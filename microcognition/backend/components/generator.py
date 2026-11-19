@@ -225,6 +225,12 @@ class Generator:
             system += " Keep your reply especially concise."
         if state.active_mode == "chat" and state.constraints.get("humor") == "none":
             system += " Do not use jokes or sarcasm."
+        if state.active_mode == "chat" and not form and not state.pending_clarification:
+            system += (
+                "\nEnd with a statement when you have enough information. For greetings, thanks, "
+                "or shared news, a brief acknowledgement is enough. Leave off offers of more help. "
+                "Ask a question only if you need its answer to help, or the user asked you to pose questions."
+            )
         if profile_question:
             turns = []
         elif chat_context and state.active_mode == "chat" and not form:

@@ -318,17 +318,28 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(len(back["state"]["history"]), 18)
         self.assertEqual(back["state"]["chat_compacted_count"], 0)
 
-    def test_contextual_wit_and_repeated_follow_up(self):
+    def test_contextual_wit_without_unsolicited_followups(self):
         self.rt.responses = [
             "A very committed parrot. Check whether the decoded output is fed back twice. What do you think?",
             "Temperature alone won't fix duplicate input. Inspect the prompt first. What do you think?",
         ]
         first = self.say("My model keeps repeating itself.")
+        self.assertEqual(first["response"], "A very committed parrot. Check whether the decoded output is fed back twice.")
         self.assertEqual(first["chat_workflow"]["quality"]["status"], "accepted")
         second = self.say("I think higher temperature will fix everything.")
         self.assertEqual(second["response"], "Temperature alone won't fix duplicate input. Inspect the prompt first.")
         self.assertEqual(self.rt.calls, 2)
         self.assertEqual(self.rt.relevance_calls, 0)
+
+    def test_needed_and_requested_questions_survive_formatting(self):
+        for request, answer in (
+            ("Help me debug a crash.", "The fix depends on the failure. What error message do you see?"),
+            ("Give me a discussion question that invites feedback.", "Here's one. What do you think?"),
+            ("Write a short message to a colleague.", "I've attached my draft. What do you think?"),
+        ):
+            self.cid = str(uuid4())
+            self.rt.responses = [answer]
+            self.assertEqual(self.say(request)["response"], answer)
 
     def test_unknown_return_does_not_substitute_an_unrelated_memory(self):
         self.say("Let's discuss Model A for edge deployment.")
