@@ -13,10 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 import numpy as np
-import onnxruntime as ort
 import yaml
-from model2vec import StaticModel
-from tokenizers import Tokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 WEIGHTS = Path(os.environ.get("MICROCOGNITION_WEIGHTS", ROOT.parent / ".cache/models"))
@@ -53,6 +50,7 @@ class InferenceStopped(Exception):
 class Runtime:
     def __init__(self, threads: int = 4, *, interpret=True, evaluate=True):
         from llama_cpp import Llama
+        from model2vec import StaticModel
 
         start = time.perf_counter()
         self.threads = threads
@@ -93,6 +91,9 @@ class Runtime:
 
     def load_evaluator(self):
         # The evaluator is very small: one ORT worker avoids thread-pool overhead.
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         options.inter_op_num_threads = 1

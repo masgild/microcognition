@@ -1,0 +1,108 @@
+"""Run the existing ASGI routes against a browser-owned SQLite database."""
+import asyncio
+import json
+import re
+import threading
+import time
+from concurrent.futures import Future
+from functools import lru_cache
+
+import anyio.to_thread
+import httpx
+from js import model_call, request_cancelled
+
+from backend.models.runtime import InferenceStopped, MODEL_CONFIG
+from backend.goals.reminders import tick
+
+MODEL_CONFIG["shared"].update(checkpoint="unsloth/Qwen3.5-2B-GGUF", artifact="Qwen3.5-2B-Q4_0.gguf")
+from backend import main
+
+
+class InlineExecutor:
+    """The Python interpreter already runs on a dedicated worker."""
+
+    def submit(self, fn, *args):
+        future = Future()
+        try:
+            future.set_result(fn(*args))
+        except Exception as error:
+            future.set_exception(error)
+        return future
+
+
+async def inline(fn, *args, **options):
+    return fn(*args)
+
+
+# Starlette sync routes and the native app's to_thread calls run on this worker.
+asyncio.to_thread = inline
+anyio.to_thread.run_sync = inline
+
+
+def model(op, **args):
+    if request_cancelled():
+        raise InferenceStopped()
+    return json.loads(model_call(json.dumps({"op": op, **args})))
+
+
+class BrowserRuntime:
+    threads = 1
+    potion = True
+
+    def metadata(self):
+        return {"ready": True, "device": "WebGL 2", "models": MODEL_CONFIG, "load_ms": 0}
+
+    @lru_cache(maxsize=512)
+    def embed(self, text):
+        return tuple(model("embed", text=text))
+
+    def relevance(self, query, passage):
+        start = time.perf_counter()
+        score = model("rank", query=query, passage=passage)
+        return score, (time.perf_counter() - start) * 1000
+
+    def count_tokens(self, text):
+        return model("count", text=text)
+
+    def complete(self, prompt, *, temperature, max_tokens, deadline, cancel, threads,
+                 on_token=None, seed=42, actions=None, json_schema=None):
+        if cancel.is_set() or time.perf_counter() >= deadline:
+            raise InferenceStopped()
+        messages = [{"role": role, "content": text} for role, text in re.findall(
+            r"<\|im_start\|>(system|user|assistant)\n(.*?)<\|im_end\|>", prompt, re.S)]
+        result = model("generate", messages=messages, temperature=temperature,
+                       max_tokens=max_tokens, seed=seed, actions=actions, schema=json_schema,
+                       timeout_ms=max(1, int((deadline - time.perf_counter()) * 1000)))
+        if result.get("stopped") or cancel.is_set() or request_cancelled():
+            raise InferenceStopped()
+        if on_token:
+            on_token(result["text"])
+        return result
+
+
+runtime = BrowserRuntime()
+main.app.state.lock = asyncio.Lock()
+main.app.state.goal_bot = None
+main.app.state.memory = main.Memory("/workspace.sqlite")
+
+
+class Controller:
+    runtime = runtime
+
+    def __getattr__(self, name):
+        controller = main.Orchestrator(runtime, memory=main.app.state.memory)
+        controller.pool.shutdown()
+        controller.pool = InlineExecutor()
+        main.app.state.controller = controller
+        return getattr(controller, name)
+
+
+main.app.state.controller = Controller()
+client = httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://browser.local")
+
+
+async def dispatch(method, path, headers, body):
+    main.app.state.memory.soul_profile.cache_clear()
+    tick(main.app.state.memory, None, time.time())
+    response = await client.request(method, path, headers=json.loads(headers), content=body.to_py().tobytes())
+    return json.dumps([response.status_code, response.text])

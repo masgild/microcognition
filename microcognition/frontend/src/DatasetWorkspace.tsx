@@ -174,7 +174,7 @@ export function DatasetWorkspace({
     try {
       while (
         current.status !== "completed" &&
-        current.progress.accepted < current.progress.target_examples &&
+        current.accepted_examples.length < current.progress.target_examples &&
         !pauseRequested.current
       ) {
         setStatusLabel(
@@ -514,7 +514,7 @@ export function DatasetWorkspace({
           {!busy && job && activeExamples.length > 0 && (
             <>
               <CopyButton text={jsonlOutput} label="Copy JSONL" />
-              <button type="button" onClick={() => void handleExport()}>
+              <button type="button" disabled={!job.accepted_examples.length} onClick={() => void handleExport()}>
                 Export JSONL + Manifest
               </button>
             </>

@@ -196,9 +196,10 @@ export function localProvider(base: string): InferenceProvider {
   const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
     let response: Response;
     try {
-      response = await fetch(new URL(path, url), init);
+      const transport = base ? fetch : (await import("./browser/transport")).browserFetch;
+      response = await transport(new URL(path, url), init);
     } catch (error) {
-      if (init?.signal?.aborted) throw error;
+      if (!base || init?.signal?.aborted) throw error;
       throw new BackendUnavailable(`Cannot reach the inference service at ${url.href}. Check that it is running, then reconnect.`);
     }
     if ([502, 503, 504].includes(response.status))

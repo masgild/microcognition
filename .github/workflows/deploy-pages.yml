@@ -35,7 +35,7 @@ jobs:
         run: |
           npm ci
           npm test
-          npm run build
+          npm run build:pages
 
       - name: Check the static app at a repository subpath
         working-directory: microcognition/frontend

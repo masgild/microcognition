@@ -109,10 +109,16 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
   const [focused, setFocused] = useState(false);
   const [address, setAddress] = useState(backendAddress);
   const [endpoint, setEndpoint] = useState(address);
+  const [browserProgress, setBrowserProgress] = useState("");
+  useEffect(() => {
+    const update = (e: Event) => setBrowserProgress((e as CustomEvent<string>).detail);
+    window.addEventListener("mc-browser-progress", update);
+    return () => window.removeEventListener("mc-browser-progress", update);
+  }, []);
   const [attempt, setAttempt] = useState(0);
   const provider = useMemo(() => {
     try {
-      return endpoint ? localProvider(endpoint) : null;
+      return localProvider(endpoint);
     } catch {
       return null;
     }
@@ -312,7 +318,7 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
         </button>
         <h1><ModeIcon mode={mode} size={16} pixel /> {MODE_LABELS[mode]}</h1>
         <div className="tool-header-actions">
-          <span role="status">{meta ? "Models ready" : error ? "Backend unavailable" : "Connecting…"}</span>
+          <span role="status">{browserProgress || (meta ? endpoint ? "Models ready" : "WebGL 2 · on device" : error ? "Backend unavailable" : endpoint ? "Connecting…" : "Opening browser workspace…")}</span>
           <button type="button" className="settings-button" aria-label="Settings" title="Settings" onClick={() => openUtility("settings")}>
             <SettingsIcon size={16} aria-hidden="true" />
           </button>
@@ -526,17 +532,18 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
                 Inference backend
                 <input
                   type="url"
-                  required
+                  required={import.meta.env.VITE_PAGES_BROWSER !== "true"}
                   placeholder="https://your-inference-service.example"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                 />
               </label>
               <button disabled={busy}>Connect</button>
+              {!endpoint && <p>First generation downloads Qwen3.5-2B (1.21 GB) to this browser. Enter a service URL to use FastAPI.</p>}
             </form>
             {meta && (
               <fieldset disabled={busy} className="control-settings">
-                {Object.entries(labels).map(([key, label]) => {
+                {Object.entries(labels).filter(([key]) => endpoint || key !== "cpu_threads").map(([key, label]) => {
                   const generator = key.startsWith("generator_");
                   const value = generator
                     ? (decoding[mode]?.[key] ??

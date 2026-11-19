@@ -1,0 +1,79 @@
+import { WebGLLM, type ChatCompletionMessageParam } from "webgllm";
+import { Tokenizer } from "@huggingface/tokenizers";
+
+const model = "unsloth/Qwen3.5-2B-GGUF";
+const engine = new WebGLLM({ webgpu: false, contextLength: 4096 });
+let tokenizer: Promise<Tokenizer> | undefined;
+
+function vocabulary() {
+  async function file(name: string) {
+    const r = await fetch("https://huggingface.co/Qwen/Qwen3.5-2B/resolve/main/" + name);
+    if (!r.ok) throw new Error("Unable to load the Qwen tokenizer.");
+    return r.json();
+  }
+  return tokenizer ??= Promise.all([file("tokenizer.json"), file("tokenizer_config.json")])
+    .then(([tokens, config]) => new Tokenizer(tokens, config))
+    .catch(error => { tokenizer = undefined; throw error; });
+}
+
+export type ModelCall = {
+  op: "count" | "rank" | "embed" | "generate";
+  text: string; query: string; passage: string;
+  messages: {role: "system" | "assistant" | "user"; content: string}[];
+  max_tokens: number; timeout_ms: number; temperature: number; seed: number;
+  actions?: string[]; schema?: Record<string, unknown>;
+};
+
+export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
+  if (!WebGLLM.isSupported()) throw new Error("Enable WebGL 2 with floating-point textures to run the browser model.");
+  await engine.loadModel(model, { signal, onProgress(p) {
+    progress(`${p.phase === "download" ? "Downloading Qwen (1.21 GB)" : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
+  } });
+}
+
+export async function infer(call: ModelCall, signal: AbortSignal) {
+  if (call.op === "embed") return (await import("./encoders")).embed(call.text);
+  if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
+  if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
+
+  let schema = call.schema;
+  const messages: ChatCompletionMessageParam[] = [...call.messages];
+  if (call.actions?.length) {
+    // References can be long passages. Constrain the index so selection cannot rewrite them.
+    messages.push({role: "user", content: "Choose the best option. Return its index.\n" +
+      call.actions.map((action, index) => index + ". " + action).join("\n")});
+    schema = {type: "object", properties: {index: {enum: call.actions.map((_, i) => i)}},
+      required: ["index"], additionalProperties: false};
+  }
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  signal.addEventListener("abort", stop, {once: true});
+  const timer = setTimeout(stop, call.timeout_ms);
+  const start = performance.now();
+  try {
+    signal.throwIfAborted();
+    const result = await engine.chat.completions.create({
+      model, messages, max_tokens: call.max_tokens, temperature: call.temperature, seed: call.seed,
+      reasoning_effort: "none",
+      ...(schema && {response_format: {type: "json_schema", json_schema: {name: "result", schema}}}),
+    }, { signal: controller.signal });
+    let text = result.choices[0].message.content?.trim() || "";
+    if (call.actions?.length) {
+      const index = JSON.parse(text).index;
+      if (!Number.isInteger(index) || !call.actions[index]) throw new Error("Invalid model selection.");
+      text = call.actions[index];
+    }
+    const timing = result.timings;
+    return {text, model, device: "WebGL 2", prompt_tokens: result.usage.prompt_tokens,
+      token_count: result.usage.completion_tokens, ttft_ms: timing.first_token_ms,
+      tokens_per_second: timing.decode_tokens_per_second, inference_ms: timing.prompt_ms + timing.decode_ms,
+      processing_ms: performance.now() - start, generation_wall_ms: performance.now() - start,
+      temperature: call.temperature, max_tokens: call.max_tokens, prompt_truncated: false};
+  } catch (error) {
+    if (controller.signal.aborted) return {stopped: true};
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+  }
+}

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
+    "build:pages": "VITE_PAGES_BROWSER=true npm run build && python3 ../scripts/build_browser.py",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node ../scripts/smoke-browser.mjs",
@@ -13,6 +14,8 @@
     "benchmark": "node ../scripts/benchmark-qwen.mjs"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
+    "@tensorflow/tfjs": "4.22.0",
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

@@ -45,6 +45,8 @@ try {
   });
   const page = await browser.newPage();
   const url = `http://127.0.0.1:${server.address().port}${prefix}`;
+  // Exercise the existing HTTP provider against the fixtures below.
+  await page.addInitScript(() => sessionStorage.setItem("mc-inference-origin", location.origin));
   const errors = [];
   const assets = [];
   page.on("pageerror", (e) => {

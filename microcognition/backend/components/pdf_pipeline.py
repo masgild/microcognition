@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import subprocess
+import sys
 import time
 from collections import Counter
 
@@ -162,23 +163,32 @@ def ingest_pdf(pdf_bytes: bytes, filename: str, memory: Memory) -> dict:
         return {**cached, "cached": True}
 
     doc_id = doc_hash[:12]
-    try:
-        proc = subprocess.run(
-            ["pdftotext", "-layout", "-", "-"],
-            input=pdf_bytes,
-            capture_output=True,
-            timeout=120,
-        )
-    except FileNotFoundError as err:
-        raise RuntimeError("PDF text extractor (pdftotext) is not installed.") from err
-    except subprocess.TimeoutExpired as err:
-        raise ValueError("PDF text extraction timed out.") from err
+    if sys.platform == "emscripten":
+        from io import BytesIO
+        from pypdf import PdfReader
 
-    if proc.returncode != 0:
-        detail = proc.stderr.decode("utf-8", errors="replace").strip() or "Failed to parse PDF."
-        raise ValueError(detail)
+        try:
+            raw_text = "\f".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf_bytes)).pages) + "\f"
+        except Exception as err:
+            raise ValueError("The browser could not read this PDF.") from err
+    else:
+        try:
+            proc = subprocess.run(
+                ["pdftotext", "-layout", "-", "-"],
+                input=pdf_bytes,
+                capture_output=True,
+                timeout=120,
+            )
+        except FileNotFoundError as err:
+            raise RuntimeError("PDF text extractor (pdftotext) is not installed.") from err
+        except subprocess.TimeoutExpired as err:
+            raise ValueError("PDF text extraction timed out.") from err
 
-    raw_text = proc.stdout.decode("utf-8", errors="replace")
+        if proc.returncode != 0:
+            detail = proc.stderr.decode("utf-8", errors="replace").strip() or "Failed to parse PDF."
+            raise ValueError(detail)
+
+        raw_text = proc.stdout.decode("utf-8", errors="replace")
     raw_pages = raw_text.split("\f")
     pages = [p.strip() for p in raw_pages if p.strip()]
     total_chars = sum(len(p) for p in pages)

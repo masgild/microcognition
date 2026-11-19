@@ -439,8 +439,7 @@ export function GoalWorkspace({ onBack }: { onBack: () => void }) {
                 </div>
               ) : (
                 <p>
-                  Workspace reminders are available. To connect Telegram, configure the bot token on the
-                  backend.
+                  {backendAddress() ? "Workspace reminders are available. To connect Telegram, configure the bot token on the backend." : "Workspace reminders are checked while the app is open. Telegram delivery requires the native service."}
                 </p>
               )}
               <h3>Recent reminders</h3>

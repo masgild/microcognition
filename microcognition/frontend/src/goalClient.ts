@@ -51,16 +51,15 @@ export type Workspace = {
 
 export function backendAddress(): string {
   return (
-    sessionStorage.getItem("mc-inference-origin") ||
-    import.meta.env.VITE_BACKEND_URL ||
-    (location.hostname.endsWith(".github.io") ? "" : location.origin)
+    sessionStorage.getItem("mc-inference-origin") ??
+    (import.meta.env.VITE_BACKEND_URL ||
+    (import.meta.env.VITE_PAGES_BROWSER === "true" || location.hostname.endsWith(".github.io") ? "" : location.origin))
   );
 }
 
 export async function goalRequest<T>(path: string, body?: unknown, method?: string): Promise<T> {
   const address = backendAddress();
-  if (!address) throw new Error("Connect your inference backend in Settings in one of the other workspaces.");
-  const base = new URL(address);
+  const base = new URL(address || location.origin);
   if (!["http:", "https:"].includes(base.protocol)) throw new Error("Invalid backend address.");
   if (!base.pathname.endsWith("/")) base.pathname += "/";
   const storageKey = "mc-goal-key:" + base.href;
@@ -71,7 +70,8 @@ export async function goalRequest<T>(path: string, body?: unknown, method?: stri
     ).join("");
     localStorage.setItem(storageKey, token);
   }
-  const response = await fetch(new URL("api/goals" + path, base), {
+  const transport = address ? fetch : (await import("./browser/transport")).browserFetch;
+  const response = await transport(new URL("api/goals" + path, base), {
     method: method ?? (body === undefined ? "GET" : "POST"),
     headers: {
       Authorization: "Bearer " + token,

@@ -7,7 +7,6 @@ import math
 import operator
 import os
 import re
-import resource
 import subprocess
 import sys
 import tempfile
@@ -71,6 +70,8 @@ def _safe_eval_math(expr: str) -> float:
 
 
 def _sandbox_preexec(cpu_sec: int, mem_bytes: int):
+    import resource
+
     def _apply():
         try:
             resource.setrlimit(resource.RLIMIT_CPU, (cpu_sec, cpu_sec))
@@ -97,6 +98,9 @@ def _tool_python_exec(args: dict, spec: ToolSpec) -> ToolResult:
             stderr=str(err),
             error=f"syntax_error: {err.msg}",
         )
+
+    if sys.platform == "emscripten":
+        return ToolResult(tool=spec.name, passed=False, exit_code=1, error="Isolated Python subprocess execution requires the native service.")
 
     mem_mb = int(spec.resource_limits.get("memory_mb", 128))
     cpu_sec = max(1, int(math.ceil(spec.timeout_sec)))

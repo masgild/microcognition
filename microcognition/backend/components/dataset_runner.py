@@ -281,7 +281,7 @@ def run_dataset_step(
 
     is_preview = action == "preview"
     target_limit = (
-        job.progress.preview_size
+        min(job.progress.preview_size, job.progress.target_examples)
         if is_preview
         else job.progress.target_examples
     )
@@ -304,12 +304,21 @@ def run_dataset_step(
     job.status = "running"
 
     batch_goal = (
-        job.progress.preview_size - len(current_pool)
+        target_limit - len(current_pool)
         if is_preview
         else min(job.progress.batch_size, target_limit - len(current_pool))
     )
     batch_accepted = 0
     consecutive_failures = 0
+    if not is_preview:
+        # Approval promotes the validated preview before consuming another source chunk.
+        # A short PDF may have no unprocessed chunks after its preview.
+        approved_ids = {example["id"] for example in current_pool}
+        preview = [example for example in job.preview_examples if example["id"] not in approved_ids]
+        promoted = preview[:batch_goal]
+        current_pool.extend(promoted)
+        batch_accepted = len(promoted)
+        job.progress.accepted = len(current_pool)
     existing_inputs = [
         str(ex.get("input", ""))
         for ex in (job.accepted_examples + job.preview_examples)
@@ -423,7 +432,7 @@ def run_dataset_step(
                 ex["verification"] = ev
                 current_pool.append(ex)
                 existing_inputs.append(ex["input"])
-                job.progress.accepted += 1
+                job.progress.accepted = len(job.accepted_examples)
                 batch_accepted += 1
             else:
                 ex["verification_status"] = "rejected"
