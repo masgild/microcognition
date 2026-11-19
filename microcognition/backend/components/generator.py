@@ -1,6 +1,7 @@
 import json
 import re
 
+from backend.components.chat_soul import asks_assistant_name
 from backend.components.evaluator import requests_json
 from backend.models.runtime import MODEL_CONFIG, escape_special_tokens
 
@@ -173,8 +174,10 @@ class Generator:
                 re.I,
             )
         )
-        if state.active_mode == "chat" and re.search(
-            r"\b(?:what|who) are you\b|\bare you (?:really )?(?:a |an )?(?:cat|human|ai)\b|\bprove you.re a cat\b",
+        if state.active_mode == "chat" and asks_assistant_name(text):
+            system += " Answer with your own name from the approved identity."
+        elif state.active_mode == "chat" and re.fullmatch(
+            r"\s*(?:(?:what|who) are you|are you (?:really )?(?:a |an )?(?:cat|human|ai)|prove you.re a cat)[.!? ]*",
             text, re.I,
         ):
             system += " Answer in first person as the cat described in your identity. Keep it brief and in your own words."

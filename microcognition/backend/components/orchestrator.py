@@ -180,18 +180,27 @@ class Orchestrator:
                 email_workflow=None,
                 chat_workflow=None,
             )
+        if mode == "chat":
+            profile = self.chat_scheduler.soul_profile(str(request.conversation_id))
+            text = profile.addressed_request(text)
+            chat_request = request.model_copy(update={"text": text})
+            policy = {
+                **policy,
+                "personality": profile.document,
+                "instruction": f"Your name is {profile.name}. {policy['instruction']}",
+            }
         last_message = previous.history[-1] if previous.history else {}
         if mode == "chat" and (wants_bootstrap(text) or last_message.get("skill") == "bootstrap"):
             risk = classify_risk(text)
             if risk["risk_level"] == "low" and not cancel.is_set():
-                step = self.chat_scheduler.bootstrap_turn(request, previous, risk)
+                step = self.chat_scheduler.bootstrap_turn(chat_request, previous, risk)
                 if step:
                     turn, ledger = step
                     # Keep the preceding task, its objective and topic available for resumption.
                     state = previous.model_copy(deep=True)
                     state.active_mode = mode
                     state.status = "accepted"
-                    for role, content in (("user", text), ("assistant", turn.reply)):
+                    for role, content in (("user", request.text), ("assistant", turn.reply)):
                         state.history.append(dict(role=role, content=content, mode="chat",
                                                   skill="bootstrap", revision=turn.profile.revision))
                     event("ChatScheduler", "Bootstrap Soul", {"operation": turn.operation})
@@ -360,7 +369,7 @@ class Orchestrator:
                 if not (mode == "dataset" and getattr(request.form, "step", None) == "generate"):
                     state.history.extend(
                         [
-                            dict(role="user", content=text, mode=mode),
+                            dict(role="user", content=request.text, mode=mode),
                             dict(
                                 role="assistant",
                                 content=final_answer,
@@ -435,7 +444,7 @@ class Orchestrator:
             elif mode == "chat" and variant != "direct" and not state.pending_clarification:
                 action("START_GENERATION")
                 chat_res = self.chat_scheduler.run_chat_turn(
-                    request,
+                    chat_request,
                     state,
                     previous,
                     policy,
@@ -466,15 +475,13 @@ class Orchestrator:
                     state.status = "conversation_ended"
                     state.history.extend(
                         [
-                            dict(role="user", content=text, mode=mode),
+                            dict(role="user", content=request.text, mode=mode),
                             dict(role="assistant", content=chat_res["response"], mode=mode, source=None),
                         ]
                     )
                     state.last_generated_response = chat_res["response"]
                 else:
                     state.status = chat_res["status"]
-            if mode == "chat" and chat_workflow is None:
-                policy = {**policy, "personality": self.chat_scheduler.soul_profile(str(request.conversation_id)).document}
             feedback = ""
             prev_candidate = None
             while email_workflow is None and chat_workflow is None and counts["generations"] < settings.max_generations:
@@ -618,7 +625,7 @@ class Orchestrator:
                 event("Orchestrator", "Candidate checks", checks)
                 feedback = "Correct these issues: " + ", ".join(failed)
                 if "no_perspective_flip" in failed:
-                    feedback += " Answer in first person ('I', 'my') as Micro about yourself; do not claim the user is a cat or ask about the user."
+                    feedback += " Answer in first person ('I', 'my') using your approved identity; do not claim the user is a cat or ask about the user."
                 if "no_role_refusal" in failed:
                     feedback += " Answer the user's request directly and helpfully without claiming you cannot speak or help."
                 if "no_verbatim_repeat" in failed:

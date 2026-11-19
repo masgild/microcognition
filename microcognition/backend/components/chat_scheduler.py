@@ -303,8 +303,6 @@ class ChatResourceScheduler:
                 context_text=(prior_store.conversation_summary if prior_store else ""),
             )
 
-        policy = {**policy, "personality": self.soul_profile(conv_id).document}
-
         # 3. Context retrieval (skip full retrieval on simple fast turns unless returning/referencing)
         chat_context = ""
         memory_refs: list[str] = []

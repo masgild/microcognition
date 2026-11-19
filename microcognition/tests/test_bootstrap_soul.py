@@ -10,6 +10,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from backend.components.chat_soul import default_soul
+from backend.components.interpreter import Interpreter
 from backend.main import app
 from tests.test_chat_workflow import _MockRuntime
 
@@ -105,6 +106,31 @@ class BootstrapTests(unittest.TestCase):
         self.say("I feel overwhelmed.")
         self.assertIn("You are a cat.", self.rt.prompts[-1])
         self.assertIn("Drop sarcasm and jokes", self.rt.prompts[-1])
+
+    def test_interpretation_separates_the_approved_name_from_the_question(self):
+        self.rt.embed = Mock(return_value=[1.0])
+        app.state.controller.interpreter = Interpreter(self.rt)
+        self.say("My name is Mira.")
+        for name in ("Micro", "Piper"):
+            if name == "Piper":
+                self.say("Call yourself Piper")
+                self.say("approve")
+            message = f"Hey {name}, what's your name?"
+            state = self.say(message)["state"]
+            self.rt.embed.assert_called_with("what's your name?")
+            self.assertEqual(state["history"][-2]["content"], message)
+            self.assertEqual(state["current_interpretation"]["intent"], "question")
+            self.assertFalse(state["current_interpretation"]["continues_previous_objective"])
+            self.assertEqual(state["generation_objective"], "what's your name?")
+            self.assertIn(f"Your name is {name}.", self.rt.prompts[-1].split("<|im_end|>")[0])
+
+            addressed = self.say(f"{name}, tell me more.")
+            self.assertEqual(addressed["state"]["current_interpretation"]["dialogue_act"], "continuation")
+
+        for subject in ("Microplastics affect rivers.", "Piper is a character in my story.", "What's my name?"):
+            self.say(subject)
+            self.rt.embed.assert_called_with(subject)
+            self.assertNotIn("Answer with your own name", self.rt.prompts[-1])
 
     def test_previous_profile_format_keeps_alias_and_restores_cat_identity(self):
         old = default_soul().replace("Micro.\n- Identity: A sharp, curious, kind cat.",

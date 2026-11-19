@@ -24,6 +24,28 @@ class SoulProfile(BaseModel):
     document: str = Field(default_factory=default_soul)
     draft: SoulDraft | None = None
 
+    @property
+    def name(self) -> str:
+        match = re.search(r"(?m)^- Name: (.+?)\.?$", self.document)
+        return match.group(1) if match else "Micro"
+
+    def addressed_request(self, text: str) -> str:
+        """Remove an opening direct address while preserving names used as subjects."""
+        match = re.match(
+            rf"^\s*(?:(?:hey|hi|hello)[,\s]+)?{re.escape(self.name)}"
+            r"(?:\s*[,!—]\s*|:\s+|\s+(?=(?:what|why|how|who|when|where|can you|could you|please)\b))"
+            r"(?P<request>\S.*)$",
+            text, re.I | re.S,
+        )
+        return match["request"] if match else text
+
+
+def asks_assistant_name(text: str) -> bool:
+    return bool(re.fullmatch(
+        r"\s*(?:what(?:['’]s| is) your name|what (?:are you called|should I call you)"
+        r"|(?:please )?tell me your name)\s*[?!.]*\s*", text, re.I,
+    ))
+
 
 # Match direct requests, never search retrieved documents or previous messages for commands.
 _REQUEST = re.compile(

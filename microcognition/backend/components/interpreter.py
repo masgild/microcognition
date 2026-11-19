@@ -5,6 +5,8 @@ from time import perf_counter
 
 import numpy as np
 
+from backend.components.chat_soul import asks_assistant_name
+
 PROTOTYPES = {
     "greeting": "hello, hi, good morning",
     "explanation": "explain why something happens, how does it work?",
@@ -61,6 +63,7 @@ class Interpreter:
         intent = candidates[0][0] if candidates[0][1] >= 0.35 else "unknown"
         act = "new_request"
         rule = None
+        meaning = None
         same_mode = state.active_mode == mode
         has_mode_prev = bool(
             state.mode_objectives.get(mode)
@@ -68,7 +71,10 @@ class Interpreter:
             or (same_mode and state.current_objective)
         )
         has_any_prev = bool(state.current_objective or state.history)
-        if has_any_prev and re.search(
+        if mode == "chat" and asks_assistant_name(text):
+            intent, rule = "question", "asks for assistant name"
+            meaning = "The user asks for the assistant's name."
+        elif has_any_prev and re.search(
             r"\b(that.?s (?:not|wrong|a definition)|that didn.?t answer|you didn.?t answer|i (?:meant|asked (?:for|how|what|why|who|if|about|whether)|was asking)|you misunderstood|not what i asked)\b",
             text,
             re.I,
@@ -134,7 +140,7 @@ class Interpreter:
             match = re.search(r"\b(?:on|about|regarding)\s+(.+)", text, re.I)
             topic = match.group(1).strip(" .!?") if match else None
         return dict(
-            meaning=PROTOTYPES.get(intent, "Uncertain communicative function"),
+            meaning=meaning or PROTOTYPES.get(intent, "Uncertain communicative function"),
             intent=intent,
             context=f"{mode} with {len(state.history)} prior messages",
             dialogue_act=act,
