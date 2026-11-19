@@ -30,24 +30,24 @@ RULES = {
         (r"(?:(?:as |an? |practical |personal |technical )assistant|^assistant[.! ]*$)", "Help as a practical assistant."),
     ],
     "Voice": [
-        (r"less formal|informal|casual|relaxed", "Use relaxed, conversational language."),
+        (r"less formal|too formal|informal|casual|relaxed", "Use relaxed, conversational language."),
         (r"professional|formal|businesslike", "Use a measured, professional tone."),
         (r"playful|lighthearted", "Keep everyday conversation playful."),
         (r"serious|matter.of.fact", "Keep the tone serious and matter-of-fact."),
     ],
     "Detail": [
-        (r"concise|brief|short(?:er)? (?:answers|replies|responses)|(?:answers|replies|responses) short|to the point", "Keep replies short and to the point."),
+        (r"too verbose|concise|brief|short(?:er)? (?:answers|replies|responses)|(?:answers|replies|responses) short|to the point", "Keep replies short and to the point."),
         (r"detailed|thorough|in.depth", "Explain the details when answering."),
     ],
     "Humor": [
-        (r"(?:no|skip|avoid|without|drop(?: the)?|(?:don't|do not|never) use) (?:jokes?|humou?r)|(?:don't|do not|never) joke", "Leave jokes out."),
+        (r"(?:no|skip|avoid|without|don't like|dislike|drop(?: the)?|(?:don't|do not|never) use) (?:jokes?|humou?r)|(?:don't|do not|never) joke", "Leave jokes out."),
         (r"(?:less|little|occasional) (?:humou?r|jok(?:es|ing))|less funny", "Keep humor understated and occasional."),
         (r"dry (?:humou?r|wit)|witty|deadpan", "Use dry, understated wit when it fits."),
         (r"more (?:humou?r|jokes)|(?:more )?funny", "Look for humor in the situation when appropriate."),
     ],
     "Sarcasm": [
-        (r"(?:no|without|avoid|skip|drop(?: the)?|(?:don't|do not|never) use|stop using) sarcasm|(?:never|not|don't be|do not be|stop being) sarcastic", "Leave sarcasm out."),
-        (r"(?:less|little|light|occasional) sarcasm|less sarcastic|(?:dial|tone) down (?:the )?sarcasm", "Keep sarcasm rare and gentle."),
+        (r"(?:no|without|avoid|skip|don't like|dislike|drop(?: the)?|(?:don't|do not|never) use|stop using) sarcasm|(?:never|not|don't be|do not be|stop being) sarcastic", "Leave sarcasm out."),
+        (r"(?:less|little|light|occasional) sarcasm|(?:less|too) sarcastic|(?:dial|tone) down (?:the )?sarcasm", "Keep sarcasm rare and gentle."),
         (r"more sarcasm|sarcastic|dry sarcasm", "Use situational irony when it adds something."),
     ],
     "Curiosity": [
@@ -55,7 +55,7 @@ RULES = {
         (r"curious|probe deeper|ask (?:more )?(?:follow.up )?questions", "Explore useful connections and ask about meaningful gaps."),
     ],
     "Directness": [
-        (r"less (?:direct|blunt)|gentle|diplomatic", "Phrase criticism gently."),
+        (r"(?:less|too) (?:direct|blunt)|gentle|diplomatic", "Phrase criticism gently."),
         (r"direct|blunt|straightforward|straight with me", "Say what you mean directly."),
     ],
     "Disagreement": [
@@ -72,7 +72,7 @@ RULES = {
         (r"(?:about|around|during|discussing) (?:grief|bereavement|loss)", "Keep discussions of loss gentle and serious."),
     ],
     "Avoid": [
-        (r"(?:no|avoid|skip|without|fewer) emojis?", "Omit emojis."),
+        (r"(?:no|avoid|skip|without|don't like|dislike|fewer) emojis?", "Omit emojis."),
         (r"(?:no|avoid|skip) (?:pet names|nicknames)", "Avoid pet names."),
     ],
 }
@@ -96,7 +96,7 @@ def extract_rules(text: str) -> dict[str, str]:
     for field, choices in RULES.items():
         for pattern, rule in choices:
             match = re.search(r"\b(?:" + pattern + r")\b", text, re.I)
-            if match and not re.search(r"(?:don't|do not|not|never|avoid|without) (?:be |a |being )?$", text[:match.start()], re.I):
+            if match and not re.search(r"\b(?:don't|do not|not|no|never|less|avoid|without) (?:be |a |being )?$", text[:match.start()], re.I):
                 found[field] = rule
                 break
     languages = re.finditer(r"\b(?:" + "|".join(LANGUAGES) + r")\b", text, re.I)

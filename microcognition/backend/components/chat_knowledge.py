@@ -378,7 +378,7 @@ def resolve_chat_references(
                 scores.append((score, content))
         grounded = bool(entry or any(score for score, _ in scores))
         quotes = [sanitize_untrusted_text(s)[:180] for _, s in sorted(scores, key=lambda hit: -hit[0])[:3]] if grounded else []
-        entities = entry.get("entities") or []
+        entities = [entity for entity in entry.get("entities", []) if entity.lower() in cue.lower()]
         return {
             "has_reference": True, "matched": grounded, "resolved_entities": entities,
             "resolved_topic": entry.get("topic"), "ambiguous": not grounded,
@@ -692,6 +692,14 @@ def retrieve_chat_context(
     for quote in resolution.get("source_messages", []):
         lines.append(f"Earlier user message: {quote}")
         refs.append("user_message")
+
+    if resolution.get("source_messages"):
+        # The current topic and goal can describe the intervening conversation.
+        # For an explicit return, the user's own matched words are better evidence.
+        return {
+            "context_package": "\n".join(lines)[:max_chars], "memory_references": refs,
+            "retrieval_ms": round((time.perf_counter() - t0) * 1000, 2),
+        }
 
     if store.active_topic and store.active_topic != "general":
         topic_line = f"Active topic: {store.active_topic.replace('_', ' ')}"

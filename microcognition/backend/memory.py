@@ -48,7 +48,7 @@ class Memory:
             # Keep aliases and approved style settings. An obsolete preview
             # needs to be shown again before it can be approved.
             old_identity = ", a conversational AI."
-            identity = next(line for line in default_soul().splitlines() if line.startswith("- Identity:"))
+            identity = next((line for line in default_soul().splitlines() if line.startswith("- Identity:")), "- Identity: A cat.")
             db.execute(
                 "UPDATE chat_souls SET document=replace(document, ?, ?), draft=NULL, revision=revision+1 "
                 "WHERE instr(document, ?) OR instr(draft, ?)",

@@ -139,6 +139,11 @@ class ChatQualityController:
                         f"Explicitly address the referenced subject(s): {', '.join(resolved_ents[:3])}."
                     )
         if opinion_topic:
+            if text.endswith("?"):
+                ref_ok = False
+                issues.append({"dimension": "reference_resolution", "severity": "major",
+                               "message": "The requested opinion ends with a question."})
+                suggestions.append("End the take with your own conclusion in a declarative sentence.")
             topic_tokens = [w for w in re.findall(r"[a-z]{4,}", opinion_topic.lower())]
             if topic_tokens and not any(tok[:5] in text.lower() for tok in topic_tokens):
                 ref_ok = False

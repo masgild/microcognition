@@ -10,15 +10,31 @@ Use Python 3.11, Node.js with npm, and a CPU supported by llama.cpp and ONNX Run
 ./run.sh
 ```
 
-Open **http://127.0.0.1:8100/**. First setup installs dependencies and fetches the pinned checkpoints. The model setup verifies each file against its repository metadata and reuses the project's existing 491 MB Q4_K_M GGUF. Inference works offline after setup. A refresh reconnects to the running backend. Set `MICROCOGNITION_PORT` to change the port.
+Open **http://127.0.0.1:8100/**. First setup installs dependencies and fetches the pinned checkpoints. The model setup verifies each file against its repository metadata and reuses the configured local Q4_K_M GGUF. Inference works offline after setup. A refresh reconnects to the running backend. Set `MICROCOGNITION_PORT` to change the port.
 
 Enter a request in any tab. Switch tabs to use the same history with a different policy. Settings controls CPU threads, deadlines, per-role sampling and attempt limits. Developer inspection shows the selected objective, action decisions, measured timings, actual embedding similarities, relevance scores and generator output. SQLite stores dialogue state in `.cache/conversations.sqlite`. Use **Clear conversation** to delete the current dialogue. The conversation identifier is kept in the browser. Inspection traces are returned for the current run.
+
+## Personalize Micro in Chat
+
+Micro is a cat. The default voice is curious, observant and dry, with room for a straight answer when a joke would get in the way. Open Chat and try **“Be less sarcastic and keep your replies short.”** Micro shows the complete proposed SOUL. Reply **“approve”** to use it, describe an edit, or say **“cancel”**. A one-turn instruction such as “Be formal for this reply” applies to that reply.
+
+For a guided setup, say **“Customize your personality.”** Micro asks about communication, relationship, personality and boundaries. You can supply several preferences together, skip a question, or say **“draft now”** at any point. **“Reset your personality”** previews the bundled default for approval. The setup recognizes English phrasing for supported preferences, including reply language, name, role, humor, tone and corrections. The cat identity carries through name and voice changes.
+
+The browser keeps one conversation ID per origin. Approval saves the Markdown SOUL under that ID on the selected backend. Clearing the conversation removes its history and unfinished draft and keeps its approved SOUL for the next chat. Other browser IDs start with their own default. [Default SOUL](microcognition/configs/SOUL.md)
+
+### How a turn uses the SOUL
+
+Ordinary Chat uses the existing Interpreter and thread manager. The scheduler retrieves the cached SOUL, gathers relevant conversation context, and sends both to the shared Qwen Generator in separate message roles. Safety checks take priority over voice preferences. Distress calls for a calm, practical reply. Simple turns use one Qwen generation and skip controller inference and TinyBERT ranking.
+
+The bootstrap skill loads on a direct customization request or a reply to an active setup. Its four-phase conversation and bounded style rules are executable Python. Questions, previews, edits and approvals need no model calls. Only a direct approval of the displayed draft activates its rules. The browser sends the revision it saw to detect stale approvals across tabs. [Bootstrap implementation](microcognition/backend/components/bootstrap_soul.py) · [DeerFlow bootstrap reference](https://github.com/bytedance/deer-flow/tree/main/skills/public/bootstrap)
+
+SQLite keeps three distinct records. The profile holds the approved Markdown and pending draft. Conversation memory holds topics and facts. The chat ledger records the latest operation and resource use. Approval commits the profile, visible exchange and ledger together. Bootstrap exchanges remain visible in Chat and are excluded from Qwen dialogue history, compaction and topic retrieval. Retrieved material has no path to the profile writer.
 
 ## Architecture
 
 | Role | Model | Responsibility |
 |---|---|---|
-| Orchestrator | Qwen2.5-0.5B-Instruct Q4_K_M | Maintains the objective, chooses among grammar-constrained actions and approves or requests revision. The controller applies deterministic budgets, correction handling and fast paths. |
+| Orchestrator | Qwen3-1.7B Q4_K_M | Maintains the objective, chooses among grammar-constrained actions and approves or requests revision. The controller applies deterministic budgets, correction handling and fast paths. |
 | Interpreter | POTION-base-2M | Embeds the original input and compares it with intent prototypes. Dialogue rules identify clarifications, revisions and corrections. The trace labels the learned similarities and heuristic matches. |
 | Evaluator | MS MARCO TinyBERT-L2-v2, UINT8 ONNX | Scores passage relevance. Separate checks handle response format, length, corrections and objective continuity. Unsupported judgments are explicitly unverified. |
 | Generator | Shared Qwen instance | Produces email drafts, conversational answers or analysis under the approved objective and mode-specific decoding settings. |
@@ -59,6 +75,28 @@ microcognition/scripts/setup_local.sh --reference
 ```
 
 The reference comparison fetches the official FP16 GGUF as a separate benchmark artifact. Normal startup uses Q4_K_M. The benchmark runs each variant in a fresh process, records model load time, per-role times, call counts, total latency and peak RSS, and writes the responses and checks to `.cache/architecture-benchmark.json`. See [measured results](microcognition/benchmarks/RESULTS.md) for the tested scope.
+
+Run the Bootstrap Soul API regressions from the repository root:
+
+```bash
+PYTHONPATH=microcognition .cache/backend-env/bin/python -m unittest -v tests.test_bootstrap_soul
+```
+
+The native scenario uses a temporary database and the existing checkpoints. It prints replies for review across casual chat, troubleshooting, disagreement, brainstorming, distress, topic return and a personalized French identity check. The resource-only option runs two fixed prompts at four CPU threads and a 64-token output limit.
+
+```bash
+PYTHONPATH=microcognition .cache/backend-env/bin/python microcognition/tests/soul_scenarios.py
+PYTHONPATH=microcognition .cache/backend-env/bin/python microcognition/tests/soul_scenarios.py --resources-only
+```
+
+On the local Qwen3-1.7B Q4_K_M checkpoint, the same two isolated turns produced these single-run measurements against the pre-SOUL revision `5d0c3bd`. Both versions made one Generator call and zero controller or evaluator calls per turn.
+
+| Input | Prompt tokens before → after | Output tokens before → after | Scheduler latency before → after |
+|---|---:|---:|---:|
+| Hello! | 129 → 267 | 9 → 24 | 1.11 s → 2.74 s |
+| My model keeps repeating itself. | 133 → 271 | 64 → 64 | 2.66 s → 2.71 s |
+
+Peak process RSS after the second turn was 2,344 MiB before and 2,363 MiB after. Timings and RSS vary with the host and generated answer length. These two turns measure the default prompt overhead. The interaction scenarios print the actual text for human judgment of voice and humor.
 
 Frontend checks run from `microcognition/frontend` using `npm test`, `npm run build`, and `npm run test:browser`. Run `npm run test:local` against the running service on port 8100 for the real CPU inference UI check.
 

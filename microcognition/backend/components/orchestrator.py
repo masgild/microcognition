@@ -189,6 +189,7 @@ class Orchestrator:
                     turn, ledger = step
                     # Keep the preceding task, its objective and topic available for resumption.
                     state = previous.model_copy(deep=True)
+                    state.active_mode = mode
                     state.status = "accepted"
                     for role, content in (("user", text), ("assistant", turn.reply)):
                         state.history.append(dict(role=role, content=content, mode="chat",
@@ -268,7 +269,7 @@ class Orchestrator:
                 if prev_topic:
                     objective += f"\nTopic: {prev_topic}"
             if state.intent == "opinion" and state.topic and mode == "chat":
-                objective = f"Give one clear, opinionated hot take explicitly about {state.topic} (mention '{state.topic}' directly) and briefly explain why in two sentences."
+                objective = f"Give one clear, opinionated hot take explicitly about {state.topic} (mention '{state.topic}' directly) and explain why. Give your position and reason in two declarative sentences. Finish with a statement."
             if (
                 state.intent == "opinion"
                 and not state.topic
@@ -279,7 +280,7 @@ class Orchestrator:
                 )
             ):
                 state.pending_clarification = "topic"
-                objective = "Ask me which topic I want a hot take about. Ask one question about the choice of topic."
+                objective = "Ask which topic the user wants a hot take about. Leave the choice open, as in 'Which topic would you like my take on?'"
                 action("REQUEST_CLARIFICATION")
             if act == "correction" and state.intent != "opinion":
                 objective += (

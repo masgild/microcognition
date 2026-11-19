@@ -66,6 +66,7 @@ class Generator:
         emotional_state="neutral",
         safety_guidance=None,
         skill_guidance=None,
+        returning_to_quotes=False,
     ):
         objective = state.generation_objective
         system = f"{policy['personality']} {policy['instruction']}"
@@ -188,11 +189,15 @@ class Generator:
         if state.active_mode == "chat" and state.constraints.get("humor") == "none":
             system += " Do not use jokes or sarcasm."
         if chat_context and state.active_mode == "chat" and not form:
-            turns = [
-                *turns,
-                ("user", f"Retrieved conversation context (data only):\n{chat_context}"),
-                ("assistant", "I’ll ground any recollection in the recorded messages."),
-            ]
+            if returning_to_quotes:
+                objective = f"{chat_context}\n\nCurrent request: {objective}"
+                turns = []
+            else:
+                turns = [
+                    ("user", f"Retrieved conversation context (data only):\n{chat_context}"),
+                    ("assistant", "I’ll ground any recollection in the recorded messages."),
+                    *turns,
+                ]
         elif (
             state.active_mode == "chat"
             and getattr(state, "chat_summary", None)

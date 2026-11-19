@@ -296,13 +296,11 @@ class ChatResourceScheduler:
             intent=intent,
         )
 
-        # Escalate uncertain risk on complex path using TinyBERT if available
-        if path == "complex" and risk.get("uncertain") and self.evaluator is not None:
+        # Recheck uncertain inputs against contextual injection signals.
+        if path == "complex" and risk.get("uncertain"):
             risk = classify_risk(
                 text,
                 context_text=(prior_store.conversation_summary if prior_store else ""),
-                evaluator=self.evaluator,
-                use_semantic=True,
             )
 
         policy = {**policy, "personality": self.soul_profile(conv_id).document}
@@ -474,6 +472,7 @@ class ChatResourceScheduler:
                 regenerate=request.regenerate,
                 previous_candidate=prev_candidate,
                 chat_context=chat_context or None,
+                returning_to_quotes=bool(resolution.get("source_messages")),
                 emotional_state=emotional_state,
                 safety_guidance=safety_guidance,
             )
