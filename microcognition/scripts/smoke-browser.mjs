@@ -10,6 +10,7 @@ const { chromium } = createRequire(
 )("playwright");
 const dist = fileURLToPath(new URL("../frontend/dist/", import.meta.url));
 const prefix = "/microcognition/";
+const tools = ["Write emails", "Chat", "Analyze", "Create dataset"];
 const mime = {
   ".js": "text/javascript",
   ".css": "text/css",
@@ -46,7 +47,10 @@ try {
   const url = `http://127.0.0.1:${server.address().port}${prefix}`;
   const errors = [];
   const assets = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error("Browser error:", e.message);
+  });
   page.on("request", (r) => assets.push(r.url()));
   // The landing page stays separate from inference and tool configuration.
   await page.route("**/api/status", (route) =>
@@ -54,13 +58,15 @@ try {
   );
   const home = async () => {
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    assert.equal(await page.getByRole("button").count(), 3);
+    assert.equal(await page.getByRole("button").count(), tools.length);
     assert.equal(await page.getByRole("heading", { name: "MicroCognition", exact: true }).isVisible(), true);
   };
   for (const suffix of ["", "?provider=browser", "?provider=local"]) {
     await page.goto(url + suffix);
     await page.getByRole("heading", { name: "MicroCognition", exact: true }).waitFor();
-    assert.equal(await page.getByRole("button").count(), 3);
+    assert.equal(await page.getByRole("button").count(), tools.length);
+    for (const name of tools)
+      assert.equal(await page.getByRole("button", { name, exact: true }).isVisible(), true);
     assert.equal(await page.getByText("Settings", { exact: true }).count(), 0);
     await page.getByRole("button", { name: "Write emails", exact: true }).click();
     await page.getByRole("heading", { name: "Write emails", exact: true }).waitFor();
@@ -88,6 +94,11 @@ try {
     await page.getByRole("button", { name: "Focus mode", exact: true }).click();
     await page.getByRole("button", { name: "Exit focus", exact: true }).click();
     await home();
+    await page.getByRole("button", { name: "Create dataset", exact: true }).click();
+    await page.getByRole("heading", { name: "Create dataset", exact: true }).waitFor();
+    await page.getByRole("region", { name: "Dataset ledger and output", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Upload PDF", exact: true }).isDisabled(), true);
+    await home();
     await page.getByRole("button", { name: "Write emails", exact: true }).click();
     assert.equal(await page.getByLabel("To", { exact: true }).inputValue(), "Claire Bennett");
     await home();
@@ -104,7 +115,7 @@ try {
       const box = await action.boundingBox();
       assert.ok(box && box.y >= 0 && box.y + box.height <= height, `${name} primary action outside viewport`);
       if (width >= 1024 && name !== "Chat") {
-        const fieldsFit = await page.locator(".task-form fieldset").evaluate(
+        const fieldsFit = await page.locator(".task-form fieldset:visible").evaluate(
           (fields) => fields.scrollHeight <= fields.clientHeight + 1,
         );
         assert.ok(fieldsFit, `${name} fields require scrolling at ${width}×${height}`);
@@ -148,7 +159,7 @@ try {
   assert.ok(!assets.some((url) => /\.gguf|\.wasm|huggingface\.co/.test(url)));
   assert.deepEqual(errors, []);
   console.log(
-    "Landing page, three dedicated tools, Back navigation, preserved form inputs, focus mode, mobile layouts, backend setup and bundled assets passed at the Pages subpath.",
+    "Landing page, four dedicated tools, Back navigation, preserved form inputs, focus mode, mobile layouts, backend setup and bundled assets passed at the Pages subpath.",
   );
 } finally {
   await browser?.close();
