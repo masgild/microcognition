@@ -74,8 +74,7 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
         question = question[:subject.start()] + "person" + question[subject.end():]
     elif re.search(rf"\b(?:is|does|did|was|about|by|know|of) {person}\b|\b{person}'s\b", question):
         question = re.sub(rf"\b{person}\b", "person", question)
-    elif not (follow_up and not re.search(r"\bmy\b", question) and (re.search(r"\b(?:she|her)\b", question)
-                             or question in {"tell me more", "what else", "why"})):
+    elif not (follow_up and not re.search(r"\bmy\b", question) and re.search(r"\b(?:she|her)\b", question)):
         return None
     if not re.match(r"(?:who|what|which|where|when|why|how|is|are|was|were|do|does|did|"
                     r"tell|describe|guess|name|give|person)\b", question):

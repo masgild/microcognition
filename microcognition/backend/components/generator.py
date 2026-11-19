@@ -1,6 +1,7 @@
 import json
 import re
 
+from backend.components.chat_knowledge import personal_background_excerpts
 from backend.components.chat_soul import identity_question
 from backend.components.evaluator import requests_json
 from backend.models.runtime import MODEL_CONFIG, escape_special_tokens
@@ -236,6 +237,14 @@ class Generator:
                 )
             )
         excerpts = None
+        reply_language = state.constraints.get("language") or policy.get("language")
+        if (state.active_mode == "chat" and not form and not safety_guidance
+                and not state.constraints.get("format") and reply_language in (None, "English")):
+            last = state.history[-1] if state.history else {}
+            excerpts = (personal_background_excerpts(text, follow_up=last.get("skill") == "creator")
+                        or policy.get("background_excerpts"))
+            if excerpts:
+                system += "\nSelect the shortest approved answer that addresses the question. Use only its wording."
         if (
             feedback
             and state.active_mode == "email"

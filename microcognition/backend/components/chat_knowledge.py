@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import time
 from functools import lru_cache
@@ -18,23 +19,94 @@ def bundled_soul() -> tuple[str, dict[str, str]]:
     if section is None:
         raise ValueError("SOUL.md is missing its creator profile.")
     persona = source[:section.start()] + source[section.end():]
-    return persona.strip(), dict(re.findall(r"^- (\w+): (.+)$", section[1], re.M))
+    facts = dict(re.findall(r"^- (\w+): (.+)$", section[1], re.M))
+    facts["Architecture"] = " ".join(facts[key] for key in ("Architecture", "Interpreter", "Shared", "Evaluator"))
+    return persona.strip(), facts
 
 
-@lru_cache(maxsize=1)
-def assistant_background() -> str:
-    """Trusted, application-wide knowledge, independent of the user's conversation store."""
+# These describe the two shared knowledge topics for the same local sentence
+# encoder used by the Interpreter. Runtime caches embeddings of fixed text.
+_PEOPLE_TOPICS = (
+    "Who created or built you? Which people put you together originally?",
+    "Who trained you? Who fine-tuned you? Who is your adoptive mother?",
+    "Where did you come from? How did you come to exist? What is your origin story?",
+)
+_MODEL_TOPICS = (
+    "What architecture, components and AI models do you use?",
+    "Which part of you understands my question and interprets my intent?",
+    "Which model ranks relevance, chooses actions or writes replies?",
+)
+
+
+def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str, list[str] | None]:
+    """Retrieve trusted facts about Micro independently of conversation memory."""
     facts = bundled_soul()[1]
-    return (
-        "Background about MicroCognition. Use these facts when the user asks about you. "
-        "For unrelated requests, leave this background unmentioned. "
-        "Use only these facts about the people who worked on you, even if earlier messages disagree. "
-        "Say you don't know any personal detail outside this profile.\n"
-        f"{facts['Origin']} {facts['Tuning']} {facts['Family']} "
-        f"{facts['Name']} is {facts['Work']} who likes {facts['Interests']}. "
-        f"She worked on me because {facts['Motivation']}.\n"
-        f"{facts['Architecture']}"
+    name = re.escape(facts["Name"])
+    mentions_person = re.search(
+        rf"\b(?:{name}|your (?:adoptive )?(?:mom|mum|mother|parent|family|creator|maker)s?"
+        r"|(?:made|built|designed|trained|tuned|created) you|your (?:origins?|backstory))\b", text, re.I,
     )
+    continuing = (last_message.get("mode") == "chat"
+                  and (last_message.get("skill") == "creator" or facts["Name"] in last_message.get("content", ""))
+                  and re.search(r"\b(?:she|her|they|them|more|why|that)\b", text, re.I))
+    include_people = bool(mentions_person or continuing)
+    subject = re.sub(r"\b(?:can|could|would|will) you\b", "", text, flags=re.I)
+    about_micro = re.search(r"\b(?:you|your|yourself|micro(?:cognition)?|tu|toi|ton)\b", subject, re.I)
+    asks_about_micro = about_micro and re.match(r"\s*(?:which|who|what|how|why|i wonder)\b", subject, re.I)
+    excerpts = None
+    if not include_people:
+        # Without the optional Interpreter, self-directed questions get both topics.
+        include_people = bool(about_micro)
+        if embed is not None:
+            query = embed(text)
+
+            def similarity(topic):
+                vector = embed(topic)
+                norm = math.hypot(*query) * math.hypot(*vector)
+                return sum(a * b for a, b in zip(query, vector)) / norm if norm else 0.0
+
+            people_score = max(map(similarity, _PEOPLE_TOPICS))
+            model_score = max(map(similarity, _MODEL_TOPICS))
+            include_people = people_score >= model_score and (about_micro or people_score >= 0.5)
+            if asks_about_micro and model_score > people_score and model_score >= 0.4:
+                excerpts = [facts[key] for key in ("Interpreter", "Shared", "Evaluator", "Architecture")]
+            elif asks_about_micro and include_people and people_score >= 0.5:
+                origin = f"{facts['Origin']} {facts['Tuning']}"
+                excerpts = [origin, f"{origin} {facts['Family']}"]
+
+    context = (
+        "You are MicroCognition, a local AI with a cat persona. When asked how you work, "
+        "give the model's name and its job. Use this background only when relevant.\n"
+        + facts["Architecture"]
+    )
+    if include_people:
+        context += (
+            "\nUse only these facts about the people who worked on you, even if earlier messages disagree. "
+            "The individual fine-tuning changes and further personal details are unknown.\n"
+            f"{facts['Origin']} {facts['Tuning']} {facts['Family']} "
+            f"{facts['Name']} is {facts['Work']} who likes {facts['Interests']}. "
+            f"She worked on me because {facts['Motivation']}."
+        )
+    return context, excerpts
+
+
+def personal_background_excerpts(text: str, *, follow_up: bool) -> list[str] | None:
+    """For open-ended English biography questions, decode only approved facts."""
+    facts = bundled_soul()[1]
+    name = facts["Name"]
+    question = text.casefold().strip()
+    if not re.match(r"(?:who|what|why|when|where|how|did|does|is|was|tell me (?:more )?about)\b", question):
+        return None
+    person = rf"(?:{re.escape(name.casefold())}|your (?:adoptive )?(?:mom|mum|mother))"
+    about_person = re.search(rf"\b(?:is|was|did|does|has|can|about) {person}\b|\b{person}['’]s\b", question)
+    if not (about_person or follow_up and re.search(r"\b(?:she|her)\b", question)):
+        return None
+    return [
+        facts["Tuning"], facts["Family"], f"{facts['Tuning']} {facts['Family']}",
+        f"{facts['Origin']} {facts['Tuning']}", f"She's {facts['Work']}.",
+        f"She likes {facts['Interests']}.", f"She worked on me because {facts['Motivation']}.",
+        f"{facts['Tuning']} I don't know the specific changes.", "I don't know that about her.",
+    ]
 
 
 TopicTransition = Literal[

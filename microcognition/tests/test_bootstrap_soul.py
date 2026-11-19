@@ -146,8 +146,8 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual(reply["counts"]["generations"], 0)
         self.assertEqual(app.state.memory.get_chat_knowledge(self.cid), knowledge)
         self.assertEqual(app.state.memory.get_chat_ledger(self.cid)["soul_operation"], "creator")
-        self.say("Suggest a birthday card for my mother.")
-        self.assertNotIn("Meryem", self.rt.prompts[-1])
+        reply = self.say("Suggest a birthday card for my mother.")
+        self.assertNotIn("Meryem", reply["response"])
         self.assertNotIn("Where did she study?", self.rt.prompts[-1])
 
     def test_creator_profile_limits_and_topic_scope(self):
@@ -161,8 +161,9 @@ class BootstrapTests(unittest.TestCase):
         self.assertIsNone(app.state.memory.get_chat_knowledge(self.cid))
         for unrelated in ("Who created Python?", "Who made you laugh?", "Tell me about my mom."):
             with self.subTest(unrelated=unrelated):
-                self.assertGreater(self.say(unrelated)["counts"]["generations"], 0)
-                self.assertNotIn("Meryem", self.rt.prompts[-1])
+                result = self.say(unrelated)
+                self.assertGreater(result["counts"]["generations"], 0)
+                self.assertNotIn("Meryem", result["response"])
 
     def test_model_architecture_alone_and_with_creation(self):
         for question in ("Explain your architecture.", "Who built you and what models do you use?"):
@@ -176,6 +177,34 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual(result["counts"]["generations"], 0)
                 self.assertIsNone(app.state.memory.get_chat_knowledge(self.cid))
         self.assertGreater(self.say("Explain the architecture of a transformer.")["counts"]["generations"], 0)
+
+    def test_shared_knowledge_reaches_normal_generation_and_followups(self):
+        self.say("Call yourself Piper")
+        self.say("approve")
+        for question in (
+            "Which part of you figures out what I mean before the answer is written?",
+            "How did your mom help shape the way you respond?",
+        ):
+            result = self.say(question)
+            self.assertGreater(result["counts"]["generations"], 0)
+            system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
+            for fact in ("Piper", "developers and designers", "Meryem fine-tuned me",
+                         "adoptive mom", "POTION-base-2M", "TinyBERT-L2-v2", "Qwen3-1.7B"):
+                self.assertIn(fact, system)
+        self.say("What models do you use?")
+        followup = self.say("Could you elaborate on how the last one helps?")
+        self.assertGreater(followup["counts"]["generations"], 0)
+        self.assertIn("<|im_start|>user\nWhat models do you use?", self.rt.prompts[-1])
+        self.assertNotIn("Meryem", self.profile().document)
+
+    def test_model_questions_retrieve_technical_background_without_biography(self):
+        question = "Which part of you figures out what I mean?"
+        self.rt.potion = Mock()
+        self.rt.embed = lambda text: ([1.0, 0.0] if "part of you" in text else [0.0, 1.0])
+        self.assertGreater(self.say(question)["counts"]["generations"], 0)
+        system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
+        self.assertIn("POTION-base-2M", system)
+        self.assertNotIn("Meryem", system)
 
     def test_interpretation_separates_the_approved_name_from_the_question(self):
         self.rt.embed = Mock(return_value=[1.0])

@@ -198,7 +198,8 @@ class Orchestrator:
             chat_request = request.model_copy(update={"text": text})
             policy = {
                 **policy,
-                "personality": f"{profile.document}\n\n{assistant_background()}",
+                "personality": profile.document,
+                "language": profile.language,
                 "instruction": f"Your name is {profile.name}. {policy['instruction']}",
             }
             if question is None and not cancel.is_set():
@@ -228,6 +229,11 @@ class Orchestrator:
                         email_workflow=None, generation=None,
                         _soul_update=turn.profile.model_dump(mode="json") if turn.profile else None,
                     )
+            if identity_answer is None:
+                last_message = previous.history[-1] if previous.history else {}
+                embed = self.runtime.embed if self.runtime.potion is not None else None
+                background, policy["background_excerpts"] = assistant_background(text, last_message, embed)
+                policy["personality"] += f"\n\n{background}"
         future = interpret() if (variant != "direct" and self.interpreter is not None) else None
         event(
             "Orchestrator",
@@ -263,6 +269,9 @@ class Orchestrator:
                 if cross_mode_ref
                 else (previous.mode_topics.get(mode) or previous.topic)
             )
+            if mode == "chat" and continuing and previous.last_background_exchange():
+                prev_obj = previous.last_background_exchange()[0]["content"]
+                prev_intent, prev_topic = "question", None
             state.current_interpretation = hypothesis
             state.current_objective = prev_obj if continuing else text
             state.intent = prev_intent if continuing else intent
