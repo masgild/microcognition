@@ -142,6 +142,25 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/goals").status_code, 401)
         self.controller.generator.goal_plan.assert_not_called()
 
+    def test_read_tools_return_persisted_relations_and_history(self):
+        goal = self.create("goal", title="Finish the course", progress=30)
+        habit = self.create("habit", title="Practice daily")
+        self.create("task", title="Finish lesson one", goal_id=goal["id"])
+        self.mutate("complete_habit", item=habit)
+        for op, count in (("list_goals", 1), ("list_tasks", 1), ("list_habits", 1), ("list_reminders", 0)):
+            self.assertEqual(len(self.post("query", operation=op).json()["items"]), count)
+        progress = self.post("query", operation="get_goal_progress", id=goal["id"]).json()
+        self.assertEqual((progress["tasks_done"], progress["tasks_total"], progress["progress"]), (0, 1, 30))
+        history = self.post("query", operation="get_habit_history", id=habit["id"]).json()
+        self.assertEqual(len(history["history"]), 1)
+        self.assertEqual(self.post("query", operation="delete_goal", id=goal["id"]).status_code, 422)
+        self.assertEqual(
+            self.post(
+                "commands", operation="delete_goal", id=goal["id"], request_id=str(uuid4()), confirmed=False
+            ).status_code,
+            422,
+        )
+
     def test_replay_and_failed_transaction(self):
         key = str(uuid4())
 

@@ -6,11 +6,12 @@ import logging
 import os
 import re
 import secrets
+import socket
 import sqlite3
 import threading
 import time
 from datetime import datetime
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -22,10 +23,11 @@ logger = logging.getLogger(__name__)
 
 
 class BotFailure(Exception):
-    def __init__(self, status=None, retry_after=None):
+    def __init__(self, status=None, retry_after=None, *, not_sent=False):
         super().__init__("Telegram is unavailable.")
         self.status = status
         self.retry_after = retry_after
+        self.not_sent = not_sent
 
 
 class Telegram:
@@ -48,6 +50,10 @@ class Telegram:
             except (ValueError, OSError):
                 body = {}
             raise BotFailure(exc.code, body.get("parameters", {}).get("retry_after")) from None
+        except URLError as exc:
+            raise BotFailure(
+                not_sent=isinstance(exc.reason, (ConnectionRefusedError, socket.gaierror))
+            ) from None
         except (OSError, ValueError):
             raise BotFailure() from None
         if not body.get("ok"):
@@ -217,12 +223,16 @@ def deliver(memory, key, bot, now):
                         bot.call("sendMessage", chat_id=chat[0], text=message)
                         status = "delivered"
                     except BotFailure as exc:
-                        # Only an explicit rate-limit rejection is safe to replay.
-                        if exc.status == 429 and delivery["attempts"] < 4:
-                            retry_at = now + max(1, exc.retry_after or 30)
+                        # Retry only when no connection was made or Telegram rejected the request.
+                        if (exc.not_sent or exc.status == 429) and delivery["attempts"] < 4:
+                            retry_at = now + max(1, exc.retry_after or 5 * 2 ** delivery["attempts"])
                             status = "retry"
                         else:
-                            status = "failed" if exc.status and 400 <= exc.status < 500 else "unknown"
+                            status = (
+                                "failed"
+                                if exc.not_sent or (exc.status and 400 <= exc.status < 500)
+                                else "unknown"
+                            )
                 elif chat and chat[0]:
                     status = "unavailable"
         db.execute(

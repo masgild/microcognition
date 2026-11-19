@@ -89,6 +89,13 @@ def quick_answer(text, items, today):
                 )
             ):
                 lines.append(i["title"])
+            if (
+                i["kind"] == "goal"
+                and i["status"] == "active"
+                and i["deadline"]
+                and i["deadline"] <= today.isoformat()
+            ):
+                lines.append(i["title"])
             if i["kind"] == "habit":
                 day = datetime.now(ZoneInfo(i["timezone"])).date()
                 if (i["frequency"] == "daily" or day.weekday() in i["days"]) and day.isoformat() not in i[
@@ -194,6 +201,15 @@ def discuss(controller, owner, request, operation_id=None):
             focus = candidates[0]
     risk = classify_risk(request.text)
     answer = quick_answer(request.text, items, today)
+    if (
+        focus
+        and focus["kind"] == "goal"
+        and re.search(r"how (much|far)|(?:what.s|show|report).*progress", request.text, re.I)
+    ):
+        answer = (
+            f"{focus['title']} is {focus['progress']}% complete. "
+            f"{focus['tasks_done']} of {focus['tasks_total']} associated tasks are complete."
+        )
     raw_changes = []
     usage = {"calls": 0}
     items_for_targets = items
@@ -237,8 +253,17 @@ def discuss(controller, owner, request, operation_id=None):
                     "days",
                     "completed",
                     "list_name",
+                    "category",
+                    "progress",
+                    "tasks_done",
+                    "tasks_total",
+                    "timezone",
                 )
             }
+            if i == focus and i.get("description"):
+                entry["description"] = i["description"][:500]
+            if "history" in i:
+                entry["recent_completions"] = i["history"][-7:]
             entry["target"] = len(context) + 1
             context.append(entry)
         data = {

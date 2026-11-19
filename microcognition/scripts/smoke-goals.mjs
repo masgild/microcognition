@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
-import {createRequire} from "node:module";
+import { createRequire } from "node:module";
 
-const {chromium} = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
-const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
+const { chromium } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
   // A fresh browser context creates an isolated goal workspace on the test service.
-  const page = await browser.newPage({viewport: {width: 390, height: 844}});
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
-  page.on("pageerror", err => errors.push(err.message));
-  const button = name => page.getByRole("button", {name, exact: true});
-  const field = name => page.getByLabel(name, {exact: true});
-  const heading = name => page.getByRole("heading", {name, exact: true});
+  page.on("pageerror", (err) => errors.push(err.message));
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const field = (name) => page.getByLabel(name, { exact: true });
+  const heading = (name) => page.getByRole("heading", { name, exact: true });
   await page.goto(process.env.MICROCOGNITION_TEST_URL || "http://127.0.0.1:8100");
   assert.equal(await page.getByRole("button").count(), 5);
   await button("Help Me Set Goals").click();
   await button("Explore Goals").click();
-  await page.getByRole("combobox", {name: "Category", exact: true}).selectOption("Education and Learning");
+  await page.getByRole("combobox", { name: "Category", exact: true }).selectOption("Education and Learning");
   await button("Finish an online course").click();
   await field("Title").fill("Finish my French course");
   await button("Save goal").click();
@@ -34,11 +34,11 @@ try {
   await button("My Habits").click();
   await button("Add habit").click();
   await field("Title").fill("Read for 10 minutes");
-  await page.getByRole("combobox", {name: "Frequency", exact: true}).selectOption("selected");
+  await page.getByRole("combobox", { name: "Frequency", exact: true }).selectOption("selected");
   await field("Fri").check();
   await button("Save habit").click();
   await button("Complete today").click();
-  await page.getByText("Completion history", {exact: true}).waitFor();
+  await page.getByText("Completion history", { exact: true }).waitFor();
   await button("Explore Goals").click();
   await field("Ask Micro").fill("Add task: Buy a notebook");
   await button("Ask Micro").click();

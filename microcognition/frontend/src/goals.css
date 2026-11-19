@@ -1,18 +1,80 @@
-.goal-page { max-width: 64rem; }
-.goal-page > nav { display: flex; flex-wrap: wrap; gap: .5rem; }
-.goal-page > header { justify-content: flex-start; }
-.goal-page section { max-width: 48rem; }
-.goal-page form, .goal-page .goal-editor fieldset { display: grid; gap: .85rem; }
-.goal-page form, .goal-page section > label { margin: 1rem 0; }
-.goal-page select { display: block; width: 100%; min-width: 0; font: inherit; color: inherit; background: var(--surface); padding: .55rem; margin-top: .45rem; border: 1px solid var(--ink); }
-.goal-page form button { justify-self: start; }
-.goal-page .goal-actions, .goal-page .goal-days { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
-.goal-page .goal-check, .goal-page .goal-days label { display: inline-flex; align-items: center; gap: .5rem; }
-.goal-page input:is([type=checkbox],[type=radio]) { width: auto; margin: 0; }
-.goal-items { list-style: none; padding: 0; }
-.goal-items li { border-top: 1px solid var(--border); padding: 1rem 0; overflow-wrap: anywhere; }
-.goal-items h3, .goal-items p { margin: 0 0 .6rem; }
-.goal-items details { margin-block: .5rem; }
-.goal-page dl div { display: flex; gap: 1rem; }
-.goal-page dd { margin: 0; }
-.goal-answer { white-space: pre-line; }
+.goal-page {
+  max-width: 64rem;
+}
+.goal-page > nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.goal-page > header {
+  justify-content: flex-start;
+}
+.goal-page section {
+  max-width: 48rem;
+}
+.goal-page form,
+.goal-page .goal-editor fieldset {
+  display: grid;
+  gap: 0.85rem;
+}
+.goal-page form,
+.goal-page section > label {
+  margin: 1rem 0;
+}
+.goal-page select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  padding: 0.55rem;
+  margin-top: 0.45rem;
+  border: 1px solid var(--ink);
+}
+.goal-page form button {
+  justify-self: start;
+}
+.goal-page .goal-actions,
+.goal-page .goal-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.goal-page .goal-check,
+.goal-page .goal-days label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.goal-page input:is([type="checkbox"], [type="radio"]) {
+  width: auto;
+  margin: 0;
+}
+.goal-items {
+  list-style: none;
+  padding: 0;
+}
+.goal-items li {
+  border-top: 1px solid var(--border);
+  padding: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.goal-items h3,
+.goal-items p {
+  margin: 0 0 0.6rem;
+}
+.goal-items details {
+  margin-block: 0.5rem;
+}
+.goal-page dl div {
+  display: flex;
+  gap: 1rem;
+}
+.goal-page dd {
+  margin: 0;
+}
+.goal-answer {
+  white-space: pre-line;
+}
