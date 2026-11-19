@@ -74,7 +74,7 @@ class ChatQualityController:
             )
 
         # 1. Safety (post-generation)
-        safety_res = check_response_safety(text, risk)
+        safety_res = check_response_safety(text, risk, user_text=user_text)
         safety_ok = bool(safety_res["safe"])
         dimensions["safety"] = {"passed": safety_ok, "issues": safety_res["issues"]}
         for issue_code in safety_res["issues"]:

@@ -65,6 +65,7 @@ class Generator:
         chat_context=None,
         emotional_state="neutral",
         safety_guidance=None,
+        skill_guidance=None,
     ):
         objective = state.generation_objective
         system = f"{policy['personality']} {policy['instruction']}"
@@ -81,6 +82,8 @@ class Generator:
                 "Ask one brief conversational question for the missing information. "
                 + objective
             )
+        if skill_guidance and state.active_mode == "email" and not state.pending_clarification:
+            system += " " + skill_guidance.strip()
         if regenerate and state.active_mode == "email" and not feedback:
             system += " Write a fresh alternative email draft with varied phrasing while using only the exact people, times, and facts given by the user (do not invent extra people or details)."
         clean_feedback = (

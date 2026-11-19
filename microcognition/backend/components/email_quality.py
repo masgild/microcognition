@@ -11,16 +11,34 @@ from backend.components.tool_registry import TOOL_REGISTRY
 
 _AI_CLICHES = [
     re.compile(r"\bi hope this email finds you well\b", re.I),
+    re.compile(r"\bi trust this message finds you well\b", re.I),
     re.compile(r"\bplease do not hesitate to reach out\b", re.I),
+    re.compile(r"\bplease don'?t hesitate to\b", re.I),
+    re.compile(r"\bplease feel free to\b", re.I),
+    re.compile(r"\bjust wanted to (?:follow up|circle back)\b", re.I),
+    re.compile(r"\bi look forward to your prompt response\b", re.I),
+    re.compile(r"\bthank you for your time and consideration\b", re.I),
     re.compile(r"\bas an ai\b", re.I),
-    re.compile(r"\bthank you for your patience and understanding\b", re.I),
     re.compile(r"\bdelve into\b", re.I),
+    re.compile(r"\bin today's landscape\b", re.I),
+    re.compile(r"\bserves as a testament\b", re.I),
 ]
+
+_AI_BUZZWORDS = re.compile(
+    r"\b(?:delve|leverage|holistic|seamless|pivotal|meticulous|underscore|showcase|garner|bolster)\b",
+    re.I,
+)
+_NEGATIVE_PARALLELISM_RE = re.compile(
+    r"\b(?:not just|isn't about|is not about)\b[^.\n]{2,50}(?:—|--|,)\s*(?:it's|it is)\b",
+    re.I,
+)
 
 _PRIVACY_PATTERNS = [
     ("ssn_pattern", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
     ("card_pattern", re.compile(r"\b(?:\d{4}[-\s]?){3}\d{4}\b")),
     ("secret_token", re.compile(r"\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b")),
+    ("private_key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("jwt_token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
     ("password_disclosure", re.compile(r"(?i)\b(?:password|passcode|pin)\s*(?:is|:)\s*\S+")),
 ]
 
@@ -53,6 +71,8 @@ class EmailQualityController:
         allowed_text: str = "",
         use_semantic_eval: bool = False,
         relevance_threshold: float = -3.0,
+        is_reply: bool = False,
+        is_commercial: bool = False,
     ) -> EmailQualityReport:
         constraints = dict(constraints or {})
         knowledge = dict(knowledge or {})
@@ -153,22 +173,63 @@ class EmailQualityController:
             issues.append({"dimension": "clarity", "severity": "minor", "message": msg})
             suggestions.append("Keep sentences concise and direct.")
 
-        # 6. Naturalness (avoid generic AI clichés)
+        # 6. Naturalness (avoid generic AI clichés, buzzwords, and structural AI tells)
         cliches_found = [pat.pattern for pat in _AI_CLICHES if pat.search(text)]
-        natural_ok = len(cliches_found) == 0
+        buzzwords_found = _AI_BUZZWORDS.findall(text)
+        neg_parallel = bool(_NEGATIVE_PARALLELISM_RE.search(text))
+        natural_ok = len(cliches_found) == 0 and len(buzzwords_found) == 0 and not neg_parallel
         dimensions["naturalness"] = {
             "passed": natural_ok,
             "cliche_count": len(cliches_found),
+            "buzzword_count": len(buzzwords_found),
+            "negative_parallelism": neg_parallel,
         }
         if not natural_ok:
             issues.append(
                 {
                     "dimension": "naturalness",
                     "severity": "minor",
-                    "message": "Generic AI filler phrasing detected.",
+                    "message": "Generic AI filler phrasing or buzzwords detected.",
                 }
             )
-            suggestions.append("Remove generic filler phrases and write naturally.")
+            suggestions.append("Remove generic AI filler phrases or buzzwords and write directly.")
+
+        # 6b. Proofreading (gdellis/Agent-Skills: placeholders, repeated words, punctuation)
+        proof_res = TOOL_REGISTRY.invoke("email_proofread", {"draft": text}).data
+        dimensions["proofreading"] = {
+            "passed": bool(proof_res.get("passed", True)),
+            "issues": proof_res.get("issues", []),
+        }
+        for p_issue in proof_res.get("issues", []):
+            issues.append(
+                {
+                    "dimension": "proofreading",
+                    "severity": p_issue.get("severity", "minor"),
+                    "message": p_issue.get("message", "Proofreading issue detected."),
+                }
+            )
+            if p_issue.get("severity") == "major":
+                suggestions.append(p_issue.get("message", "Replace unfilled placeholders with known facts."))
+
+        # 6c. Copywriting & compliance (chunkydotdev/email-skills)
+        comp_res = TOOL_REGISTRY.invoke(
+            "email_check_compliance",
+            {"draft": text, "is_reply": is_reply, "is_commercial": is_commercial},
+        ).data
+        dimensions["compliance_and_copy"] = {
+            "passed": bool(comp_res.get("passed", True)),
+            "issues": comp_res.get("issues", []),
+        }
+        for c_issue in comp_res.get("issues", []):
+            issues.append(
+                {
+                    "dimension": "compliance_and_copy",
+                    "severity": c_issue.get("severity", "minor"),
+                    "message": c_issue.get("message", "Compliance or copywriting issue."),
+                }
+            )
+            if c_issue.get("severity") == "major":
+                suggestions.append(c_issue.get("message", "Fix subject or compliance issue."))
 
         # 7. Privacy (no sensitive secrets/IDs or unrelated email addresses)
         privacy_hits: list[str] = []

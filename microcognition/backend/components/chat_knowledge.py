@@ -115,6 +115,8 @@ _STOPWORDS = {
     "please", "tell", "give", "explain", "back", "earlier", "more", "some",
     "into", "just", "very", "here", "does", "make", "than", "then", "also",
     "micro", "chat", "model", "models", "approach", "thing",
+    "quick", "aside", "brief", "detour", "unrelated", "separate", "note",
+    "anyway", "hey", "hello", "feel", "really", "today", "lately", "why",
 }
 
 

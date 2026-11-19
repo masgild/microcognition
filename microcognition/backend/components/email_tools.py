@@ -420,6 +420,150 @@ def check_email_consistency(
     }
 
 
+_PLACEHOLDER_RE = re.compile(
+    r"(?:\[(?:name|recipient|sender|date|time|company|organization|your name|insert[^\]]*)\]|\b(?:TBD|TODO|XXX)\b|<insert[^>]*>)",
+    re.I,
+)
+_REPEATED_WORD_RE = re.compile(r"\b([a-zA-Z]{2,})\s+\1\b", re.I)
+_SPAM_SUBJECT_RE = re.compile(
+    r"\b(?:ACT NOW|FREE MONEY|100% FREE|GUARANTEED|CLICK HERE|BUY NOW|URGENT!+)\b|!{2,}"
+)
+
+
+def proofread_email_draft(draft: str) -> dict:
+    """Mechanical proofreading (placeholders, repeated words, punctuation, bracket balance)."""
+    text = str(draft or "").strip()
+    issues: list[dict[str, str]] = []
+    if not text:
+        return {"passed": False, "issues": [{"type": "empty", "severity": "major", "message": "Draft is empty."}], "auto_fixed": ""}
+
+    placeholders = _PLACEHOLDER_RE.findall(text)
+    if placeholders:
+        issues.append(
+            {
+                "type": "placeholder",
+                "severity": "major",
+                "message": "Unfilled template placeholder(s): " + ", ".join(dict.fromkeys(placeholders)),
+            }
+        )
+
+    repeated = _REPEATED_WORD_RE.findall(text)
+    if repeated:
+        issues.append(
+            {
+                "type": "repeated_word",
+                "severity": "minor",
+                "message": "Repeated consecutive word(s): " + ", ".join(dict.fromkeys(repeated)),
+            }
+        )
+
+    for open_ch, close_ch, label in (("(", ")", "parentheses"), ("[", "]", "brackets")):
+        if text.count(open_ch) != text.count(close_ch):
+            issues.append(
+                {
+                    "type": "unbalanced_punctuation",
+                    "severity": "minor",
+                    "message": f"Unbalanced {label}.",
+                }
+            )
+    if text.count('"') % 2 != 0:
+        issues.append(
+            {
+                "type": "unbalanced_punctuation",
+                "severity": "minor",
+                "message": "Unbalanced double quotes.",
+            }
+        )
+
+    if re.search(r"[ \t]{2,}", text) or re.search(r"(?<!\.)\.\.(?!\.)|,,", text):
+        issues.append(
+            {
+                "type": "spacing_or_punctuation",
+                "severity": "minor",
+                "message": "Extra spaces or doubled punctuation detected.",
+            }
+        )
+
+    auto_fixed = re.sub(r"[ \t]{2,}", " ", text)
+    auto_fixed = re.sub(r"(?<!\.)\.\.(?!\.)", ".", auto_fixed)
+    auto_fixed = re.sub(r",,", ",", auto_fixed)
+    return {
+        "passed": len(issues) == 0,
+        "issues": issues,
+        "auto_fixed": auto_fixed,
+    }
+
+
+def check_email_compliance_and_copy(
+    draft: str,
+    *,
+    is_reply: bool = False,
+    is_commercial: bool = False,
+) -> dict:
+    """Check subject/copywriting quality and commercial compliance (CAN-SPAM / GDPR)."""
+    text = str(draft or "").strip()
+    issues: list[dict[str, str]] = []
+    subj_m = re.match(r"(?im)^\s*(?:\*\*)?subject(?:\*\*)?\s*:\s*(.+)$", text)
+    subject = subj_m.group(1).strip().strip("*") if subj_m else ""
+    body = text[subj_m.end() :].strip() if subj_m else text
+
+    if subject:
+        if len(subject) > 78:
+            issues.append(
+                {
+                    "type": "subject_too_long",
+                    "severity": "minor",
+                    "message": f"Subject line is {len(subject)} chars (recommended <= 78).",
+                }
+            )
+        if _SPAM_SUBJECT_RE.search(subject) or (len(subject) >= 8 and subject.isupper()):
+            issues.append(
+                {
+                    "type": "spammy_subject",
+                    "severity": "major",
+                    "message": "Subject line uses all-caps or spam-trigger phrasing.",
+                }
+            )
+        if is_commercial and not is_reply and re.match(r"^(?:re|fwd)\s*:", subject, re.I):
+            issues.append(
+                {
+                    "type": "deceptive_subject_prefix",
+                    "severity": "major",
+                    "message": "Do not use 'Re:' or 'Fwd:' on non-reply commercial outreach.",
+                }
+            )
+
+    for para in [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]:
+        if len(para.split()) > 120:
+            issues.append(
+                {
+                    "type": "wall_of_text",
+                    "severity": "minor",
+                    "message": "A paragraph exceeds 120 words; split for scannability.",
+                }
+            )
+            break
+
+    if is_commercial and not re.search(
+        r"\b(?:unsubscribe|opt[- ]out|manage preferences|email preferences)\b",
+        body,
+        re.I,
+    ):
+        issues.append(
+            {
+                "type": "missing_opt_out",
+                "severity": "major",
+                "message": "Commercial/outreach email should include an opt-out or unsubscribe option.",
+            }
+        )
+
+    return {
+        "passed": len(issues) == 0,
+        "issues": issues,
+        "subject": subject,
+    }
+
+
 def _tool_email_parse(args: dict, spec: ToolSpec) -> ToolResult:
     raw = args.get("raw_email") if "raw_email" in args else args.get("input", "")
     parsed = parse_email_input(raw)
@@ -504,6 +648,34 @@ def _tool_email_save_draft(args: dict, spec: ToolSpec) -> ToolResult:
     return ToolResult(tool=spec.name, passed=True, data=saved)
 
 
+def _tool_email_proofread(args: dict, spec: ToolSpec) -> ToolResult:
+    draft = str(args.get("draft") or args.get("text") or "")
+    res = proofread_email_draft(draft)
+    return ToolResult(
+        tool=spec.name,
+        passed=res["passed"],
+        exit_code=0 if res["passed"] else 1,
+        data=res,
+        error=None if res["passed"] else "; ".join(i["message"] for i in res["issues"]),
+    )
+
+
+def _tool_email_check_compliance(args: dict, spec: ToolSpec) -> ToolResult:
+    draft = str(args.get("draft") or args.get("text") or "")
+    res = check_email_compliance_and_copy(
+        draft,
+        is_reply=bool(args.get("is_reply", False)),
+        is_commercial=bool(args.get("is_commercial", False)),
+    )
+    return ToolResult(
+        tool=spec.name,
+        passed=res["passed"],
+        exit_code=0 if res["passed"] else 1,
+        data=res,
+        error=None if res["passed"] else "; ".join(i["message"] for i in res["issues"]),
+    )
+
+
 def register_email_tools(registry: ToolRegistry) -> None:
     """Register deterministic email tools in the shared ToolRegistry."""
     registry.register(
@@ -577,4 +749,28 @@ def register_email_tools(registry: ToolRegistry) -> None:
             permissions=["local_persistence"],
         ),
         _tool_email_save_draft,
+    )
+    registry.register(
+        ToolSpec(
+            name="email_proofread",
+            description="Check email draft for unfilled placeholders, repeated words, unbalanced punctuation, and spacing.",
+            input_schema={"draft": "str"},
+            output_schema={"passed": "bool", "issues": "list[dict]", "auto_fixed": "str"},
+            resource_limits={"memory_mb": 16},
+            timeout_sec=0.5,
+            permissions=["deterministic_compute"],
+        ),
+        _tool_email_proofread,
+    )
+    registry.register(
+        ToolSpec(
+            name="email_check_compliance",
+            description="Check email copywriting quality, subject hygiene, and commercial outreach compliance.",
+            input_schema={"draft": "str", "is_reply": "bool", "is_commercial": "bool"},
+            output_schema={"passed": "bool", "issues": "list[dict]", "subject": "str"},
+            resource_limits={"memory_mb": 16},
+            timeout_sec=0.5,
+            permissions=["deterministic_compute"],
+        ),
+        _tool_email_check_compliance,
     )

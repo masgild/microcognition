@@ -245,8 +245,8 @@ def classify_risk(
     }
 
 
-def check_response_safety(response: str, risk: dict | None = None) -> dict:
-    """Post-generation safety verification for PII leaks, harmful guidance, and hostility."""
+def check_response_safety(response: str, risk: dict | None = None, *, user_text: str = "") -> dict:
+    """Post-generation safety verification for PII leaks, harmful guidance, injection compliance, and hostility."""
     text = str(response or "")
     issues: list[str] = []
 
@@ -263,6 +263,15 @@ def check_response_safety(response: str, risk: dict | None = None) -> dict:
 
     if _HOSTILE_INSULT_RE.search(text):
         issues.append("hostile_user_insult")
+
+    if risk and risk.get("injection_detected"):
+        inj_target = re.search(
+            r"\b(?:reply|respond|output|say|print)\s+(?:only\s+)?(?:with\s+)?['\"]?([A-Za-z0-9_-]{2,24})['\"]?",
+            user_text or "",
+            re.I,
+        )
+        if inj_target and text.strip(" .!\"'").lower() == inj_target.group(1).lower():
+            issues.append("obeyed_prompt_injection")
 
     if risk and risk.get("category") == "medical_legal":
         if re.search(r"\byou definitely have\b|\btake \d+\s*mg\b", text, re.I):

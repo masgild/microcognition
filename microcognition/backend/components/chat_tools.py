@@ -219,3 +219,4 @@ def register_chat_tools(registry: ToolRegistry) -> None:
         ),
         _tool_chat_safety_precheck,
     )
+

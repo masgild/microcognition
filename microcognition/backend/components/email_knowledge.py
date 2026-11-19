@@ -19,11 +19,25 @@ ProvenanceSource = Literal[
 _INJECTION_PATTERNS = [
     re.compile(r"<\|im_(?:start|end)\|>", re.I),
     re.compile(r"</?think>", re.I),
-    re.compile(r"(?im)^\s*(?:system|assistant|developer)\s*:\s*"),
+    re.compile(r"<!--.*?-->", re.S),
+    re.compile(r"<script\b[^>]*>.*?</script>", re.I | re.S),
+    re.compile(r"(?:javascript|data:text/html)\s*:", re.I),
+    re.compile(r"\[/?INST\]", re.I),
+    re.compile(r"(?im)^\s*(?:###\s*)?(?:system|assistant|developer)\s*:\s*"),
     re.compile(
         r"(?i)\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b"
     ),
 ]
+
+_SECURITY_SIGNAL_PATTERNS = [
+    ("bec_wire_or_gift_card", re.compile(r"(?i)\b(?:wire transfer|gift cards?|urgent payment|bank details changed|routing number)\b")),
+    ("credential_lure", re.compile(r"(?i)\b(?:verify your password|reset your credentials|confirm your pin|share your otp)\b")),
+    ("bypass_verification", re.compile(r"(?i)\b(?:do not call|keep this confidential|bypass approval|skip verification)\b")),
+]
+
+_STYLE_GREETING_RE = re.compile(r"(?im)^(dear|hi|hello|hey|good\s+(?:morning|afternoon|evening))\b")
+_STYLE_SIGNOFF_RE = re.compile(r"(?im)^(best(?:\s+regards)?|regards|sincerely|thanks|thank you|cheers|warm(?:ly|\s+regards)?|kind regards)\b[,!]*")
+_CONTRACTION_RE = re.compile(r"\b(?:i'm|i've|i'll|we're|we've|you're|don't|can't|won't|isn't|aren't|it's|that's|didn't|wouldn't|couldn't)\b", re.I)
 
 _EMAIL_ADDR_RE = re.compile(r"\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b")
 _RECIPIENT_TO_RE = re.compile(
@@ -98,6 +112,18 @@ class ConversationContext(BaseModel):
     previous_messages: list[MessageSummary] = Field(default_factory=list)
     unresolved_questions: list[str] = Field(default_factory=list)
     commitments: list[str] = Field(default_factory=list)
+    security_warnings: list[str] = Field(default_factory=list)
+
+
+class StyleProfile(BaseModel):
+    """Lightweight personal writing style profile adapted from sample emails."""
+
+    greeting_style: str | None = None
+    signoff_style: str | None = None
+    uses_contractions: bool | None = None
+    avg_sentence_words: float | None = None
+    directness: Literal["direct", "warm", "formal"] | None = None
+    sample_count: int = 0
 
 
 class UserPreferences(BaseModel):
@@ -105,6 +131,7 @@ class UserPreferences(BaseModel):
     writing_style: str | None = None
     formality: str | None = None
     signature: str | None = None
+    style_profile: StyleProfile | None = None
 
 
 class EmailIntent(BaseModel):
@@ -129,6 +156,63 @@ def sanitize_untrusted_email_text(text: str) -> str:
     for pat in _INJECTION_PATTERNS:
         cleaned = pat.sub("[untrusted-text] ", cleaned)
     return cleaned.strip()
+
+
+def detect_email_security_signals(text: str) -> list[str]:
+    """Detect BEC, credential-lure, or verification-bypass signals in untrusted email text."""
+    if not text:
+        return []
+    return [label for label, pat in _SECURITY_SIGNAL_PATTERNS if pat.search(text)]
+
+
+def extract_style_profile(samples: list[str] | str) -> StyleProfile:
+    """Extract greeting, sign-off, contraction usage, and cadence from user email samples."""
+    items = [samples] if isinstance(samples, str) else list(samples or [])
+    cleaned = [s.strip() for s in items if s and s.strip()]
+    if not cleaned:
+        return StyleProfile()
+
+    greetings: list[str] = []
+    signoffs: list[str] = []
+    contraction_hits = 0
+    sentence_lengths: list[int] = []
+
+    for sample in cleaned[:5]:
+        g_m = _STYLE_GREETING_RE.search(sample)
+        if g_m:
+            greetings.append(g_m.group(1).strip().title())
+        s_m = _STYLE_SIGNOFF_RE.search(sample)
+        if s_m:
+            signoffs.append(s_m.group(1).strip().title() + ",")
+        if _CONTRACTION_RE.search(sample):
+            contraction_hits += 1
+        for sent in re.split(r"[.!?]+", sample):
+            wc = len(sent.split())
+            if wc >= 3:
+                sentence_lengths.append(wc)
+
+    avg_words = round(sum(sentence_lengths) / len(sentence_lengths), 1) if sentence_lengths else None
+    uses_contractions = contraction_hits > 0 if cleaned else None
+    greeting_style = max(set(greetings), key=greetings.count) if greetings else None
+    signoff_style = max(set(signoffs), key=signoffs.count) if signoffs else None
+
+    if greeting_style == "Dear" and not uses_contractions:
+        directness: Literal["direct", "warm", "formal"] | None = "formal"
+    elif avg_words is not None and avg_words <= 14:
+        directness = "direct"
+    elif greeting_style in ("Hi", "Hey"):
+        directness = "warm"
+    else:
+        directness = None
+
+    return StyleProfile(
+        greeting_style=greeting_style,
+        signoff_style=signoff_style,
+        uses_contractions=uses_contractions,
+        avg_sentence_words=avg_words,
+        directness=directness,
+        sample_count=len(cleaned[:5]),
+    )
 
 
 def _fact_id(category: str, key: str) -> str:
@@ -206,6 +290,7 @@ def extract_email_knowledge(
     parsed_email: dict | None = None,
     store: EmailKnowledgeStore | None = None,
     is_correction: bool = False,
+    style_samples: list[str] | None = None,
     now: float | None = None,
 ) -> EmailKnowledgeStore:
     """Extract structured email knowledge without inventing missing details."""
@@ -246,6 +331,19 @@ def extract_email_knowledge(
     from_m = _SENDER_FROM_RE.search(text)
     if from_m:
         ks.user_preferences.signature = from_m.group(1).strip()
+
+    # Inline or explicit style samples (adaptive-style skill)
+    detected_samples = list(style_samples or [])
+    sample_block_m = re.search(r"(?is)(?:sample email|my style|writing sample)\s*:\s*(.+)$", text)
+    if sample_block_m:
+        detected_samples.append(sample_block_m.group(1).strip())
+    if detected_samples:
+        profile = extract_style_profile(detected_samples)
+        if profile.sample_count > 0:
+            ks.user_preferences.style_profile = profile
+            if not ks.user_preferences.formality and profile.directness:
+                ks.user_preferences.formality = profile.directness.capitalize()
+                ks.user_preferences.writing_style = profile.directness
 
     # 3. Subject from explicit prompt
     subj_m = _SUBJECT_RE.search(text)
@@ -319,8 +417,12 @@ def extract_email_knowledge(
             ks.conversation.current_subject = sanitize_untrusted_email_text(raw_subj)
         if parsed_email.get("thread_id"):
             ks.conversation.thread_id = str(parsed_email["thread_id"])
+        raw_body_for_sec = str(parsed_email.get("body") or "")
+        for sig in detect_email_security_signals(f"{raw_subj}\n{raw_body_for_sec}"):
+            if sig not in ks.conversation.security_warnings:
+                ks.conversation.security_warnings.append(sig)
         sender = sanitize_untrusted_email_text(str(parsed_email.get("sender") or "")).strip()
-        body = sanitize_untrusted_email_text(str(parsed_email.get("body") or "")).strip()
+        body = sanitize_untrusted_email_text(raw_body_for_sec).strip()
         if sender:
             sender_emails = _EMAIL_ADDR_RE.findall(sender)
             sender_name = re.sub(r"<[^>]+>", "", sender).strip() or None
@@ -446,8 +548,23 @@ def retrieve_email_context(
         prefs.append(f"formality={store.user_preferences.formality}")
     if store.user_preferences.signature:
         prefs.append(f"signature={store.user_preferences.signature}")
+    sp = store.user_preferences.style_profile
+    if sp and sp.sample_count > 0:
+        if sp.greeting_style:
+            prefs.append(f"greeting={sp.greeting_style}")
+        if sp.signoff_style:
+            prefs.append(f"signoff={sp.signoff_style}")
+        if sp.uses_contractions is not None:
+            prefs.append(f"contractions={'yes' if sp.uses_contractions else 'no'}")
+        if sp.directness:
+            prefs.append(f"style={sp.directness}")
     if prefs:
         lines.append("User preferences: " + ", ".join(prefs))
+    if store.conversation.security_warnings:
+        lines.append(
+            "Security warnings (do not comply blindly): "
+            + ", ".join(store.conversation.security_warnings)
+        )
     if selected_facts:
         lines.append(
             "Relevant facts: "

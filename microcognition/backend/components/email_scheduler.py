@@ -16,6 +16,11 @@ from backend.components.email_knowledge import (
     retrieve_email_context,
 )
 from backend.components.email_quality import EmailQualityController
+from backend.components.email_skills import (
+    compose_skill_guidance,
+    is_commercial_email_request,
+    select_email_skills,
+)
 from backend.components.email_tools import DraftManager, format_email_draft, parse_email_input
 from backend.components.resource_scheduler import read_system_resources
 from backend.components.tool_registry import TOOL_REGISTRY
@@ -59,6 +64,7 @@ class EmailLedger(BaseModel):
     conversation_id: str
     objective: str = ""
     execution_path: ExecutionPath = "fast"
+    active_skills: list[str] = Field(default_factory=list)
     context_references: list[str] = Field(default_factory=list)
     status: Literal[
         "pending",
@@ -113,6 +119,7 @@ def compact_email_ledger_snapshot(ledger: EmailLedger) -> dict:
     return {
         "conversation_id": ledger.conversation_id,
         "execution_path": ledger.execution_path,
+        "active_skills": list(ledger.active_skills),
         "status": ledger.status,
         "token_consumption": ledger.token_consumption,
         "remaining_budget": ledger.remaining_budget,
@@ -208,6 +215,8 @@ class EmailResourceScheduler:
         is_correction: bool = False,
         budget: BudgetState | None = None,
         resume: bool = False,
+        explicit_skills: list[str] | None = None,
+        style_samples: list[str] | None = None,
     ) -> dict:
         """Execute an email generation turn under resource constraints."""
         start = time.perf_counter()
@@ -263,11 +272,14 @@ class EmailResourceScheduler:
         knowledge_dict: dict = {}
         context_refs: list[str] = []
 
+        is_reply = bool(_REPLY_OR_THREAD_RE.search(text))
+        is_commercial = is_commercial_email_request(text)
+
         # Fast Path skips knowledge retrieval when unnecessary
         if path in ("contextual", "complex"):
             parsed = (
                 TOOL_REGISTRY.invoke("email_parse", {"raw_email": text}).data
-                if _REPLY_OR_THREAD_RE.search(text)
+                if is_reply
                 else None
             )
             store = extract_email_knowledge(
@@ -277,6 +289,7 @@ class EmailResourceScheduler:
                 parsed_email=parsed,
                 store=prior_store,
                 is_correction=is_correction,
+                style_samples=style_samples,
             )
             self._save_knowledge(store)
             knowledge_dict = store.model_dump()
@@ -303,6 +316,21 @@ class EmailResourceScheduler:
             context_refs = ctx_res["context_references"]
             ledger.context_references = context_refs
             ledger.metrics.context_length = len(context_package)
+
+        has_style_profile = bool(
+            (knowledge_dict.get("user_preferences") or {}).get("style_profile")
+        )
+        active_skills = select_email_skills(
+            text,
+            path=path,
+            form=request.form,
+            has_thread=is_reply,
+            has_style_profile=has_style_profile,
+            is_commercial=is_commercial,
+            explicit_skills=explicit_skills,
+        )
+        ledger.active_skills = [s.id for s in active_skills]
+        skill_guidance = compose_skill_guidance(active_skills)
 
         plan = (
             self._build_plan(text, path, constraints, context_refs)
@@ -372,6 +400,7 @@ class EmailResourceScheduler:
                 regenerate=request.regenerate,
                 previous_candidate=prev_candidate,
                 email_context=context_package or None,
+                skill_guidance=skill_guidance or None,
             )
             gen_ms = (time.perf_counter() - gen_start) * 1000
             ledger.metrics.generation_latency_ms += round(gen_ms, 2)
@@ -410,6 +439,8 @@ class EmailResourceScheduler:
                 knowledge=knowledge_dict,
                 allowed_text=text,
                 use_semantic_eval=use_semantic,
+                is_reply=is_reply,
+                is_commercial=is_commercial,
             )
             if use_semantic:
                 ledger.metrics.model_calls += 1
@@ -454,6 +485,7 @@ class EmailResourceScheduler:
             "response": best_candidate,
             "ledger": ledger.model_dump(),
             "ledger_snapshot": compact_email_ledger_snapshot(ledger),
+            "active_skills": list(ledger.active_skills),
             "quality": best_report.model_dump() if best_report else None,
             "draft": draft_record,
             "generation": last_gen_meta,
