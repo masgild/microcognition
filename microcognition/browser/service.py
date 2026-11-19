@@ -2,7 +2,6 @@
 import asyncio
 import json
 import re
-import threading
 import time
 from concurrent.futures import Future
 from functools import lru_cache
@@ -11,10 +10,16 @@ import anyio.to_thread
 import httpx
 from js import model_call, request_cancelled
 
-from backend.models.runtime import InferenceStopped, MODEL_CONFIG
+from backend.models.runtime import InferenceStopped, MODEL_CONFIG, ROOT
 from backend.goals.reminders import tick
 
-MODEL_CONFIG["shared"].update(checkpoint="unsloth/Qwen3.5-2B-GGUF", artifact="Qwen3.5-2B-Q4_0.gguf")
+MODEL_CONFIG["shared"].update(checkpoint="unsloth/Qwen3.5-2B-GGUF", artifact="Qwen3.5-2B-Q4_0.gguf", backend="WebGL 2")
+MODEL_CONFIG["shared"].pop("revision", None)
+MODEL_CONFIG["evaluator"].update(artifact="model.safetensors", backend="WebGL 2")
+MODEL_CONFIG["interpreter"]["backend"] = "WebGL 2"
+# Adapt the packaged default in the virtual filesystem before any profile is read.
+soul = ROOT / "configs/SOUL.md"
+soul.write_text(soul.read_text().replace("Qwen3-1.7B (Q4_K_M)", "Qwen3.5-2B (Q4_0, WebGL 2)"))
 from backend import main
 from backend.components import tool_registry
 
@@ -47,6 +52,9 @@ def model(op, **args):
 
 
 class BrowserRuntime:
+    def __init__(self):
+        self.calls = []
+
     threads = 1
     potion = True
 
@@ -73,9 +81,11 @@ class BrowserRuntime:
             r"<\|im_start\|>(system|user|assistant)\n(.*?)<\|im_end\|>", prompt, re.S)]
         result = model("generate", messages=messages, temperature=temperature,
                        max_tokens=max_tokens, seed=seed, actions=actions, schema=json_schema,
+                       think=prompt.endswith("<think>\n"),
                        timeout_ms=max(1, int((deadline - time.perf_counter()) * 1000)))
         if result.get("stopped") or cancel.is_set() or request_cancelled():
             raise InferenceStopped()
+        self.calls.append({k: result[k] for k in ("model", "device", "token_count", "prompt_tokens", "inference_ms")})
         if on_token:
             on_token(result["text"])
         return result
@@ -110,5 +120,14 @@ client = httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url
 async def dispatch(method, path, headers, body):
     main.app.state.memory.soul_profile.cache_clear()
     tick(main.app.state.memory, None, time.time())
+    if path == "/_browser/reminders":
+        return json.dumps([200, "{}"])
+    runtime.calls.clear()
     response = await client.request(method, path, headers=json.loads(headers), content=body.to_py().tobytes())
+    if path == "/api/turn" and response.is_success and runtime.calls:
+        run = response.json()
+        run["trace"].append({"component": "Generator", "event": "WebGL inference",
+                             "elapsed_ms": run["elapsed_ms"], "timestamp": time.time(),
+                             "data": {"calls": runtime.calls}})
+        return json.dumps([response.status_code, json.dumps(run)])
     return json.dumps([response.status_code, response.text])

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -13,6 +13,8 @@ const prefix = "/microcognition/";
 const tools = ["Write emails", "Chat", "Analyze", "Create dataset", "Help Me Set Goals"];
 const mime = {
   ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".wasm": "application/wasm",
   ".css": "text/css",
   ".html": "text/html",
   ".svg": "image/svg+xml",
@@ -163,6 +165,25 @@ try {
   assert.ok(assets.some((url) => url.includes(prefix + "assets/")));
   assert.ok(!assets.some((url) => /\.gguf|\.wasm|huggingface\.co/.test(url)));
   assert.deepEqual(errors, []);
+  if (await access(resolve(dist, "browser/app.zip")).then(() => true, () => false)) {
+    const local = await browser.newPage();
+    local.setDefaultTimeout(90000);
+    // A fresh Pages visitor has no backend address. Exercise Python and SQLite
+    // over the browser transport without downloading the 1.21 GB generator in CI.
+    await local.goto(url);
+    const button = name => local.getByRole("button", {name, exact: true});
+    await button("Help Me Set Goals").click();
+    await button("Add goal").click();
+    await local.getByLabel("Title", {exact:true}).fill("Learn French");
+    await button("Save goal").click();
+    await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
+    await local.reload();
+    await button("Help Me Set Goals").click();
+    await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
+    assert.equal(await local.evaluate(() => crossOriginIsolated), true);
+    console.log("Browser-only goal creation and SQLite persistence passed at the Pages subpath.");
+    await local.close();
+  }
   console.log(
     "Landing page, five dedicated tools, Back navigation, preserved form inputs, focus mode, mobile layouts, backend setup and bundled assets passed at the Pages subpath.",
   );

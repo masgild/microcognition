@@ -7,11 +7,13 @@ async function mount() {
   if (import.meta.env.VITE_PAGES_BROWSER === "true") {
     const { prepareIsolation } = await import("./browser/isolation");
     if (await prepareIsolation()) return;
+    if (localStorage.getItem("mc-browser-reminders") === "true")
+      (await import("./browser/transport")).startReminderChecks();
   }
   ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
 }
 void mount();

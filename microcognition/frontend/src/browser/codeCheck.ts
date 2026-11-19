@@ -23,7 +23,7 @@ export async function checkPython(code: string, timeout: number, signal: AbortSi
   frame.srcdoc = data.html;
   const channel = new MessageChannel();
   let timer: ReturnType<typeof setTimeout>;
-  let stop: () => void = () => {};
+  let stop: (() => void) | undefined;
   try {
     return await new Promise(resolve => {
       stop = () => resolve({error: "Stopped."});
@@ -35,7 +35,7 @@ export async function checkPython(code: string, timeout: number, signal: AbortSi
     });
   } finally {
     clearTimeout(timer!);
-    signal.removeEventListener("abort", stop);
+    if (stop) signal.removeEventListener("abort", stop);
     channel.port1.close();
     frame.remove();
   }

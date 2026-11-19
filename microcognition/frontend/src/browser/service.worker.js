@@ -45,14 +45,27 @@ async function handle({ id, base, method, path, headers, body, cancelled }) {
   if (self.request_cancelled()) throw new Error("Stopped.");
   if (!python) python = await initialize(base);
   else await restore(python);
+  // SQLite increments the header change counter after a committed write.
+  const changeCounter = () => {
+    const file = python.FS.open("/workspace.sqlite", "r");
+    const header = new Uint8Array(4);
+    try { python.FS.read(file, header, 0, 4, 24); }
+    finally { python.FS.close(file); }
+    return new DataView(header.buffer).getUint32(0);
+  };
+  const before = changeCounter();
+  const needsInitialSave = !(await database.getFile()).size;
   const dispatch = python.globals.get("dispatch");
   try {
     const result = await dispatch(method, path, JSON.stringify(headers), body);
     const [status, text] = JSON.parse(result);
     // Even a GET can enqueue a due workspace reminder.
-    const stream = await database.createWritable();
-    await stream.write(python.FS.readFile("/workspace.sqlite"));
-    await stream.close();
+    if (self.request_cancelled()) throw new Error("Stopped.");
+    if (needsInitialSave || before !== changeCounter()) {
+      const stream = await database.createWritable();
+      await stream.write(python.FS.readFile("/workspace.sqlite"));
+      await stream.close();
+    }
     self.postMessage({ type: "response", id, status, text });
   } finally {
     dispatch.destroy();

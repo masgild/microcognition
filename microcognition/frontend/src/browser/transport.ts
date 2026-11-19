@@ -64,7 +64,7 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
   try {
     request.signal.throwIfAborted();
     const body = new Uint8Array(await request.arrayBuffer());
-    const needsModel = ["/api/turn", "/api/dataset-recommend", "/api/goals/discuss"].includes(path)
+    const needsModel = ["/api/turn", "/api/dataset-recommend"].includes(path)
       || (path.endsWith("/step") && ["generate_batch", "preview"].includes(JSON.parse(new TextDecoder().decode(body)).action));
     if (needsModel) {
       const { loadGenerator } = await import("./models");
@@ -81,4 +81,18 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
     request.signal.removeEventListener("abort", abort);
     if (request.method !== "GET") progress("");
   }
+}
+
+let reminderTimer: number | undefined;
+export function startReminderChecks() {
+  if (reminderTimer !== undefined) return;
+  let checking = false;
+  const tick = async () => {
+    if (checking || pending.size) return;
+    checking = true;
+    try { await browserFetch(new URL("/_browser/reminders", location.origin)); }
+    catch (error) { console.warn("Browser reminder check failed", error); }
+    finally { checking = false; }
+  };
+  reminderTimer = window.setInterval(tick, 5000);
 }

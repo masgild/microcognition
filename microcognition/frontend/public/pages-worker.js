@@ -1,9 +1,10 @@
 // GitHub Pages cannot set COOP/COEP headers. This worker adds them to
-// same-origin responses, enabling WASM threads without caching any content.
+// same-origin responses, allowing the Python worker to wait for WebGL inference.
 self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (event) => {
   const request = event.request;
+  if (!["document", "worker", "sharedworker"].includes(request.destination)) return;
   if (new URL(request.url).origin !== self.location.origin) return;
   if (request.cache === "only-if-cached" && request.mode !== "same-origin") return;
   event.respondWith((async () => {

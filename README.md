@@ -65,7 +65,13 @@ Analyze can match questions to a small offline reference collection. The bundled
 
 ## Run the same app on GitHub Pages
 
-Localhost and GitHub Pages use the same React entry point and the same four-role FastAPI service. The browser sends turns to the selected service. That machine runs the models and stores the conversation. Local runs use the API at the page’s own origin.
+Choose **GitHub Actions** in the repository’s Pages settings and run the [Pages workflow](.github/workflows/deploy-pages.yml). With the backend address empty, Chat, Write emails, Analyze, Create dataset, and Help Me Set Goals run on the visitor’s device. The first generation downloads the 1.21 GB Qwen3.5-2B Q4_0 checkpoint. Later visits reuse the browser’s model cache. The browser needs WebGL 2 with floating-point render targets, an 8192-pixel maximum texture size, service workers, and writable browser storage.
+
+The Pages build runs the existing Python controllers, validation, and FastAPI routes in a Pyodide worker. Qwen generation, POTION embeddings, and TinyBERT ranking use WebGL. Browser SQLite stores conversations, goals, and dataset jobs on the site’s origin. An open tab can process workspace reminders. Telegram delivery and reminders while the site is closed require the native service. Local runs continue to use the native Qwen3-1.7B checkpoint.
+
+To test a Pages build, run `npm run build:pages` and `npm run test:browser` from `microcognition/frontend` using Node 22 and Python 3. On a WebGL-capable machine, set `MICROCOGNITION_TEST_URL` to the published site or a locally served build and run `node ../scripts/smoke-webgl.mjs` for real inference across all five workspaces.
+
+### Connect the optional native inference service
 
 1. Run the MicroCognition service on a machine reachable by your visitors. Expose it through an HTTPS reverse proxy, using one backend worker to share the models. Configure access control appropriate for your audience.
 2. Set `MICROCOGNITION_ORIGINS=https://OWNER.github.io` in the backend process environment before startup. Use the actual frontend origin, including any custom domain, without the repository path.

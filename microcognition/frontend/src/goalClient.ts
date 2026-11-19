@@ -50,11 +50,8 @@ export type Workspace = {
 };
 
 export function backendAddress(): string {
-  return (
-    sessionStorage.getItem("mc-inference-origin") ??
-    (import.meta.env.VITE_BACKEND_URL ||
-    (import.meta.env.VITE_PAGES_BROWSER === "true" || location.hostname.endsWith(".github.io") ? "" : location.origin))
-  );
+  const pages = import.meta.env.VITE_PAGES_BROWSER === "true" || location.hostname.endsWith(".github.io");
+  return sessionStorage.getItem("mc-inference-origin") ?? (import.meta.env.VITE_BACKEND_URL || (pages ? "" : location.origin));
 }
 
 export async function goalRequest<T>(path: string, body?: unknown, method?: string): Promise<T> {
@@ -88,6 +85,11 @@ export async function goalRequest<T>(path: string, body?: unknown, method?: stri
     throw new Error(
       typeof data.detail === "string" ? data.detail : "The service could not accept this request.",
     );
+  if (!address && path === "" && Array.isArray(data.items)) {
+    const enabled = data.items.some((item: Item) => item.kind === "reminder" && item.enabled);
+    localStorage.setItem("mc-browser-reminders", String(enabled));
+    if (enabled) (await import("./browser/transport")).startReminderChecks();
+  }
   return data as T;
 }
 

@@ -22,7 +22,7 @@ export type ModelCall = {
   text: string; query: string; passage: string;
   messages: {role: "system" | "assistant" | "user"; content: string}[];
   max_tokens: number; timeout_ms: number; temperature: number; seed: number;
-  actions?: string[]; schema?: Record<string, unknown>;
+  think: boolean; actions?: string[]; schema?: Record<string, unknown>;
 };
 
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
@@ -38,6 +38,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
 
+  await loadGenerator(signal, text => window.dispatchEvent(new CustomEvent("mc-browser-progress", {detail: text})));
   let schema = call.schema;
   const messages: ChatCompletionMessageParam[] = [...call.messages];
   if (call.actions?.length) {
@@ -55,7 +56,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   try {
     signal.throwIfAborted();
     const params = {model, messages, max_tokens: call.max_tokens, temperature: call.temperature,
-      seed: call.seed, reasoning_effort: "none" as const};
+      seed: call.seed, reasoning: call.think ? {effort: "low" as const, max_tokens: Math.min(96, Math.floor(call.max_tokens / 2))} : {effort: "none" as const}};
     // Validate a direct answer first. Masking the entire Qwen vocabulary at every
     // token is costly on WebGL, especially for a union of planning schemas.
     if (schema) messages.push({role: "user", content: "Return only JSON matching this schema: " + JSON.stringify(schema)});
@@ -84,6 +85,8 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       if (!Number.isInteger(index) || !call.actions[index]) throw new Error("Invalid model selection.");
       text = call.actions[index];
     }
+    if (call.think && result.choices[0].message.reasoning_content)
+      text = "<think>" + result.choices[0].message.reasoning_content + "</think>\n" + text;
     const timing = result.timings;
     return {text, model, device: "WebGL 2", prompt_tokens: result.usage.prompt_tokens,
       token_count: result.usage.completion_tokens, ttft_ms: timing.first_token_ms,
