@@ -240,10 +240,10 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
           result.status === "conversation_ended"
             ? result.state.history
             : [
-              ...history,
-              { role: "user" as const, content: trimmed, mode },
-              { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode },
-            ];
+                ...history,
+                { role: "user" as const, content: trimmed, mode },
+                { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode },
+              ];
         setHistory(nextHistory);
         if (mode === "chat") setFreshChatLength(nextHistory.length);
         if (input === text) setText("");
@@ -362,12 +362,12 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
                     onRegenerate={
                       kind === "email" && emailSource?.text
                         ? () => {
-                          emailVariation.current += 1;
-                          void send(emailSource.text, emailSource.form, {
-                            regenerate: true,
-                            variation: emailVariation.current,
-                          });
-                        }
+                            emailVariation.current += 1;
+                            void send(emailSource.text, emailSource.form, {
+                              regenerate: true,
+                              variation: emailVariation.current,
+                            });
+                          }
                         : undefined
                     }
                   />
@@ -550,9 +550,9 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
                           if (Number.isFinite(v))
                             generator
                               ? setDecoding((d) => ({
-                                ...d,
-                                [mode]: { ...d[mode], [key]: v },
-                              }))
+                                  ...d,
+                                  [mode]: { ...d[mode], [key]: v },
+                                }))
                               : setSettings((s) => ({ ...s, [key]: v }));
                         }}
                       />

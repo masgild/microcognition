@@ -110,8 +110,8 @@ def compact_chat_context(
         try:
             compacted = runtime.complete(
                 chatml(
-                    "Summarize this chat context concisely in 3-5 short bullet points. "
-                    "Preserve user names, preferences, key facts, decisions, and open tasks. "
+                    "Summarize this chat context concisely in 3-5 short bullet points using complete phrases like 'The user...' and 'Micro...'. "
+                    "Preserve the user's name, preferences, key facts, decisions, and open tasks clearly. "
                     "Return only the bullet summary.",
                     [("user", user_payload)],
                 ),

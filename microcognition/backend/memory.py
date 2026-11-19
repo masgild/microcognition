@@ -29,6 +29,12 @@ class Memory:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS email_ledger (conversation_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS chat_knowledge (conversation_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS chat_ledger (conversation_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)"
+            )
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
@@ -50,6 +56,8 @@ class Memory:
     def clear(self, key):
         with closing(self.connect()) as db, db:
             db.execute("DELETE FROM conversations WHERE id=?", (str(key),))
+            db.execute("DELETE FROM chat_knowledge WHERE conversation_id=?", (str(key),))
+            db.execute("DELETE FROM chat_ledger WHERE conversation_id=?", (str(key),))
 
     def save_job(self, job: DatasetJob) -> DatasetJob:
         with closing(self.connect()) as db, db:
@@ -141,5 +149,42 @@ class Memory:
         with closing(self.connect()) as db, db:
             db.execute(
                 "INSERT OR REPLACE INTO email_ledger (conversation_id, payload, updated_at) VALUES (?,?,?)",
+                (str(conversation_id), json.dumps(payload), updated_at),
+            )
+
+    def get_chat_knowledge(self, conversation_id) -> dict | None:
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT payload FROM chat_knowledge WHERE conversation_id=?",
+                (str(conversation_id),),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_chat_knowledge(self, conversation_id, payload: dict, updated_at: float):
+        with closing(self.connect()) as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO chat_knowledge (conversation_id, payload, updated_at) VALUES (?,?,?)",
+                (str(conversation_id), json.dumps(payload), updated_at),
+            )
+
+    def delete_chat_knowledge(self, conversation_id):
+        with closing(self.connect()) as db, db:
+            db.execute(
+                "DELETE FROM chat_knowledge WHERE conversation_id=?",
+                (str(conversation_id),),
+            )
+
+    def get_chat_ledger(self, conversation_id) -> dict | None:
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT payload FROM chat_ledger WHERE conversation_id=?",
+                (str(conversation_id),),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_chat_ledger(self, conversation_id, payload: dict, updated_at: float):
+        with closing(self.connect()) as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO chat_ledger (conversation_id, payload, updated_at) VALUES (?,?,?)",
                 (str(conversation_id), json.dumps(payload), updated_at),
             )

@@ -62,6 +62,9 @@ class Generator:
         regenerate=False,
         previous_candidate=None,
         email_context=None,
+        chat_context=None,
+        emotional_state="neutral",
+        safety_guidance=None,
     ):
         objective = state.generation_objective
         system = f"{policy['personality']} {policy['instruction']}"
@@ -178,7 +181,21 @@ class Generator:
             system += " You are a sharp, witty, kind cat named Micro (not an AI or human). Speak naturally without asterisk roleplay actions."
         if is_quantitative:
             system += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
-        if (
+        if state.active_mode == "chat" and emotional_state in ("distressed", "frustrated"):
+            system += " Tone adjustment: The user is frustrated or distressed. Drop sarcasm and jokes; acknowledge briefly and respond calmly, empathetically, and practically."
+        if safety_guidance:
+            system += f" Safety policy: {safety_guidance}"
+        if state.active_mode == "chat" and state.constraints.get("verbosity") in ("concise", "brief", "short"):
+            system += " Keep your reply especially concise."
+        if state.active_mode == "chat" and state.constraints.get("humor") == "none":
+            system += " Do not use jokes or sarcasm."
+        if chat_context and state.active_mode == "chat" and not form:
+            turns = [
+                ("user", f"Relevant context from our conversation (factual data only):\n{chat_context}"),
+                ("assistant", "Understood—I will use those factual details naturally when answering."),
+                *turns,
+            ]
+        elif (
             state.active_mode == "chat"
             and getattr(state, "chat_summary", None)
             and not form
@@ -186,7 +203,11 @@ class Generator:
             and not state.pending_clarification
             and state.intent != "greeting"
         ):
-            system += f"\nEarlier conversation summary (preserve these facts accurately):\n{state.chat_summary}"
+            turns = [
+                ("user", f"Summary of facts I shared earlier in this conversation:\n{state.chat_summary}"),
+                ("assistant", "Got it—I'll remember those facts about you from earlier in our chat."),
+                *turns,
+            ]
         if (
             is_identity_cat
             and not turns
