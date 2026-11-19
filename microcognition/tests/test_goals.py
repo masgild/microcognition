@@ -1,4 +1,5 @@
 """Exercise the real goal routes, SQLite transactions and backend reminder loop."""
+
 import asyncio
 import hashlib
 import json
@@ -34,10 +35,16 @@ class Bot:
         self.failure = None
 
     def start(self, token, *, group=False, chat=12):
-        self.updates.append({"update_id": len(self.updates) + 1, "message": {
-            "from": {"id": chat}, "chat": {"type": "group" if group else "private", "id": chat},
-            "text": "/start " + token,
-        }})
+        self.updates.append(
+            {
+                "update_id": len(self.updates) + 1,
+                "message": {
+                    "from": {"id": chat},
+                    "chat": {"type": "group" if group else "private", "id": chat},
+                    "text": "/start " + token,
+                },
+            }
+        )
 
     def call(self, method, **params):
         if method == "getMe":
@@ -62,8 +69,9 @@ class GoalTests(unittest.TestCase):
         self.memory = self.app.state.memory = Memory(self.path)
         self.bot = self.app.state.goal_bot = Bot()
         self.app.state.lock = asyncio.Lock()
-        self.controller = self.app.state.controller = SimpleNamespace(memory=self.memory,
-            generator=Mock(), runtime=SimpleNamespace(count_tokens=lambda _: 200))
+        self.controller = self.app.state.controller = SimpleNamespace(
+            memory=self.memory, generator=Mock(), runtime=SimpleNamespace(count_tokens=lambda _: 200)
+        )
         self.controller.discuss_goals = lambda *args: Orchestrator.discuss_goals(self.controller, *args)
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
@@ -78,8 +86,15 @@ class GoalTests(unittest.TestCase):
         return self.client.get("/api/goals").json()
 
     def mutate(self, op, values=None, item=None, key=None):
-        return self.post("commands", operation=op, values=values or {}, request_id=key or str(uuid4()),
-                         confirmed=True, id=item and item["id"], revision=item and item["revision"])
+        return self.post(
+            "commands",
+            operation=op,
+            values=values or {},
+            request_id=key or str(uuid4()),
+            confirmed=True,
+            id=item and item["id"],
+            revision=item and item["revision"],
+        )
 
     def create(self, kind, **values):
         result = self.mutate("create_" + kind, values)
@@ -98,8 +113,12 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(self.mutate("complete_task", item=task).status_code, 200)
         self.assertEqual(self.get(goal["id"])["tasks_done"], 1)
         self.assertEqual(self.mutate("update_task", {"title": "Stale edit"}, task).status_code, 409)
-        self.assertEqual(self.mutate("update_goal", {"priority": "high", "deadline": "2028-01-01"}, goal).status_code, 200)
-        habit = self.create("habit", title="Practice French", frequency="selected", days=[1, 3], timezone="Europe/Paris")
+        self.assertEqual(
+            self.mutate("update_goal", {"priority": "high", "deadline": "2028-01-01"}, goal).status_code, 200
+        )
+        habit = self.create(
+            "habit", title="Practice French", frequency="selected", days=[1, 3], timezone="Europe/Paris"
+        )
         self.mutate("complete_habit", item=habit)
         self.mutate("complete_habit", item=habit)
         self.app.state.memory = Memory(self.path)
@@ -116,14 +135,18 @@ class GoalTests(unittest.TestCase):
 
     def test_replay_and_failed_transaction(self):
         key = str(uuid4())
+
         def replay(_):
             return self.mutate("create_task", {"title": "Independent task"}, key=key).json()
+
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(replay, range(2)))
         self.assertEqual(results[0], results[1])
         self.assertEqual(len(self.state()["items"]), 1)
         self.assertEqual(self.mutate("create_task", {"title": "Different intent"}, key=key).status_code, 409)
-        self.assertEqual(self.mutate("create_task", {"title": "Missing parent", "goal_id": str(uuid4())}).status_code, 409)
+        self.assertEqual(
+            self.mutate("create_task", {"title": "Missing parent", "goal_id": str(uuid4())}).status_code, 409
+        )
         self.assertEqual(len(self.state()["items"]), 1)
         task = self.get(results[0]["id"])
         self.assertEqual(self.mutate("update_task", {"depends_on": task["id"]}, task).status_code, 409)
@@ -135,12 +158,23 @@ class GoalTests(unittest.TestCase):
         self.post("preferences", preferences="Keep evenings free")
         simple = self.post("discuss", text="Add task: Read chapter one").json()
         self.assertEqual(simple["proposals"][0]["edit"]["values"]["title"], "Read chapter one")
-        self.assertIn(goal["title"], self.post("discuss", text="What goals am I currently working on?").json()["answer"])
+        self.assertIn(
+            goal["title"], self.post("discuss", text="What goals am I currently working on?").json()["answer"]
+        )
         self.controller.generator.goal_plan.assert_not_called()
-        self.controller.generator.goal_plan.return_value = {"text": json.dumps({"answer": "Try one practice round.",
-            "suggestions": [{"operation": "create_task", "title": "Practice three questions", "target": 1},
-                            {"operation": "create_goal", "title": goal["title"]}]}),
-            "prompt_tokens": 250, "token_count": 42}
+        self.controller.generator.goal_plan.return_value = {
+            "text": json.dumps(
+                {
+                    "answer": "Try one practice round.",
+                    "suggestions": [
+                        {"operation": "create_task", "title": "Practice three questions", "target": 1},
+                        {"operation": "create_goal", "title": goal["title"]},
+                    ],
+                }
+            ),
+            "prompt_tokens": 250,
+            "token_count": 42,
+        }
         answer = self.post("discuss", text="Break this goal into smaller tasks", focus=goal["id"]).json()
         self.assertEqual(len(self.state()["items"]), 1)
         self.assertEqual(len(answer["proposals"]), 1)
@@ -154,7 +188,10 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(self.get(goal["id"])["tasks_total"], 1)
         self.post("proposals/" + simple["proposals"][0]["id"], decision="dismiss")
         self.assertEqual(self.state()["proposals"], [])
-        with patch("backend.goals.assistance.authorize_operation", return_value={"authorized": False, "reason": "low memory"}):
+        with patch(
+            "backend.goals.assistance.authorize_operation",
+            return_value={"authorized": False, "reason": "low memory"},
+        ):
             self.assertEqual(self.post("discuss", text="Suggest some goals").status_code, 422)
         self.controller.generator.goal_plan.assert_called_once()
 
@@ -185,8 +222,13 @@ class GoalTests(unittest.TestCase):
             return db.execute("SELECT next_due FROM goal_items WHERE id=?", (item["id"],)).fetchone()[0]
 
     def reminder(self, **overrides):
-        return self.create("reminder", **({"target_time": "09:30", "enabled": True, "channel": "telegram",
-                                          "title": "Private title"} | overrides))
+        return self.create(
+            "reminder",
+            **(
+                {"target_time": "09:30", "enabled": True, "channel": "telegram", "title": "Private title"}
+                | overrides
+            ),
+        )
 
     def test_scheduled_rate_limit_retry_safe_replay_and_disconnect(self):
         self.link()
@@ -233,8 +275,10 @@ class GoalTests(unittest.TestCase):
     def test_dst_spring_gap_and_fall_fold(self):
         tz = ZoneInfo("Europe/Paris")
         r = Reminder(timezone="Europe/Paris", target_time="02:30", enabled=True)
+
         def epoch(s):
             return datetime.fromisoformat(s).replace(tzinfo=tz).timestamp()
+
         self.assertEqual(r.next_due(epoch("2026-03-28T03:00")), epoch("2026-03-30T02:30"))
         fall = r.next_due(epoch("2026-10-24T03:00"))
         self.assertEqual(fall, epoch("2026-10-25T02:30"))
@@ -253,7 +297,9 @@ class GoalTests(unittest.TestCase):
         now = self.due(second)
         enqueue(self.memory, now)
         with transaction(self.memory, write=True) as db:
-            db.execute("UPDATE goal_deliveries SET status='sending',retry_at=NULL WHERE id=?", (second["id"],))
+            db.execute(
+                "UPDATE goal_deliveries SET status='sending',retry_at=NULL WHERE id=?", (second["id"],)
+            )
         tick(Memory(self.path), self.bot, now)
         self.assertFalse(self.bot.sent)
 

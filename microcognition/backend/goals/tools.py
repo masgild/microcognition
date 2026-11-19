@@ -1,4 +1,5 @@
 """Goal registry handlers receive an owner and transaction only from the trusted caller."""
+
 from uuid import UUID
 
 from backend.goals.models import Edit, MODELS
@@ -34,11 +35,19 @@ def register_goal_tools(registry):
 
     for name in sorted(WRITES | READS):
         write = name in WRITES
-        registry.register(ToolSpec(
-            name=name, description=name.replace("_", " ").capitalize(),
-            input_schema={"input": "Edit fields" if write else "Item selector", "context": "authorized transaction"},
-            output_schema={"data": "record"}, permissions=["goal_write" if write else "goal_read"],
-        ), handle)
+        registry.register(
+            ToolSpec(
+                name=name,
+                description=name.replace("_", " ").capitalize(),
+                input_schema={
+                    "input": "Edit fields" if write else "Item selector",
+                    "context": "authorized transaction",
+                },
+                output_schema={"data": "record"},
+                permissions=["goal_write" if write else "goal_read"],
+            ),
+            handle,
+        )
 
 
 def invoke(db, owner, edit, now, *, write=False):
@@ -47,9 +56,14 @@ def invoke(db, owner, edit, now, *, write=False):
     allowed = WRITES if write else READS
     if edit.operation not in allowed:
         raise ValueError("Unknown goal operation.")
-    result = TOOL_REGISTRY.invoke(edit.operation, {
-        "context": (db, owner, now), "input": edit.model_dump(exclude={"operation"}),
-    }, allowed_permissions={"goal_write" if write else "goal_read"})
+    result = TOOL_REGISTRY.invoke(
+        edit.operation,
+        {
+            "context": (db, owner, now),
+            "input": edit.model_dump(exclude={"operation"}),
+        },
+        allowed_permissions={"goal_write" if write else "goal_read"},
+    )
     if not result.passed:
         raise ValueError(result.error)
     return result.data

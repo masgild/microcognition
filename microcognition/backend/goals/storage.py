@@ -1,4 +1,5 @@
 """Structured workspace knowledge and a compact operation ledger in Memory's database."""
+
 import hashlib
 import json
 import sqlite3
@@ -45,8 +46,10 @@ def transaction(memory, *, write=False):
 
 
 def snapshot(db, owner):
-    items = [dict(json.loads(r["payload"]), id=r["id"], kind=r["kind"], revision=r["revision"])
-             for r in db.execute("SELECT * FROM goal_items WHERE owner=? ORDER BY rowid", (owner,))]
+    items = [
+        dict(json.loads(r["payload"]), id=r["id"], kind=r["kind"], revision=r["revision"])
+        for r in db.execute("SELECT * FROM goal_items WHERE owner=? ORDER BY rowid", (owner,))
+    ]
     history = {}
     for row in db.execute("SELECT id,day FROM habit_history WHERE owner=? ORDER BY day", (owner,)):
         history.setdefault(row["id"], []).append(row["day"])
@@ -103,9 +106,12 @@ def apply_edit(db, owner, edit: Edit, now):
     if action in ("delete", "complete") and edit.values:
         raise ValueError("Unexpected changes for this operation.")
     if action == "delete":
-        references = db.execute("""SELECT 1 FROM goal_items WHERE owner=? AND
+        references = db.execute(
+            """SELECT 1 FROM goal_items WHERE owner=? AND
             (json_extract(payload,'$.depends_on')=? OR json_extract(payload,'$.goal_id')=?
-             OR json_extract(payload,'$.item_id')=?) LIMIT 1""", (owner, item_id, item_id, item_id))
+             OR json_extract(payload,'$.item_id')=?) LIMIT 1""",
+            (owner, item_id, item_id, item_id),
+        )
         if references.fetchone():
             raise ValueError("Unlink associated tasks or reminders before deleting this item.")
         db.execute("DELETE FROM goal_items WHERE owner=? AND id=?", (owner, item_id))
@@ -123,17 +129,24 @@ def apply_edit(db, owner, edit: Edit, now):
             if obj.enabled and obj.channel == "telegram" and not linked(db, owner):
                 raise ValueError("Connect Telegram before enabling this reminder.")
             due = obj.next_due(now)
-        db.execute("""INSERT INTO goal_items VALUES(?,?,?,?,?,?) ON CONFLICT(owner,id)
+        db.execute(
+            """INSERT INTO goal_items VALUES(?,?,?,?,?,?) ON CONFLICT(owner,id)
             DO UPDATE SET revision=excluded.revision,payload=excluded.payload,next_due=excluded.next_due""",
-                   (owner, item_id, kind, (edit.revision or 0) + 1, obj.model_dump_json(), due))
+            (owner, item_id, kind, (edit.revision or 0) + 1, obj.model_dump_json(), due),
+        )
     if kind == "reminder" and action in ("delete", "update"):
-        db.execute("""UPDATE goal_deliveries SET status='cancelled',retry_at=NULL
-            WHERE owner=? AND id=? AND status IN ('queued','retry')""", (owner, item_id))
+        db.execute(
+            """UPDATE goal_deliveries SET status='cancelled',retry_at=NULL
+            WHERE owner=? AND id=? AND status IN ('queued','retry')""",
+            (owner, item_id),
+        )
     return item_id
 
 
 def linked(db, owner):
-    return bool(db.execute("SELECT 1 FROM goal_links WHERE owner=? AND chat_id IS NOT NULL", (owner,)).fetchone())
+    return bool(
+        db.execute("SELECT 1 FROM goal_links WHERE owner=? AND chat_id IS NOT NULL", (owner,)).fetchone()
+    )
 
 
 def preferences(db, owner):
@@ -142,9 +155,20 @@ def preferences(db, owner):
 
 
 def log(db, owner, key, operation, status, *, artifact=None, objective=None, usage=None, fingerprint=None):
-    db.execute("INSERT INTO goal_ledger VALUES(?,?,?,?,?,?,?,?,?)",
-               (owner, str(key), fingerprint, operation, status, artifact, objective,
-                json.dumps(usage or {"calls": 0}), time.time()))
+    db.execute(
+        "INSERT INTO goal_ledger VALUES(?,?,?,?,?,?,?,?,?)",
+        (
+            owner,
+            str(key),
+            fingerprint,
+            operation,
+            status,
+            artifact,
+            objective,
+            json.dumps(usage or {"calls": 0}),
+            time.time(),
+        ),
+    )
 
 
 def fingerprint(edit):

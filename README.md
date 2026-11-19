@@ -14,6 +14,24 @@ Open **http://127.0.0.1:8100/**. First setup installs dependencies and fetches t
 
 Enter a request in any tab. Switch tabs to use the same history with a different policy. Settings controls CPU threads, deadlines, per-role sampling and attempt limits. Developer inspection shows the selected objective, action decisions, measured timings, actual embedding similarities, relevance scores and generator output. SQLite stores dialogue state in `.cache/conversations.sqlite`. Use **Clear conversation** to delete the current dialogue. The conversation identifier is kept in the browser. Inspection traces are returned for the current run.
 
+## Help Me Set Goals
+
+Open **Help Me Set Goals** on the landing page. Add a goal, record a habit completion, or create an independent task in a daily, weekly, or custom list. Goals show both manual progress and completed subtasks. **Explore Goals** offers 30 editable presets in ten categories. Select an item there to discuss it with Micro, break it into tasks, or propose a priority change. Review each proposed change and choose **Approve** or **Dismiss**. Planning preferences and recent discussion are saved with the workspace.
+
+The goal workspace uses the selected FastAPI backend and its existing SQLite file. Routine edits, completions, and reminder delivery run without inference. Open-ended planning uses the shared Qwen Generator. The browser stores a random access key for each backend address. Returning with the same browser storage and backend restores the workspace. Clearing site storage loses that access key. Remote deployments should use HTTPS and the deployment access controls described below.
+
+### Optional Telegram reminders
+
+Workspace reminders appear under **Reminders → Recent reminders**. To enable Telegram delivery as well:
+
+1. Create a dedicated bot through Telegram’s BotFather. Supply its token as the backend process environment variable `MICROCOGNITION_TELEGRAM_BOT_TOKEN` and restart FastAPI. Keep it out of frontend build variables. Use one running backend worker and a bot with no active webhook or other update poller.
+2. Open **Reminders → Connect Telegram**, follow the ten-minute link, and press **Start** in a private chat with the bot. The workspace confirms the connection after the backend receives the update. A new link invalidates the previous token.
+3. Add a reminder, choose **telegram**, enter the local time and IANA timezone, select **Enable reminder**, and save. Messages use generic text. Select **Include the item title in Telegram messages** to send the associated title. Disconnecting disables Telegram schedules and cancels queued retries.
+
+The backend checks due reminders every five seconds, including when the browser is closed. It must remain running and have outbound HTTPS access to Telegram. After downtime, the worker can catch up within one hour of a due occurrence. Older occurrences are marked missed. Quiet-hour occurrences and nonexistent spring-forward times are skipped. A repeated fall-back wall time runs once. Rate-limit rejections use Telegram’s retry interval. An interrupted or ambiguous send is recorded as **unknown** and is never automatically resent. The occurrence key combines the workspace, reminder and scheduled local date. [Telegram bot deep links](https://core.telegram.org/bots/features#deep-linking) · [Telegram Bot API](https://core.telegram.org/bots/api)
+
+Run the goal integration tests from the repository root with `PYTHONPATH=microcognition .cache/backend-env/bin/python -m unittest -v tests.test_goals`. With a built test backend running, `node microcognition/scripts/smoke-goals.mjs` exercises the interface in an isolated browser profile. Set `MICROCOGNITION_TEST_URL` to test another backend address.
+
 ## Personalize Micro in Chat
 
 Micro is a cat. The default voice is curious, observant and dry, with room for a straight answer when a joke would get in the way. Open Chat and try **“Be less sarcastic and keep your replies short.”** Micro shows the complete proposed SOUL. Reply **“approve”** to use it, describe an edit, or say **“cancel”**. A one-turn instruction such as “Be formal for this reply” applies to that reply.

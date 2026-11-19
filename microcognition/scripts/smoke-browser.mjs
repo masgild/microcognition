@@ -162,7 +162,7 @@ try {
   assert.ok(!assets.some((url) => /\.gguf|\.wasm|huggingface\.co/.test(url)));
   assert.deepEqual(errors, []);
   console.log(
-    "Landing page, four dedicated tools, Back navigation, preserved form inputs, focus mode, mobile layouts, backend setup and bundled assets passed at the Pages subpath.",
+    "Landing page, five dedicated tools, Back navigation, preserved form inputs, focus mode, mobile layouts, backend setup and bundled assets passed at the Pages subpath.",
   );
 } finally {
   await browser?.close();

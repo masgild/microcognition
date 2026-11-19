@@ -1,4 +1,5 @@
 """Single-backend reminder worker. SQLite owns schedules, delivery claims and retry state."""
+
 import hashlib
 import json
 import logging
@@ -33,8 +34,11 @@ class Telegram:
         self.identity = hashlib.sha256(token.encode()).hexdigest()
 
     def call(self, method, **params):
-        req = Request(f"https://api.telegram.org/bot{self.token}/{method}",
-                      data=json.dumps(params).encode(), headers={"Content-Type": "application/json"})
+        req = Request(
+            f"https://api.telegram.org/bot{self.token}/{method}",
+            data=json.dumps(params).encode(),
+            headers={"Content-Type": "application/json"},
+        )
         try:
             with urlopen(req, timeout=4) as response:
                 body = json.load(response)
@@ -65,20 +69,28 @@ def issue_link(memory, owner, bot, now):
     with transaction(memory, write=True) as db:
         if linked(db, owner):
             raise ValueError("Telegram is already connected.")
-        db.execute("""INSERT INTO goal_links(owner,token_hash,expires) VALUES(?,?,?)
+        db.execute(
+            """INSERT INTO goal_links(owner,token_hash,expires) VALUES(?,?,?)
             ON CONFLICT(owner) DO UPDATE SET token_hash=excluded.token_hash,expires=excluded.expires""",
-                   (owner, digest, now + 600))
+            (owner, digest, now + 600),
+        )
     return f"https://t.me/{username}?start={token}"
 
 
 def disconnect(memory, owner):
     with transaction(memory, write=True) as db:
         db.execute("DELETE FROM goal_links WHERE owner=?", (owner,))
-        db.execute("""UPDATE goal_items SET payload=json_set(payload,'$.enabled',json('false')),
+        db.execute(
+            """UPDATE goal_items SET payload=json_set(payload,'$.enabled',json('false')),
             revision=revision+1,next_due=NULL WHERE owner=? AND kind='reminder'
-            AND json_extract(payload,'$.channel')='telegram'""", (owner,))
-        db.execute("""UPDATE goal_deliveries SET status='cancelled', retry_at=NULL
-            WHERE owner=? AND channel='telegram' AND status IN ('queued','retry')""", (owner,))
+            AND json_extract(payload,'$.channel')='telegram'""",
+            (owner,),
+        )
+        db.execute(
+            """UPDATE goal_deliveries SET status='cancelled', retry_at=NULL
+            WHERE owner=? AND channel='telegram' AND status IN ('queued','retry')""",
+            (owner,),
+        )
         log(db, owner, uuid4(), "disconnect_telegram", "completed")
 
 
@@ -93,40 +105,70 @@ def poll_links(memory, bot, now):
             message = update.get("message", {})
             chat = message.get("chat", {})
             match = re.fullmatch(r"/start ([A-Za-z0-9_-]{43})", message.get("text", ""))
-            if match and chat.get("type") == "private" and chat.get("id") == message.get("from", {}).get("id"):
+            if (
+                match
+                and chat.get("type") == "private"
+                and chat.get("id") == message.get("from", {}).get("id")
+            ):
                 digest = hashlib.sha256(match[1].encode()).hexdigest()
-                db.execute("""UPDATE OR IGNORE goal_links SET chat_id=?,token_hash=NULL,expires=NULL
-                    WHERE token_hash=? AND expires>? AND chat_id IS NULL""", (chat["id"], digest, now))
-            db.execute("""INSERT INTO goal_bot_cursor VALUES(?,?) ON CONFLICT(bot) DO UPDATE
-                SET offset=max(offset,excluded.offset)""", (bot.identity, update["update_id"] + 1))
+                db.execute(
+                    """UPDATE OR IGNORE goal_links SET chat_id=?,token_hash=NULL,expires=NULL
+                    WHERE token_hash=? AND expires>? AND chat_id IS NULL""",
+                    (chat["id"], digest, now),
+                )
+            db.execute(
+                """INSERT INTO goal_bot_cursor VALUES(?,?) ON CONFLICT(bot) DO UPDATE
+                SET offset=max(offset,excluded.offset)""",
+                (bot.identity, update["update_id"] + 1),
+            )
 
 
 def enqueue(memory, now):
     with transaction(memory, write=True) as db:
-        due = db.execute("""SELECT * FROM goal_items WHERE next_due<=?
-            ORDER BY next_due LIMIT 64""", (now,)).fetchall()
+        due = db.execute(
+            """SELECT * FROM goal_items WHERE next_due<=?
+            ORDER BY next_due LIMIT 64""",
+            (now,),
+        ).fetchall()
         for row in due:
             reminder = Reminder.model_validate_json(row["payload"])
             local = datetime.fromtimestamp(row["next_due"], ZoneInfo(reminder.timezone))
             status = "queued" if now - row["next_due"] < 3600 else "missed"
-            db.execute("INSERT OR IGNORE INTO goal_deliveries VALUES(?,?,?,?,?,?,0,?,?)",
-                       (row["owner"], row["id"], local.date().isoformat(), status,
-                        reminder.channel, "", now if status == "queued" else None, row["revision"]))
-            db.execute("UPDATE goal_items SET next_due=? WHERE owner=? AND id=?",
-                       (reminder.next_due(now), row["owner"], row["id"]))
+            db.execute(
+                "INSERT OR IGNORE INTO goal_deliveries VALUES(?,?,?,?,?,?,0,?,?)",
+                (
+                    row["owner"],
+                    row["id"],
+                    local.date().isoformat(),
+                    status,
+                    reminder.channel,
+                    "",
+                    now if status == "queued" else None,
+                    row["revision"],
+                ),
+            )
+            db.execute(
+                "UPDATE goal_items SET next_due=? WHERE owner=? AND id=?",
+                (reminder.next_due(now), row["owner"], row["id"]),
+            )
 
 
 def deliver(memory, key, bot, now):
     # Commit the claim BEFORE crossing the network boundary. A crash afterwards has
     # ambiguous outcome and must never replay a possibly accepted Telegram message.
     with transaction(memory, write=True) as db:
-        claimed = db.execute("""UPDATE goal_deliveries SET status='sending',attempts=attempts+1,retry_at=NULL
-            WHERE owner=? AND id=? AND day=? AND status IN ('queued','retry') AND retry_at<=?""", (*key, now))
+        claimed = db.execute(
+            """UPDATE goal_deliveries SET status='sending',attempts=attempts+1,retry_at=NULL
+            WHERE owner=? AND id=? AND day=? AND status IN ('queued','retry') AND retry_at<=?""",
+            (*key, now),
+        )
         if not claimed.rowcount:
             return
     # Serialize the final consent check and send with edits and disconnect.
     with transaction(memory, write=True) as db:
-        delivery = db.execute("SELECT * FROM goal_deliveries WHERE owner=? AND id=? AND day=?", key).fetchone()
+        delivery = db.execute(
+            "SELECT * FROM goal_deliveries WHERE owner=? AND id=? AND day=?", key
+        ).fetchone()
         row = db.execute("SELECT * FROM goal_items WHERE owner=? AND id=?", key[:2]).fetchone()
         status, message, retry_at = "cancelled", "", None
         if row and delivery["revision"] == row["revision"]:
@@ -135,14 +177,23 @@ def deliver(memory, key, bot, now):
             local = datetime.fromtimestamp(now, zone)
             title, active = r.title, True
             if r.item_id:
-                item = db.execute("SELECT payload FROM goal_items WHERE owner=? AND id=?", (key[0], str(r.item_id))).fetchone()
+                item = db.execute(
+                    "SELECT payload FROM goal_items WHERE owner=? AND id=?", (key[0], str(r.item_id))
+                ).fetchone()
                 target = json.loads(item[0]) if item else {}
-                active = bool(target) and not target.get("completed") and target.get("status", "active") == "active"
+                active = (
+                    bool(target)
+                    and not target.get("completed")
+                    and target.get("status", "active") == "active"
+                )
                 if active and "frequency" in target:
                     habit_day = datetime.fromtimestamp(now, ZoneInfo(target["timezone"])).date()
-                    active = (target["frequency"] == "daily" or habit_day.weekday() in target["days"]) and not db.execute(
+                    active = (
+                        target["frequency"] == "daily" or habit_day.weekday() in target["days"]
+                    ) and not db.execute(
                         "SELECT 1 FROM habit_history WHERE owner=? AND id=? AND day=?",
-                        (key[0], str(r.item_id), str(habit_day))).fetchone()
+                        (key[0], str(r.item_id), str(habit_day)),
+                    ).fetchone()
                 title = target.get("title", title)
             chat = db.execute("SELECT chat_id FROM goal_links WHERE owner=?", (key[0],)).fetchone()
             if local.date().isoformat() != key[2]:
@@ -166,15 +217,21 @@ def deliver(memory, key, bot, now):
                             status = "failed" if exc.status and 400 <= exc.status < 500 else "unknown"
                 elif chat and chat[0]:
                     status = "unavailable"
-        db.execute("""UPDATE goal_deliveries SET status=?,message=?,retry_at=?
-            WHERE owner=? AND id=? AND day=?""", (status, message, retry_at, *key))
+        db.execute(
+            """UPDATE goal_deliveries SET status=?,message=?,retry_at=?
+            WHERE owner=? AND id=? AND day=?""",
+            (status, message, retry_at, *key),
+        )
 
 
 def tick(memory, bot, now):
     enqueue(memory, now)
     with transaction(memory) as db:
-        keys = db.execute("""SELECT owner,id,day FROM goal_deliveries WHERE retry_at<=?
-            ORDER BY retry_at LIMIT 32""", (now,)).fetchall()
+        keys = db.execute(
+            """SELECT owner,id,day FROM goal_deliveries WHERE retry_at<=?
+            ORDER BY retry_at LIMIT 32""",
+            (now,),
+        ).fetchall()
     for key in keys:
         deliver(memory, tuple(key), bot, now)
 

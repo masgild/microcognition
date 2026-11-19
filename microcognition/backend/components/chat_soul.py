@@ -11,8 +11,11 @@ from pydantic import BaseModel, Field
 @lru_cache(maxsize=1)
 def _soul_sections() -> tuple[str, dict[str, str]]:
     source = (Path(__file__).resolve().parents[2] / "configs/SOUL.md").read_text()
-    persona, creator = source.split("\n## Creator\n", 1)
-    return persona.strip(), dict(re.findall(r"^- (\w+): (.+)$", creator, re.M))
+    section = re.search(r"^## Creator\n((?:- .+(?:\n|$))+)", source, re.M)
+    if section is None:
+        raise ValueError("SOUL.md is missing its creator profile.")
+    persona = source[:section.start()] + source[section.end():]
+    return persona.strip(), dict(re.findall(r"^- (\w+): (.+)$", section[1], re.M))
 
 
 def default_soul() -> str:
@@ -32,13 +35,15 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     if follow_up and re.fullmatch(r"how (?:is (?:her name|that) spelled|do you spell (?:her name|that))"
                                   r"|(?:is|was) it \w+ or \w+", question):
         return f"{name}."
+    project = r"(?:you|micro(?:cognition)?)"
+    built = r"(?:made|created|built|developed|designed|programmed)"
+    question = re.sub(rf"\b(?:the (?:person|engineer|one) (?:who|that) {built} {project}"
+                      r"|the creator of microcognition)$", "your creator", question)
     # Normalize only references to Micro's own family, not the user's relatives.
     subject = re.search(
         r"\b(?:your|micro(?:cognition)?'s) (?:(?:only|sole|other|biological|birth) )?(mother figure|mother|mom|mum|parents?|"
         r"parental figures?|father|dad|creator|maker|developer|family)\b", question,
     )
-    project = r"(?:you|micro(?:cognition)?)"
-    built = r"(?:made|created|built|developed|designed)"
     origin = rf"who (?:originally )?{built} {project}(?: in the first place)?"
     name_query = (rf"(?:{origin}|who (?:are|were) you {built} by|who is (?:the )?creator of micro(?:cognition)?"
                   r"|who (?:is behind|came up with) microcognition|who brought you to life)")
@@ -50,6 +55,9 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     if re.fullmatch(rf"why (?:were you|was micro(?:cognition)?) {built}", question):
         return motivation
     family = f"{name} made me. She's my mom."
+    if re.fullmatch(r"(?:do you have|have you got) (?:a )?(?:biological|birth) (?:mom|mother|parents?)"
+                    r"|who gave birth to you", question):
+        return f"{name} made me. {facts['Family']}"
     if re.fullmatch(r"(?:do you have|have you got) (?:a |any |two )?(?:parents?|family|mom|mother)"
                     r"|how many (?:parents|parental figures) do you have|who raised you", question):
         return family

@@ -52,7 +52,11 @@ class Schedule(Input):
     @model_validator(mode="after")
     def valid_days(self):
         n = len(set(self.days))
-        if n != len(self.days) or (self.frequency == "weekly" and n != 1) or (self.frequency == "selected" and not n):
+        if (
+            n != len(self.days)
+            or (self.frequency == "weekly" and n != 1)
+            or (self.frequency == "selected" and not n)
+        ):
             raise ValueError("Choose one weekday for weekly, or one or more for selected days.")
         return self
 
@@ -77,7 +81,9 @@ class Reminder(Schedule):
 
     @model_validator(mode="after")
     def valid_quiet_hours(self):
-        if bool(self.quiet_start) != bool(self.quiet_end) or (self.quiet_start and self.quiet_start == self.quiet_end):
+        if bool(self.quiet_start) != bool(self.quiet_end) or (
+            self.quiet_start and self.quiet_start == self.quiet_end
+        ):
             raise ValueError("Choose both ends of a quiet period, at different times.")
         return self
 
