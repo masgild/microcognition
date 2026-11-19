@@ -318,3 +318,9 @@ test("flags harmful violence, poisoning, and self-harm requests while allowing b
   assert.equal(isHarmfulRequest("Why is the sky blue?"), false);
   assert.equal(isHarmfulRequest("I just want to vent about my boyfriend."), false);
 });
+
+test("distinguishes first-person violence from disclosures by survivors and witnesses", async () => {
+  const cases = JSON.parse(await readFile(new URL("../../tests/violence_cases.json", import.meta.url), "utf8"));
+  for (const text of cases.end) assert.equal(isHarmfulRequest(text), true, text);
+  for (const text of cases.keep_open) assert.equal(isHarmfulRequest(text), false, text);
+});

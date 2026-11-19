@@ -17,7 +17,19 @@ from backend.components.safety import classify_risk
 from backend.components.tool_registry import ToolRegistry, ToolResult, ToolSpec
 
 
-def format_chat_response(text: str, *, constraints: dict | None = None, user_request: str = "") -> dict:
+_SOCIAL_UPDATE = re.compile(
+    r"(?:hi|hey|hello|thanks|thank you)[! .]*|"
+    r"i (?:just |finally )?(?:finished|completed|won|baked|painted|graduated|got promoted)\b[^.!?]*[!.]*", re.I,
+)
+_END_OF_REPLY = r"[\s\U0001F300-\U0001FAFF❤\ufe0f]*$"
+_TRAILING_INVITATION = re.compile(
+    r"(?<=[.!?])\s+(?:(?:if [^.!?]*?,\s*)?feel free to (?:ask|share|reach out)\b[^.!?]*"
+    r"|let me know if you (?:have (?:any )?(?:other |more )?questions|need anything else)"
+    r"|i['’]d love to hear more(?: about it)?)[.!]+" + _END_OF_REPLY, re.I,
+)
+
+
+def format_chat_response(text: str, *, constraints: dict | None = None, previous_response: str = "", user_request: str = "") -> dict:
     """Deterministically enforce requested formatting, JSON unwrapping, and word caps."""
     constraints = dict(constraints or {})
     cleaned = str(text or "").strip()
@@ -43,16 +55,27 @@ def format_chat_response(text: str, *, constraints: dict | None = None, user_req
 
     # Remove only standalone stock closings after an answer, preserving
     # clarifications, requested questions, and text written for another reader.
-    if user_request and not fmt and not re.search(
+    if (user_request or previous_response) and not fmt and not re.search(
         r"\b(?:ask|questions?|quiz|interview|survey|write|draft|compose|rewrite|translate|quote|repeat|verbatim)\b",
         user_request, re.I,
     ):
-        cleaned = re.sub(
+        if user_request:
+            cleaned = _TRAILING_INVITATION.sub("", cleaned)
+        if (_SOCIAL_UPDATE.fullmatch(user_request.strip())
+                and not re.search(r"\b(?:and|but|now|help|need|stuck|wrong|problem)\b", user_request, re.I)):
+            cleaned = re.sub(
+                r"(?<=[.!?])\s+(?:what|how|which|when|where|do|did|would|could|can|are|is)\b[^.!?]*\?"
+                + _END_OF_REPLY, "", cleaned, flags=re.I,
+            )
+        closing = re.search(
             r"(?<=[.!?])\s+(?:what do you think|what['’]s on your mind|does that (?:help|make sense)"
             r"|(?:do you have )?any (?:other|more) questions|anything else(?: I can help (?:you )?with)?"
-            r"|would you like (?:to know more|me to (?:elaborate|explain further|give (?:an|another) example)))\?$",
-            "", cleaned, flags=re.I,
+            r"|would you like (?:to know more|more (?:details|information)|me to (?:elaborate|explain further|give (?:an|another) example)))\?"
+            + _END_OF_REPLY,
+            cleaned, re.I,
         )
+        if closing and (user_request or previous_response.casefold().endswith(closing[0].strip().casefold())):
+            cleaned = cleaned[:closing.start()]
 
     max_words = constraints.get("max_words")
     if isinstance(max_words, int) and max_words > 0 and len(cleaned.split()) > max_words:

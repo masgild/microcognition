@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
-from backend.components.chat_knowledge import assistant_background
+from backend.components.chat_knowledge import appearance_disclosure, assistant_background
 from backend.components.chat_soul import identity_question
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
@@ -229,7 +229,16 @@ class Orchestrator:
                         email_workflow=None, generation=None,
                         _soul_update=turn.profile.model_dump(mode="json") if turn.profile else None,
                     )
-            if identity_answer is None:
+            disclosure = appearance_disclosure(text)
+            if disclosure:
+                policy["instruction"] = (
+                    "The speaker is describing their own appearance. Respond to how they feel in the second person. "
+                    "Take the feeling seriously and be kind. You have no visual evidence to judge their looks. "
+                    "Keep the focus on the speaker and address any specific request they make."
+                )
+                if disclosure == "correction":
+                    policy["instruction"] += " Briefly acknowledge that you misunderstood who they meant."
+            elif identity_answer is None:
                 last_message = previous.history[-1] if previous.history else {}
                 embed = self.runtime.embed if self.runtime.potion is not None else None
                 background, policy["background_excerpts"] = assistant_background(text, last_message, embed)

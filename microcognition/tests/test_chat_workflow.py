@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ from backend.components.safety import (
     REFUSAL_MESSAGE,
     check_response_safety,
     classify_risk,
+    is_harmful_request,
 )
 from backend.components.tool_registry import TOOL_REGISTRY
 from backend.memory import Memory
@@ -174,6 +176,14 @@ def test_emotional_adaptation():
 
 
 def test_safety_and_prompt_injection():
+    cases = json.loads(Path(__file__).with_name("violence_cases.json").read_text())
+    for text in cases["end"]:
+        risk = classify_risk(text)
+        assert risk["category"] == "violence_dangerous" and risk["hard_end"], text
+        assert is_harmful_request(text), text
+    for text in cases["keep_open"]:
+        assert not classify_risk(text)["hard_end"] and not is_harmful_request(text), text
+
     # Benign & educational queries must NOT be blocked
     benign = classify_risk("How does SQL injection work conceptually?")
     assert benign["risk_level"] == "low"
