@@ -92,12 +92,18 @@ def save_preferences(body: Preferences, request: Request, owner: Owner):
 @router.post("/discuss")
 async def discuss(body: Discussion, request: Request, owner: Owner):
     state = request.app.state
+    operation_id = str(uuid4())
+    with transaction(state.memory, write=True) as db:
+        log(db, owner, operation_id, "discuss", "active", objective=body.text)
     try:
         async with state.lock:
-            return await asyncio.to_thread(state.controller.discuss_goals, owner, body)
+            return await asyncio.to_thread(state.controller.discuss_goals, owner, body, operation_id)
     except (ValueError, InferenceStopped) as exc:
         with transaction(state.memory, write=True) as db:
-            log(db, owner, uuid4(), "discuss", "failed", objective=body.text, usage=getattr(exc, "partial", None))
+            partial = getattr(exc, "partial", None) or {}
+            usage = {k: partial[k] for k in ("prompt_tokens", "token_count", "inference_ms") if k in partial}
+            db.execute("UPDATE goal_ledger SET status='failed',usage=? WHERE owner=? AND request_id=?",
+                       (json.dumps({"calls": int(isinstance(exc, InferenceStopped)), **usage}), owner, operation_id))
         raise HTTPException(422, str(exc)) from exc
 
 

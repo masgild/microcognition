@@ -1,6 +1,7 @@
 """Small, always-available chat profile and bootstrap routing metadata."""
 
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     name = facts["Name"]
     question = " ".join(text.casefold().replace("’", "'").split()).strip(" .?!")
     question = re.sub(r"^(?:(?:and|so|please)[, ]+)+", "", question)
-    question = re.sub(r"^(?:can|could|would) you (?:please )?(?:tell me |say )?", "", question)
+    question = re.sub(r"^(?:can|could|would) you (?:please )?", "", question)
     question = re.sub(r"^(?:tell me |do you know )(?=who|what|why|where)", "", question)
     question = question.replace("who's ", "who is ").replace("what's ", "what is ")
     # Normalize only references to Micro's own family, not the user's relatives.
@@ -43,7 +44,7 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     if re.fullmatch(rf"why (?:were you|was micro(?:cognition)?) {built}", question):
         return motivation
     family = f"{name} made me. She's my mom."
-    if re.fullmatch(r"(?:do you have|have you got) (?:a |any )?(?:parents|family|a mom|a mother)", question):
+    if re.fullmatch(r"(?:do you have|have you got) (?:a |any )?(?:parents?|family|mom|mother)", question):
         return family
     if re.fullmatch(r"(?:do you have|have you got) a (?:dad|father)", question):
         return f"I don't have a dad. Just {name}."
@@ -53,34 +54,36 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     person = re.escape(name.casefold())
     if subject:
         question = question[:subject.start()] + "person" + question[subject.end():]
-    elif re.search(rf"\b{person}\b", question):
+    elif re.search(rf"\b(?:is|does|did|was|about|by|know|of) {person}\b|\b{person}'s\b", question):
         question = re.sub(rf"\b{person}\b", "person", question)
-    elif follow_up and (re.search(r"\b(?:she|her)\b", question)
-                        or question in {"tell me more", "what else", "why"}):
-        pass
-    else:
+    elif not (follow_up and (re.search(r"\b(?:she|her)\b", question)
+                             or question in {"tell me more", "what else", "why"})):
         return None
     if not re.match(r"(?:who|what|which|where|when|why|how|is|are|was|were|do|does|did|"
                     r"tell|describe|guess|name|give|what else)\b", question):
         return None
     relation = subject[1] if subject else ""
+    if relation in {"father", "dad"}:
+        return f"I don't have a dad. Just {name}."
+    if re.search(r"\b(?:biological(?:ly)?|gave birth|birth mother)\b", question):
+        return f"{name} made me. {facts['Family']}"
+    if relation and re.fullmatch(r"(?:is|was) \w+ person", question):
+        return family
     if re.fullmatch(r"who (?:is|are|was|were) person|what is (?:person's|her) (?:first )?name"
                     r"|what is the (?:first )?name of person|(?:name|tell me the name of) person", question):
-        if relation in {"father", "dad"}:
-            return f"I don't have a dad. Just {name}."
         if relation in {"parents", "parental figures", "family"} or not subject and question == "who is person":
             return family
         return f"{name}."
     if re.fullmatch(r"why(?: did (?:person|she) (?:make|create|build|develop|design) (?:you|micro(?:cognition)?))?"
                     r"|what motivated (?:person|her) to (?:make|build|create) (?:you|microcognition)", question):
         return motivation
-    if re.fullmatch(r"what (?:does (?:person|she) (?:like|enjoy)(?: (?:to do|for fun))?"
+    if re.fullmatch(r"does (?:person|she) (?:like|enjoy) .+|what (?:does (?:person|she) (?:like|enjoy)(?: (?:to do|for fun))?"
                     r"|are (?:person's|her) (?:interests|hobbies))", question):
         return f"She likes {facts['Interests']}."
     if re.fullmatch(r"what (?:does (?:person|she) do(?: for (?:a living|work))?"
                     r"|is (?:person's|her) (?:profession|occupation|job))", question):
         return f"She's {facts['Work']}."
-    if re.fullmatch(r"(?:tell me (?:more |a bit |something )?about|what (?:do you|can you tell me you) know about"
+    if re.fullmatch(r"(?:tell me (?:more |a bit |something )?about|what do you know about"
                     r"|what can you tell me about|describe) (?:person|her)|tell me more|what else", question):
         return f"{family} She's {facts['Work']} who likes {facts['Interests']}. {motivation}"
     return "I don't know that about her."
@@ -117,6 +120,13 @@ class SoulProfile(BaseModel):
         if suffix and asks_assistant_name(request[:suffix.start()]):
             return request[:suffix.start()] + "?"
         return request
+
+
+@dataclass
+class SoulTurn:
+    reply: str
+    operation: str
+    profile: SoulProfile | None = None
 
 
 def asks_assistant_name(text: str) -> bool:

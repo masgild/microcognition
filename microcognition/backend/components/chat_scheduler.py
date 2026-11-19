@@ -19,7 +19,7 @@ from backend.components.chat_knowledge import (
 )
 from backend.components.chat_quality import ChatQualityController
 from backend.components.tool_registry import TOOL_REGISTRY
-from backend.components.chat_soul import SoulProfile
+from backend.components.chat_soul import SoulProfile, SoulTurn, creator_reply, wants_bootstrap
 from backend.components.chat_tools import format_chat_response
 from backend.components.compactor import compact_chat_context
 from backend.components.resource_scheduler import read_system_resources
@@ -153,28 +153,35 @@ class ChatResourceScheduler:
             return self.memory.soul_profile(key)
         return self._ephemeral_profiles.get(key) or SoulProfile()
 
-    def soul_ledger(self, key, operation, risk):
+    def soul_turn(self, request, previous, profile: SoulProfile):
+        key = str(request.conversation_id)
+        last = previous.history[-1] if previous.history else {}
+        answer = creator_reply(request.text, follow_up=last.get("skill") == "creator")
+        if not (answer or wants_bootstrap(request.text) or last.get("skill") == "bootstrap"):
+            return None
+        risk = classify_risk(request.text)
+        if risk["risk_level"] != "low":
+            return None
+
+        if answer:
+            turn = SoulTurn(answer, "creator")
+        else:
+            from backend.components.bootstrap_soul import advance
+
+            if request.soul_revision is not None and request.soul_revision != profile.revision:
+                raise ValueError("This SOUL draft has changed. Refresh the conversation to review the current version.")
+            adjacent = last.get("skill") == "bootstrap" and last.get("revision") == profile.revision
+            turn = advance(request.text, profile, adjacent=adjacent)
+            if turn is None:
+                return None
         ledger = self._load_ledger(key) or ChatLedger(conversation_id=key)
-        return ledger.model_copy(update={
-            "soul_operation": operation, "status": "accepted", "execution_path": "fast",
+        ledger = ledger.model_copy(update={
+            "soul_operation": turn.operation, "status": "accepted", "execution_path": "fast",
             "safety_state": risk, "metrics": ChatMetrics(), "updated_at": time.time(),
         })
-
-    def bootstrap_turn(self, request, previous, risk):
-        from backend.components.bootstrap_soul import advance
-
-        key = str(request.conversation_id)
-        profile = self.soul_profile(key)
-        last = previous.history[-1] if previous.history else {}
-        if request.soul_revision is not None and request.soul_revision != profile.revision:
-            raise ValueError("This SOUL draft has changed. Refresh the conversation to review the current version.")
-        adjacent = last.get("skill") == "bootstrap" and last.get("revision") == profile.revision
-        turn = advance(request.text, profile, adjacent=adjacent)
-        if turn is None:
-            return None
-        ledger = self.soul_ledger(key, turn.operation, risk)
         if self.memory is None:
-            self._ephemeral_profiles[key] = turn.profile
+            if turn.profile is not None:
+                self._ephemeral_profiles[key] = turn.profile
             self._save_ledger(ledger)
         return turn, ledger
 

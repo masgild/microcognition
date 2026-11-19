@@ -1,12 +1,52 @@
 {
-  "Health and Fitness": ["Walk for 20 minutes", "Exercise three days a week", "Try a new sport"],
-  "Career and Professional Development": ["Update my CV", "Practice three interview questions", "Apply to two jobs each week"],
-  "Education and Learning": ["Finish an online course", "Read one research paper", "Practice programming for 15 minutes"],
-  "Personal Development": ["Write a weekly reflection", "Practice public speaking", "Read one nonfiction book"],
-  "Finance and Savings": ["Set a monthly savings target", "Review weekly spending", "Build an emergency fund"],
-  "Productivity and Organization": ["Plan the next workday", "Clear one shelf", "Schedule a weekly review"],
-  "Social Life and Relationships": ["Call a friend each week", "Plan a family meal", "Arrange a catch-up"],
-  "Hobbies and Creativity": ["Sketch for ten minutes", "Learn a new song", "Finish a small craft project"],
-  "Sleep and Daily Routines": ["Wake up at a consistent time", "Establish a bedtime routine", "Keep a regular sleep schedule"],
-  "Custom Goals": ["Finish a personal project", "Explore a new interest", "Plan a small milestone"]
+  "Health and Fitness": [
+    {"kind": "habit", "values": {"title": "Walk for 20 minutes", "frequency": "daily"}},
+    {"kind": "habit", "values": {"title": "Exercise three days a week", "frequency": "selected", "days": [0, 2, 4]}},
+    {"kind": "goal", "values": {"title": "Try a new sport", "category": "Health and Fitness"}}
+  ],
+  "Career and Professional Development": [
+    {"kind": "goal", "values": {"title": "Update my CV", "category": "Career and Professional Development"}},
+    {"kind": "goal", "values": {"title": "Practice three interview questions", "category": "Career and Professional Development"}},
+    {"kind": "habit", "values": {"title": "Apply to two jobs each week", "frequency": "weekly", "days": [1]}}
+  ],
+  "Education and Learning": [
+    {"kind": "goal", "values": {"title": "Finish an online course", "category": "Education and Learning"}},
+    {"kind": "goal", "values": {"title": "Read one research paper", "category": "Education and Learning"}},
+    {"kind": "habit", "values": {"title": "Practice programming for 15 minutes", "frequency": "daily"}}
+  ],
+  "Personal Development": [
+    {"kind": "habit", "values": {"title": "Write a weekly reflection", "frequency": "weekly", "days": [4]}},
+    {"kind": "goal", "values": {"title": "Practice public speaking", "category": "Personal Development"}},
+    {"kind": "goal", "values": {"title": "Read one nonfiction book", "category": "Personal Development"}}
+  ],
+  "Finance and Savings": [
+    {"kind": "goal", "values": {"title": "Set a monthly savings target", "category": "Finance and Savings"}},
+    {"kind": "habit", "values": {"title": "Review weekly spending", "frequency": "weekly", "days": [5]}},
+    {"kind": "goal", "values": {"title": "Build an emergency fund", "category": "Finance and Savings"}}
+  ],
+  "Productivity and Organization": [
+    {"kind": "habit", "values": {"title": "Plan the next workday", "frequency": "selected", "days": [0, 1, 2, 3, 4]}},
+    {"kind": "goal", "values": {"title": "Clear one shelf", "category": "Productivity and Organization"}},
+    {"kind": "habit", "values": {"title": "Schedule a weekly review", "frequency": "weekly", "days": [4]}}
+  ],
+  "Social Life and Relationships": [
+    {"kind": "habit", "values": {"title": "Call a friend each week", "frequency": "weekly", "days": [6]}},
+    {"kind": "goal", "values": {"title": "Plan a family meal", "category": "Social Life and Relationships"}},
+    {"kind": "goal", "values": {"title": "Arrange a catch-up", "category": "Social Life and Relationships"}}
+  ],
+  "Hobbies and Creativity": [
+    {"kind": "habit", "values": {"title": "Sketch for ten minutes", "frequency": "daily"}},
+    {"kind": "goal", "values": {"title": "Learn a new song", "category": "Hobbies and Creativity"}},
+    {"kind": "goal", "values": {"title": "Finish a small craft project", "category": "Hobbies and Creativity"}}
+  ],
+  "Sleep and Daily Routines": [
+    {"kind": "habit", "values": {"title": "Wake up at a consistent time", "frequency": "daily", "target_time": "07:00"}},
+    {"kind": "habit", "values": {"title": "Establish a bedtime routine", "frequency": "daily", "target_time": "22:00"}},
+    {"kind": "habit", "values": {"title": "Keep a regular sleep schedule", "frequency": "daily"}}
+  ],
+  "Custom Goals": [
+    {"kind": "goal", "values": {"title": "Finish a personal project", "category": "Custom Goals"}},
+    {"kind": "goal", "values": {"title": "Explore a new interest", "category": "Custom Goals"}},
+    {"kind": "goal", "values": {"title": "Plan a small milestone", "category": "Custom Goals"}}
+  ]
 }

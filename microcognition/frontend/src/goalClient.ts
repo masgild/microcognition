@@ -15,7 +15,7 @@ export type Proposal = {id: string; notes: string[]; edit: {
 }};
 export type Workspace = {
   history: {role: string; content: string}[];
-  items: Item[]; presets: Record<string, string[]>; preferences: string; proposals: Proposal[];
+  items: Item[]; presets: Record<string, {kind: "goal" | "habit"; values: Fields}[]>; preferences: string; proposals: Proposal[];
   telegram: {connected: boolean; available: boolean};
   deliveries: {id: string; day: string; status: string; message: string; channel: string}[];
 };

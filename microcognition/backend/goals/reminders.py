@@ -188,6 +188,7 @@ class ReminderWorker:
     def run(self):
         with transaction(self.memory, write=True) as db:
             db.execute("UPDATE goal_deliveries SET status='unknown' WHERE status='sending'")
+            db.execute("UPDATE goal_ledger SET status='interrupted' WHERE status='active'")
         while not self.stop.is_set():
             try:
                 tick(self.memory, self.bot, time.time())

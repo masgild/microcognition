@@ -1,9 +1,8 @@
 """On-demand Bootstrap Soul skill. Only trusted, bounded style rules reach Qwen."""
 
 import re
-from dataclasses import dataclass
 
-from backend.components.chat_soul import SoulDraft, SoulProfile, default_soul, wants_bootstrap
+from backend.components.chat_soul import SoulDraft, SoulProfile, SoulTurn, default_soul, wants_bootstrap
 from backend.components.chat_knowledge import detect_emotional_state
 
 # Each phase is optional. A specific edit goes directly to review.
@@ -84,13 +83,6 @@ SKIP = {"skip", "next", "no preference", "i don't know", "keep the default"}
 REVIEW = "Save this SOUL? Say “approve”, describe an edit, or say “cancel”."
 
 
-@dataclass
-class BootstrapTurn:
-    reply: str
-    operation: str
-    profile: SoulProfile
-
-
 def extract_rules(text: str) -> dict[str, str]:
     found = {}
     for field, choices in RULES.items():
@@ -125,7 +117,7 @@ def render(document: str, rules: dict[str, str]) -> str:
     return document
 
 
-def advance(text: str, profile: SoulProfile, *, adjacent: bool) -> BootstrapTurn | None:
+def advance(text: str, profile: SoulProfile, *, adjacent: bool) -> SoulTurn | None:
     text = text.replace("’", "'")
     token = text.casefold().strip(" .!?")
     draft = profile.draft if adjacent else None
@@ -136,7 +128,7 @@ def advance(text: str, profile: SoulProfile, *, adjacent: bool) -> BootstrapTurn
 
     def turn(reply, operation):
         updated.revision += 1
-        return BootstrapTurn(reply, operation, updated)
+        return SoulTurn(reply, operation, updated)
 
     if draft and token in CANCEL:
         updated.draft = None

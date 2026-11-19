@@ -107,6 +107,45 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn("You are a cat.", self.rt.prompts[-1])
         self.assertIn("Drop sarcasm and jokes", self.rt.prompts[-1])
 
+    def test_creator_is_shared_backstory_and_never_a_user_memory(self):
+        self.say("My name is Mira.")
+        knowledge = app.state.memory.get_chat_knowledge(self.cid)
+        self.say("Call yourself Piper")
+        self.say("approve")
+        for question, expected in [
+            ("Piper, who is your mother?", "Meryem."),
+            ("Who are your parents?", "Meryem made me. She's my mom."),
+            ("Who is your father?", "I don't have a dad. Just Meryem."),
+            ("Who created you?", "Meryem."),
+            ("What does she do for a living?", "She's a machine learning engineer."),
+            ("What are her interests?", "She likes cats, art, and puns."),
+            ("Why did she create MicroCognition?",
+             "She created MicroCognition because she believes having a local AI is important."),
+            ("Where did she study?", "I don't know that about her."),
+            ("Is Miriam your mom?", "Meryem made me. She's my mom."),
+        ]:
+            with self.subTest(question=question):
+                reply = self.say(question)
+                self.assertEqual(reply["response"], expected)
+                self.assertEqual(reply["counts"]["generations"], 0)
+        self.assertEqual(app.state.memory.get_chat_knowledge(self.cid), knowledge)
+        self.assertEqual(app.state.memory.get_chat_ledger(self.cid)["soul_operation"], "creator")
+        self.say("Suggest a birthday card for my mother.")
+        self.assertNotIn("Meryem", self.rt.prompts[-1])
+        self.assertNotIn("Where did she study?", self.rt.prompts[-1])
+
+    def test_creator_profile_limits_and_topic_scope(self):
+        reply = self.say("Tell me about your creator.")["response"]
+        for fact in ("Meryem", "my mom", "machine learning engineer", "cats, art, and puns", "local AI"):
+            self.assertIn(fact, reply)
+        for detail in ("surname", "nationality", "ethnicity", "education", "workplace"):
+            self.assertEqual(self.say(f"What is her {detail}?")["response"], "I don't know that about her.")
+        self.assertIsNone(app.state.memory.get_chat_knowledge(self.cid))
+        for unrelated in ("Who created Python?", "Who made you laugh?", "Tell me about my mom."):
+            with self.subTest(unrelated=unrelated):
+                self.assertGreater(self.say(unrelated)["counts"]["generations"], 0)
+                self.assertNotIn("Meryem", self.rt.prompts[-1])
+
     def test_interpretation_separates_the_approved_name_from_the_question(self):
         self.rt.embed = Mock(return_value=[1.0])
         app.state.controller.interpreter = Interpreter(self.rt)

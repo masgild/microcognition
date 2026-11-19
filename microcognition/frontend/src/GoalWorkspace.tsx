@@ -109,9 +109,9 @@ export function GoalWorkspace({onBack}: {onBack: () => void}) {
       {tab === "explore" && <>
         <label>Category<select value={selectedCategory} onChange={e => setCategory(e.target.value)}>
           {Object.keys(data.presets).map(c => <option key={c}>{c}</option>)}</select></label>
-        <div className="goal-actions">{data.presets[selectedCategory]?.map(title => <button key={title} onClick={() => {
-          setTab("goal"); setEditor({kind: "goal", initial: {title, category: selectedCategory}});
-        }}>{title}</button>)}</div>
+        <div className="goal-actions">{data.presets[selectedCategory]?.map(preset => <button key={preset.values.title} onClick={() => {
+          setTab(preset.kind); setEditor({kind: preset.kind, initial: preset.values});
+        }}>{preset.values.title}</button>)}</div>
         <h3>Discuss your goals</h3>
         <form onSubmit={e => {e.preventDefault(); void act(async () => {
           await goalRequest("/discuss", {text: question, focus: focus || null, timezone: zone()});

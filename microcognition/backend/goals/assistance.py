@@ -88,7 +88,7 @@ def proposal(raw, items, focus, zone):
                 revision=target["revision"] if base else None)
 
 
-def review(edit, items, titles):
+def review(edit, items, titles, prefs=""):
     title = edit.values.get("title", "")
     if title and edit.operation.startswith("create"):
         if any(detect_redundancy([{"input": title}, {"input": other}])["total_duplicates"] for other in titles):
@@ -101,10 +101,17 @@ def review(edit, items, titles):
     at = edit.values.get("target_time")
     if at and any(i.get("target_time") == at and i["id"] != str(edit.id) for i in items):
         notes.append("Another item uses this time. Check that both fit your schedule.")
+    if at and at >= "18:00" and re.search(r"(keep evenings free|no evenings|avoid evenings)", prefs, re.I):
+        notes.append("This time overlaps your preference to keep evenings free.")
+    days = edit.values.get("days", [])
+    if (set(days) & {5, 6} or edit.values.get("frequency") == "daily") and re.search(
+        r"(weekdays only|keep weekends free|no weekends)", prefs, re.I
+    ):
+        notes.append("This schedule includes a weekend. Check your weekday preference.")
     return notes
 
 
-def discuss(controller, owner, request):
+def discuss(controller, owner, request, operation_id=None):
     with transaction(controller.memory) as db:
         items = snapshot(db, owner)
         prefs = preferences(db, owner)
@@ -171,14 +178,21 @@ def discuss(controller, owner, request):
     proposals = []
     titles = [i["title"] for i in items]
     with transaction(controller.memory, write=True) as db:
-        log(db, owner, uuid4(), "discuss", "completed", objective=request.text, usage=usage)
+        if operation_id:
+            db.execute("UPDATE goal_ledger SET status='completed',usage=? WHERE owner=? AND request_id=?",
+                       (json.dumps(usage), owner, operation_id))
+        else:
+            log(db, owner, uuid4(), "discuss", "completed", objective=request.text, usage=usage)
+        pending = [json.loads(row[0])["edit"] for row in db.execute(
+            "SELECT changes FROM goal_proposals WHERE owner=?", (owner,))]
+        titles.extend(p["values"]["title"] for p in pending if p["operation"].startswith("create") and "title" in p["values"])
         for raw in raw_changes[:3]:
             try:
                 edit = proposal(raw, items_for_targets, focus, request.timezone)
-                notes = review(edit, items, titles)
+                notes = review(edit, items, titles, prefs)
             except (ValueError, KeyError, TypeError):
                 continue
-            if notes is None:
+            if notes is None or edit.model_dump(mode="json") in pending:
                 continue
             titles.append(edit.values.get("title", ""))
             key = str(uuid4())
@@ -186,6 +200,8 @@ def discuss(controller, owner, request):
             db.execute("INSERT INTO goal_proposals VALUES(?,?,?)", (owner, key, json.dumps(payload)))
             log(db, owner, key, edit.operation, "pending", artifact=str(edit.id or ""), objective=request.text)
             proposals.append(payload)
+        if raw_changes and not proposals:
+            answer += " No new changes are awaiting approval from this request."
         dialogue.history = (dialogue.history + [
             {"role": "user", "mode": "chat", "content": request.text},
             {"role": "assistant", "mode": "chat", "content": answer},

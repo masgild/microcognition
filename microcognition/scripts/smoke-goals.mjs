@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+
+const {chromium} = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
+const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
+try {
+  // A fresh browser context creates an isolated goal workspace on the test service.
+  const page = await browser.newPage({viewport: {width: 390, height: 844}});
+  const errors = [];
+  page.on("pageerror", err => errors.push(err.message));
+  const button = name => page.getByRole("button", {name, exact: true});
+  const field = name => page.getByLabel(name, {exact: true});
+  const heading = name => page.getByRole("heading", {name, exact: true});
+  await page.goto(process.env.MICROCOGNITION_TEST_URL || "http://127.0.0.1:8100");
+  assert.equal(await page.getByRole("button").count(), 5);
+  await button("Help Me Set Goals").click();
+  await button("Explore Goals").click();
+  await field("Category").selectOption("Education and Learning");
+  await button("Finish an online course").click();
+  await field("Title").fill("Finish my French course");
+  await button("Save goal").click();
+  await heading("Finish my French course").waitFor();
+  await button("Edit").click();
+  await field("Progress (%)").fill("25");
+  await button("Save goal").click();
+  await page.getByText(/25%/).waitFor();
+  await button("Add subtask").click();
+  await field("Title").fill("Finish lesson one");
+  await button("Save task").click();
+  await button("Complete").click();
+  await button("Reopen").waitFor();
+  await button("My Goals").click();
+  await page.getByText(/1\/1 tasks complete/).waitFor();
+  await button("My Habits").click();
+  await button("Add habit").click();
+  await field("Title").fill("Read for 10 minutes");
+  await field("Frequency").selectOption("selected");
+  await field("Fri").check();
+  await button("Save habit").click();
+  await button("Complete today").click();
+  await page.getByText("Completion history", {exact: true}).waitFor();
+  await button("Explore Goals").click();
+  await field("Ask Micro").fill("Add task: Buy a notebook");
+  await button("Ask Micro").click();
+  await button("Approve").waitFor();
+  await button("My To-Do List").click();
+  assert.equal(await heading("Buy a notebook").count(), 0);
+  await button("Explore Goals").click();
+  await button("Approve").click();
+  await button("My To-Do List").click();
+  await heading("Buy a notebook").waitFor();
+  await button("Reminders").click();
+  await button("Add reminder").click();
+  await field("Title").fill("Review tasks");
+  await field("Enable reminder").check();
+  await button("Save reminder").click();
+  await heading("Review tasks").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.reload();
+  await button("Help Me Set Goals").click();
+  await heading("Finish my French course").waitFor();
+  await button("Back").click();
+  assert.equal(await page.getByRole("button").count(), 5);
+  assert.deepEqual(errors, []);
+  console.log("Goal workspace browser checks passed.");
+} finally {
+  await browser.close();
+}

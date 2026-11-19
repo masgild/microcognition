@@ -1,0 +1,261 @@
+"""Exercise the real goal routes, SQLite transactions and backend reminder loop."""
+import asyncio
+import hashlib
+import json
+import secrets
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from backend.components.orchestrator import Orchestrator
+from backend.components.tool_registry import TOOL_REGISTRY
+from backend.goals.api import router
+from backend.goals.models import Reminder
+from backend.goals.reminders import BotFailure, enqueue, issue_link, poll_links, tick
+from backend.goals.storage import transaction
+from backend.memory import Memory
+
+
+class Bot:
+    identity = "test"
+
+    def __init__(self):
+        self.updates = []
+        self.sent = []
+        self.failure = None
+
+    def start(self, token, *, group=False, chat=12):
+        self.updates.append({"update_id": len(self.updates) + 1, "message": {
+            "from": {"id": chat}, "chat": {"type": "group" if group else "private", "id": chat},
+            "text": "/start " + token,
+        }})
+
+    def call(self, method, **params):
+        if method == "getMe":
+            return {"username": "test_bot"}
+        if method == "getUpdates":
+            return [u for u in self.updates if u["update_id"] >= params["offset"]]
+        if method == "sendMessage":
+            if self.failure:
+                raise self.failure
+            self.sent.append(params)
+            return {"message_id": len(self.sent)}
+        raise AssertionError(method)
+
+
+class GoalTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "conversations.sqlite"
+        self.app = FastAPI()
+        self.app.include_router(router)
+        self.memory = self.app.state.memory = Memory(self.path)
+        self.bot = self.app.state.goal_bot = Bot()
+        self.app.state.lock = asyncio.Lock()
+        self.controller = self.app.state.controller = SimpleNamespace(memory=self.memory,
+            generator=Mock(), runtime=SimpleNamespace(count_tokens=lambda _: 200))
+        self.controller.discuss_goals = lambda *args: Orchestrator.discuss_goals(self.controller, *args)
+        self.client = TestClient(self.app)
+        self.addCleanup(self.client.close)
+        key = secrets.token_hex(32)
+        self.client.headers["Authorization"] = "Bearer " + key
+        self.owner = hashlib.sha256(key.encode()).hexdigest()
+
+    def post(self, path, **payload):
+        return self.client.post("/api/goals/" + path, json=payload)
+
+    def state(self):
+        return self.client.get("/api/goals").json()
+
+    def mutate(self, op, values=None, item=None, key=None):
+        return self.post("commands", operation=op, values=values or {}, request_id=key or str(uuid4()),
+                         confirmed=True, id=item and item["id"], revision=item and item["revision"])
+
+    def create(self, kind, **values):
+        result = self.mutate("create_" + kind, values)
+        self.assertEqual(result.status_code, 200, result.text)
+        return self.get(result.json()["id"])
+
+    def get(self, key):
+        return next(i for i in self.state()["items"] if i["id"] == key)
+
+    def test_mutations_relations_history_isolation_and_restart(self):
+        self.assertEqual(len(self.state()["presets"]), 10)
+        title = self.state()["presets"]["Education and Learning"][0]["values"]["title"] + " in June"
+        goal = self.create("goal", title=title, category="Education and Learning")
+        task = self.create("task", title="Read introduction", goal_id=goal["id"], list_name="Weekly")
+        self.assertEqual(self.mutate("delete_goal", item=goal).status_code, 409)
+        self.assertEqual(self.mutate("complete_task", item=task).status_code, 200)
+        self.assertEqual(self.get(goal["id"])["tasks_done"], 1)
+        self.assertEqual(self.mutate("update_task", {"title": "Stale edit"}, task).status_code, 409)
+        self.assertEqual(self.mutate("update_goal", {"priority": "high", "deadline": "2028-01-01"}, goal).status_code, 200)
+        habit = self.create("habit", title="Practice French", frequency="selected", days=[1, 3], timezone="Europe/Paris")
+        self.mutate("complete_habit", item=habit)
+        self.mutate("complete_habit", item=habit)
+        self.app.state.memory = Memory(self.path)
+        self.assertEqual(len(self.get(habit["id"])["history"]), 1)
+        self.assertEqual(self.get(goal["id"])["priority"], "high")
+        self.assertEqual(self.mutate("delete_task", item=self.get(task["id"])).status_code, 200)
+        self.assertEqual(self.mutate("delete_goal", item=self.get(goal["id"])).status_code, 200)
+        self.client.headers["Authorization"] = "Bearer " + secrets.token_hex(32)
+        self.assertEqual(self.state()["items"], [])
+        self.assertEqual(self.mutate("complete_habit", item=habit).status_code, 409)
+        del self.client.headers["Authorization"]
+        self.assertEqual(self.client.get("/api/goals").status_code, 401)
+        self.controller.generator.goal_plan.assert_not_called()
+
+    def test_replay_and_failed_transaction(self):
+        key = str(uuid4())
+        def replay(_):
+            return self.mutate("create_task", {"title": "Independent task"}, key=key).json()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(replay, range(2)))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(len(self.state()["items"]), 1)
+        self.assertEqual(self.mutate("create_task", {"title": "Different intent"}, key=key).status_code, 409)
+        self.assertEqual(self.mutate("create_task", {"title": "Missing parent", "goal_id": str(uuid4())}).status_code, 409)
+        self.assertEqual(len(self.state()["items"]), 1)
+        task = self.get(results[0]["id"])
+        self.assertEqual(self.mutate("update_task", {"depends_on": task["id"]}, task).status_code, 409)
+        self.assertFalse(self.get(task["id"])["depends_on"])
+        self.assertFalse(TOOL_REGISTRY.invoke("create_goal", {}, allowed_permissions={"goal_read"}).passed)
+
+    def test_grounded_suggestions_require_approval_and_respect_budget(self):
+        goal = self.create("goal", title="Interview preparation")
+        self.post("preferences", preferences="Keep evenings free")
+        simple = self.post("discuss", text="Add task: Read chapter one").json()
+        self.assertEqual(simple["proposals"][0]["edit"]["values"]["title"], "Read chapter one")
+        self.assertIn(goal["title"], self.post("discuss", text="What goals am I currently working on?").json()["answer"])
+        self.controller.generator.goal_plan.assert_not_called()
+        self.controller.generator.goal_plan.return_value = {"text": json.dumps({"answer": "Try one practice round.",
+            "suggestions": [{"operation": "create_task", "title": "Practice three questions", "target": 1},
+                            {"operation": "create_goal", "title": goal["title"]}]}),
+            "prompt_tokens": 250, "token_count": 42}
+        answer = self.post("discuss", text="Break this goal into smaller tasks", focus=goal["id"]).json()
+        self.assertEqual(len(self.state()["items"]), 1)
+        self.assertEqual(len(answer["proposals"]), 1)
+        prompt, _, limit = self.controller.generator.goal_plan.call_args.args
+        self.assertIn(goal["title"], prompt)
+        self.assertIn("Keep evenings free", prompt)
+        self.assertLessEqual(limit, 400)
+        proposal = answer["proposals"][0]["id"]
+        for _ in range(2):
+            self.assertEqual(self.post("proposals/" + proposal, decision="approve").status_code, 200)
+        self.assertEqual(self.get(goal["id"])["tasks_total"], 1)
+        self.post("proposals/" + simple["proposals"][0]["id"], decision="dismiss")
+        self.assertEqual(self.state()["proposals"], [])
+        with patch("backend.goals.assistance.authorize_operation", return_value={"authorized": False, "reason": "low memory"}):
+            self.assertEqual(self.post("discuss", text="Suggest some goals").status_code, 422)
+        self.controller.generator.goal_plan.assert_called_once()
+
+    def link(self):
+        token = issue_link(self.memory, self.owner, self.bot, 100).split("=")[1]
+        self.bot.start(token)
+        poll_links(self.memory, self.bot, 101)
+
+    def test_one_use_expiring_private_link_and_disconnect(self):
+        token = issue_link(self.memory, self.owner, self.bot, 100).split("=")[1]
+        with transaction(self.memory) as db:
+            self.assertNotIn(token, str(tuple(db.execute("SELECT * FROM goal_links").fetchone())))
+        self.bot.start(token, group=True)
+        poll_links(self.memory, self.bot, 101)
+        self.assertFalse(self.state()["telegram"]["connected"])
+        self.bot.start(token)
+        poll_links(self.memory, self.bot, 701)
+        self.assertFalse(self.state()["telegram"]["connected"])
+        self.link()
+        self.assertTrue(self.state()["telegram"]["connected"])
+        self.client.delete("/api/goals/telegram")
+        self.bot.start(token)
+        poll_links(self.memory, self.bot, 702)
+        self.assertFalse(self.state()["telegram"]["connected"])
+
+    def due(self, item):
+        with transaction(self.memory) as db:
+            return db.execute("SELECT next_due FROM goal_items WHERE id=?", (item["id"],)).fetchone()[0]
+
+    def reminder(self, **overrides):
+        return self.create("reminder", **({"target_time": "09:30", "enabled": True, "channel": "telegram",
+                                          "title": "Private title"} | overrides))
+
+    def test_scheduled_rate_limit_retry_safe_replay_and_disconnect(self):
+        self.link()
+        item = self.reminder()
+        now = self.due(item)
+        tick(self.memory, self.bot, now - 1)
+        self.assertFalse(self.bot.sent)
+        self.bot.failure = BotFailure(429, 6)
+        tick(self.memory, self.bot, now)
+        self.assertEqual(self.state()["deliveries"][0]["status"], "retry")
+        self.bot.failure = None
+        tick(Memory(self.path), self.bot, now + 5)
+        self.assertFalse(self.bot.sent)
+        for _ in range(2):
+            tick(Memory(self.path), self.bot, now + 6)
+        self.assertEqual(len(self.bot.sent), 1)
+        self.assertNotIn(item["title"], self.bot.sent[0]["text"])
+        self.assertEqual(self.state()["deliveries"][0]["status"], "delivered")
+        now = self.due(item)
+        enqueue(self.memory, now)
+        self.client.delete("/api/goals/telegram")
+        tick(self.memory, self.bot, now)
+        self.assertEqual(len(self.bot.sent), 1)
+        self.assertFalse(self.get(item["id"])["enabled"])
+
+    def test_cancel_edit_quiet_hours_and_local_delivery(self):
+        item = self.reminder(channel="workspace")
+        prior = self.due(item)
+        self.mutate("update_reminder", {"timezone": "Europe/Paris"}, item)
+        changed = self.due(item)
+        self.assertNotEqual(prior, changed)
+        enqueue(self.memory, changed)
+        self.mutate("delete_reminder", item=self.get(item["id"]))
+        tick(self.memory, self.bot, changed)
+        self.assertEqual(self.state()["deliveries"][0]["status"], "cancelled")
+        quiet = self.reminder(channel="workspace", quiet_start="22:00", quiet_end="10:00")
+        tick(self.memory, None, self.due(quiet))
+        self.assertEqual(self.state()["deliveries"][0]["status"], "quiet")
+        local = self.reminder(channel="workspace")
+        tick(self.memory, None, self.due(local))
+        self.assertEqual(self.state()["deliveries"][0]["message"], local["title"])
+        self.assertFalse(self.bot.sent)
+
+    def test_dst_spring_gap_and_fall_fold(self):
+        tz = ZoneInfo("Europe/Paris")
+        r = Reminder(timezone="Europe/Paris", target_time="02:30", enabled=True)
+        epoch = lambda s: datetime.fromisoformat(s).replace(tzinfo=tz).timestamp()
+        self.assertEqual(r.next_due(epoch("2026-03-28T03:00")), epoch("2026-03-30T02:30"))
+        fall = r.next_due(epoch("2026-10-24T03:00"))
+        self.assertEqual(fall, epoch("2026-10-25T02:30"))
+        self.assertEqual(r.next_due(fall), epoch("2026-10-26T02:30"))
+
+    def test_ambiguous_send_and_interrupted_claim_are_never_replayed(self):
+        self.link()
+        first = self.reminder()
+        self.bot.failure = BotFailure()
+        now = self.due(first)
+        tick(self.memory, self.bot, now)
+        self.assertEqual(self.state()["deliveries"][0]["status"], "unknown")
+        self.bot.failure = None
+        tick(self.memory, self.bot, now + 2)
+        second = self.reminder()
+        now = self.due(second)
+        enqueue(self.memory, now)
+        with transaction(self.memory, write=True) as db:
+            db.execute("UPDATE goal_deliveries SET status='sending',retry_at=NULL WHERE id=?", (second["id"],))
+        tick(Memory(self.path), self.bot, now)
+        self.assertFalse(self.bot.sent)
+
+
+if __name__ == "__main__":
+    unittest.main()
