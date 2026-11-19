@@ -132,21 +132,29 @@ def enqueue(memory, now):
         ).fetchall()
         for row in due:
             reminder = Reminder.model_validate_json(row["payload"])
-            local = datetime.fromtimestamp(row["next_due"], ZoneInfo(reminder.timezone))
-            status = "queued" if now - row["next_due"] < 3600 else "missed"
-            db.execute(
-                "INSERT OR IGNORE INTO goal_deliveries VALUES(?,?,?,?,?,?,0,?,?)",
-                (
-                    row["owner"],
-                    row["id"],
-                    local.date().isoformat(),
-                    status,
-                    reminder.channel,
-                    "",
-                    now if status == "queued" else None,
-                    row["revision"],
-                ),
-            )
+            occurrences = [row["next_due"]]
+            # After a multi-day outage the stored cursor may precede a newer occurrence
+            # which is still inside the catch-up window.
+            if now - row["next_due"] >= 3600:
+                recent = reminder.next_due(now - 3600)
+                if recent is not None and recent <= now and recent > row["next_due"]:
+                    occurrences.append(recent)
+            for due_at in occurrences:
+                local = datetime.fromtimestamp(due_at, ZoneInfo(reminder.timezone))
+                status = "queued" if now - due_at < 3600 else "missed"
+                db.execute(
+                    "INSERT OR IGNORE INTO goal_deliveries VALUES(?,?,?,?,?,?,0,?,?)",
+                    (
+                        row["owner"],
+                        row["id"],
+                        local.date().isoformat(),
+                        status,
+                        reminder.channel,
+                        "",
+                        now if status == "queued" else None,
+                        row["revision"],
+                    ),
+                )
             db.execute(
                 "UPDATE goal_items SET next_due=? WHERE owner=? AND id=?",
                 (reminder.next_due(now), row["owner"], row["id"]),

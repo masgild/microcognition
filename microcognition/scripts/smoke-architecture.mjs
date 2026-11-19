@@ -19,6 +19,7 @@ try {
     .fill("Give me a hot take about live music.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.locator("article").nth(1).waitFor({ timeout: 120000 });
+  await page.locator("article .typing-caret").waitFor({ state: "hidden" });
   const text = await page.locator("article p").last().innerText();
   assert.ok(text.length > 5);
   await page.getByRole("button", { name: "Settings", exact: true }).click();

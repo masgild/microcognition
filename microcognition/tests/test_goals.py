@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import io
 import secrets
 import tempfile
 import unittest
@@ -21,7 +22,15 @@ from backend.components.orchestrator import Orchestrator
 from backend.components.tool_registry import TOOL_REGISTRY
 from backend.goals.api import router
 from backend.goals.models import Reminder
-from backend.goals.reminders import BotFailure, enqueue, issue_link, poll_links, tick
+from backend.goals.reminders import (
+    BotFailure,
+    ReminderWorker,
+    Telegram,
+    enqueue,
+    issue_link,
+    poll_links,
+    tick,
+)
 from backend.goals.storage import transaction
 from backend.memory import Memory
 
@@ -272,6 +281,68 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(self.state()["deliveries"][0]["message"], local["title"])
         self.assertFalse(self.bot.sent)
 
+    def test_bot_transport_keeps_credentials_and_delivery_content_scoped(self):
+        bot = Telegram("fake-test-token")
+        with patch(
+            "backend.goals.reminders.urlopen",
+            return_value=io.BytesIO(b'{"ok":true,"result":{"message_id":3}}'),
+        ) as send:
+            self.assertEqual(bot.call("sendMessage", chat_id=12, text="Check in"), {"message_id": 3})
+        req = send.call_args.args[0]
+        self.assertEqual(req.full_url, "https://api.telegram.org/botfake-test-token/sendMessage")
+        self.assertEqual(json.loads(req.data), {"chat_id": 12, "text": "Check in"})
+        with patch("backend.goals.reminders.urlopen", side_effect=TimeoutError):
+            with self.assertRaises(BotFailure) as error:
+                bot.call("getUpdates")
+            self.assertNotIn("fake-test-token", str(error.exception))
+
+    def test_titled_delivery_only_with_opt_in_and_no_send_after_completion(self):
+        self.link()
+        task = self.create("task", title="Private course")
+        reminder = self.reminder(item_id=task["id"], include_title=True)
+        tick(self.memory, self.bot, self.due(reminder))
+        self.assertEqual(self.bot.sent[0]["text"], task["title"])
+        self.mutate("complete_task", item=task)
+        tick(self.memory, self.bot, self.due(reminder))
+        self.assertEqual(len(self.bot.sent), 1)
+
+    def test_stale_approval_and_weekday_preference_review(self):
+        task = self.create("task", title="Finish the workbook")
+        pending = self.post("discuss", focus=task["id"], text="Set its priority to high").json()["proposals"][
+            0
+        ]
+        self.mutate("update_task", {"priority": "low"}, task)
+        self.assertEqual(self.post("proposals/" + pending["id"], decision="approve").status_code, 409)
+        self.assertEqual(self.get(task["id"])["priority"], "low")
+        self.controller.generator.goal_plan.assert_not_called()
+        self.post("preferences", preferences="Weekdays only")
+        self.controller.generator.goal_plan.return_value = {
+            "text": json.dumps(
+                {
+                    "answer": "Review a short session.",
+                    "suggestions": [
+                        {
+                            "operation": "create_habit",
+                            "title": "Study on Saturday",
+                            "frequency": "weekly",
+                            "days": [5],
+                        }
+                    ],
+                }
+            )
+        }
+        suggestion = self.post("discuss", text="Suggest a study routine").json()["proposals"][0]
+        self.assertIn("weekday", " ".join(suggestion["notes"]))
+
+    def test_restart_catches_the_current_occurrence_after_a_long_outage(self):
+        reminder = self.reminder(channel="workspace")
+        now = self.due(reminder) + 3 * 86400 + 30
+        tick(Memory(self.path), None, now)
+        statuses = [row["status"] for row in self.state()["deliveries"]]
+        self.assertEqual(statuses, ["delivered", "missed"])
+        tick(Memory(self.path), None, now + 1)
+        self.assertEqual(len(self.state()["deliveries"]), 2)
+
     def test_dst_spring_gap_and_fall_fold(self):
         tz = ZoneInfo("Europe/Paris")
         r = Reminder(timezone="Europe/Paris", target_time="02:30", enabled=True)
@@ -300,6 +371,10 @@ class GoalTests(unittest.TestCase):
             db.execute(
                 "UPDATE goal_deliveries SET status='sending',retry_at=NULL WHERE id=?", (second["id"],)
             )
+        worker = ReminderWorker(Memory(self.path), self.bot)
+        worker.stop.set()
+        worker.run()
+        self.assertEqual(self.state()["deliveries"][0]["status"], "unknown")
         tick(Memory(self.path), self.bot, now)
         self.assertFalse(self.bot.sent)
 

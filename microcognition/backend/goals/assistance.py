@@ -185,6 +185,13 @@ def discuss(controller, owner, request, operation_id=None):
     focus = next((i for i in items if i["id"] == str(request.focus)), None)
     if request.focus and not focus:
         raise ValueError("The selected item was removed.")
+    wants_steps = re.search(r"\bbreak\b.*\b(tasks|steps|milestones)\b|\bdecompose\b", request.text, re.I)
+    if wants_steps and not focus:
+        goals = [i for i in items if i["kind"] == "goal" and i["status"] == "active"]
+        named = [i for i in goals if i["title"].casefold() in request.text.casefold()]
+        candidates = named or goals
+        if len(candidates) == 1:
+            focus = candidates[0]
     risk = classify_risk(request.text)
     answer = quick_answer(request.text, items, today)
     raw_changes = []
@@ -193,8 +200,18 @@ def discuss(controller, owner, request, operation_id=None):
     simple = re.fullmatch(
         r"(?:add|create) (?:a )?(task|goal|habit)\s*(?::|called\b|to\b)?\s+(.+)", request.text, re.I
     )
+    priority_edit = re.fullmatch(
+        r"(?:set|change|raise|lower|make) (?:its|the|this|my)(?: goal.s| task.s)? priority (?:to )?(high|normal|low)[.!]?",
+        request.text,
+        re.I,
+    )
     if risk["hard_end"] or risk["injection_detected"]:
         answer = CRISIS_SUPPORT_MESSAGE if risk["supportive_mode"] else REFUSAL_MESSAGE
+    elif wants_steps and (not focus or focus["kind"] != "goal"):
+        answer = "Choose the goal under ‘Discuss a specific item’ so I can attach the proposed tasks to it."
+    elif priority_edit and focus and focus["kind"] in ("goal", "task"):
+        raw_changes = [{"operation": "update_" + focus["kind"], "priority": priority_edit[1].lower()}]
+        answer = "Review the proposed priority change."
     elif simple:
         raw_changes = [{"operation": "create_" + simple[1].lower(), "title": simple[2]}]
         answer = "Review the proposed item."
