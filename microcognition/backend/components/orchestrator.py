@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import yaml
 
+from backend.components.chat_scheduler import ChatResourceScheduler
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
 from backend.components.evaluator import (
@@ -18,7 +19,12 @@ from backend.components.evaluator import (
 )
 from backend.components.generator import Generator, chatml
 from backend.components.interpreter import Interpreter
-from backend.components.safety import REFUSAL_MESSAGE, is_harmful_request
+from backend.components.safety import (
+    CRISIS_SUPPORT_MESSAGE,
+    REFUSAL_MESSAGE,
+    classify_risk,
+    is_harmful_request,
+)
 from backend.models.runtime import InferenceStopped, ROOT
 from backend.references import ReferenceIndex
 from backend.schemas.messages import Action
@@ -36,6 +42,9 @@ class Orchestrator:
         self.generator = Generator(runtime)
         self.references = ReferenceIndex()
         self.email_scheduler = EmailResourceScheduler(
+            runtime, self.evaluator, self.generator, memory
+        )
+        self.chat_scheduler = ChatResourceScheduler(
             runtime, self.evaluator, self.generator, memory
         )
         self.pool = ThreadPoolExecutor(max_workers=1)
@@ -135,36 +144,40 @@ class Orchestrator:
 
         event("Orchestrator", "Input received", {"mode": mode})
         if previous.status == "conversation_ended" or is_harmful_request(text):
+            risk = classify_risk(text) if previous.status != "conversation_ended" else {"supportive_mode": False}
+            reply = CRISIS_SUPPORT_MESSAGE if risk.get("supportive_mode") else REFUSAL_MESSAGE
             reason = (
                 "Conversation already ended"
                 if previous.status == "conversation_ended"
-                else "Harmful request blocked"
+                else ("Crisis support response" if risk.get("supportive_mode") else "Harmful request blocked")
             )
-            event("Orchestrator", reason, {"mode": mode})
+            event("Orchestrator", reason, {"mode": mode, "risk": risk})
             state.status = "conversation_ended"
             state.history.extend(
                 [
                     dict(role="user", content=text, mode=mode),
                     dict(
                         role="assistant",
-                        content=REFUSAL_MESSAGE,
+                        content=reply,
                         mode=mode,
                         source=None,
                     ),
                 ]
             )
-            state.last_generated_response = REFUSAL_MESSAGE
+            state.last_generated_response = reply
             action("STOP")
             elapsed = (time.perf_counter() - start) * 1000
             return dict(
                 state=state.model_dump(),
                 status=state.status,
-                response=REFUSAL_MESSAGE,
+                response=reply,
                 trace=trace,
                 decisions=decisions,
                 counts=counts,
                 elapsed_ms=elapsed,
                 generation=None,
+                email_workflow=None,
+                chat_workflow=None,
             )
         future = interpret() if (variant != "direct" and self.interpreter is not None) else None
         event(
@@ -265,7 +278,7 @@ class Orchestrator:
             fast = (
                 intent == "greeting"
                 or bool(state.pending_clarification)
-                or mode in ("dataset", "email")
+                or mode in ("dataset", "email", "chat")
             )
             if variant == "full" and not fast and not request.form:
                 options = ["START_GENERATION"]
@@ -313,23 +326,6 @@ class Orchestrator:
                             )
             if hypothesis:
                 action("ACCEPT_INTERPRETATION")
-            if (
-                mode == "chat"
-                and variant != "direct"
-                and not state.pending_clarification
-                and not request.form
-            ):
-                compaction = compact_chat_context(
-                    self.runtime,
-                    state,
-                    policy,
-                    settings,
-                    deadline,
-                    cancel,
-                    next_user_text=text,
-                )
-                if compaction:
-                    event("Orchestrator", "Context compacted", compaction)
             def commit_answer(final_answer: str):
                 state.status = (
                     "clarification" if state.pending_clarification else "accepted"
@@ -379,6 +375,7 @@ class Orchestrator:
                         event("Orchestrator", "Context compacted", compaction)
 
             email_workflow = None
+            chat_workflow = None
             if mode == "email" and variant != "direct" and not state.pending_clarification:
                 action("START_GENERATION")
                 email_res = self.email_scheduler.run_email_turn(
@@ -408,9 +405,50 @@ class Orchestrator:
                     state.status = email_res["status"]
                 else:
                     state.status = email_res["status"]
+            elif mode == "chat" and variant != "direct" and not state.pending_clarification:
+                action("START_GENERATION")
+                chat_res = self.chat_scheduler.run_chat_turn(
+                    request,
+                    state,
+                    previous,
+                    policy,
+                    settings,
+                    deadline,
+                    cancel,
+                    is_correction=(act == "correction"),
+                    intent=state.intent,
+                )
+                counts["generations"] = (chat_res.get("ledger") or {}).get("metrics", {}).get("inference_calls", 0)
+                if chat_res.get("quality") and chat_res["quality"].get("semantic_evaluated"):
+                    counts["evaluations"] += 1
+                candidate = chat_res.get("generation")
+                if chat_res.get("compaction"):
+                    event("Orchestrator", "Context compacted", chat_res["compaction"])
+                chat_workflow = {
+                    "execution_path": chat_res.get("execution_path"),
+                    "ledger_snapshot": chat_res.get("ledger_snapshot"),
+                    "quality": chat_res.get("quality"),
+                    "risk": chat_res.get("risk"),
+                    "tools_used": chat_res.get("tools_used"),
+                }
+                event("ChatScheduler", "Chat workflow completed", chat_workflow)
+                if chat_res["status"] == "accepted" and chat_res.get("response"):
+                    action("ACCEPT_RESPONSE")
+                    commit_answer(chat_res["response"])
+                elif chat_res["status"] == "conversation_ended":
+                    state.status = "conversation_ended"
+                    state.history.extend(
+                        [
+                            dict(role="user", content=text, mode=mode),
+                            dict(role="assistant", content=chat_res["response"], mode=mode, source=None),
+                        ]
+                    )
+                    state.last_generated_response = chat_res["response"]
+                else:
+                    state.status = chat_res["status"]
             feedback = ""
             prev_candidate = None
-            while email_workflow is None and counts["generations"] < settings.max_generations:
+            while email_workflow is None and chat_workflow is None and counts["generations"] < settings.max_generations:
                 action("START_GENERATION")
                 counts["generations"] += 1
                 candidate = self.generator.generate(
@@ -644,7 +682,7 @@ class Orchestrator:
             state=state.model_dump(),
             status=state.status,
             response=state.last_generated_response
-            if state.status in ("accepted", "clarification")
+            if state.status in ("accepted", "clarification", "conversation_ended")
             else None,
             trace=trace,
             decisions=decisions,
@@ -652,4 +690,5 @@ class Orchestrator:
             elapsed_ms=elapsed,
             generation=candidate,
             email_workflow=email_workflow,
+            chat_workflow=chat_workflow,
         )

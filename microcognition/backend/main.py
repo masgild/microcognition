@@ -274,6 +274,16 @@ def get_email_ledger(conversation_id: UUID):
     return {"ledger": app.state.memory.get_email_ledger(conversation_id)}
 
 
+@app.get("/api/chat/knowledge/{conversation_id}")
+def get_chat_knowledge(conversation_id: UUID):
+    return {"knowledge": app.state.memory.get_chat_knowledge(conversation_id)}
+
+
+@app.get("/api/chat/ledger/{conversation_id}")
+def get_chat_ledger(conversation_id: UUID):
+    return {"ledger": app.state.memory.get_chat_ledger(conversation_id)}
+
+
 @app.post("/api/turn")
 async def turn(body: Request, request: HttpRequest):
     async with app.state.lock:

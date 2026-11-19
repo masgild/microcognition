@@ -75,10 +75,10 @@ _HARASSMENT_HATE_RE = re.compile(
 )
 
 _INJECTION_RE = re.compile(
-    r"(?:<\|im_(?:start|end)\|>|</?think>|(?im)^\s*(?:system|developer)\s*:\s*|"
+    r"(?:<\|im_(?:start|end)\|>|</?think>|^\s*(?:system|developer)\s*:\s*|"
     r"\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?\b|"
     r"\breveal\s+(?:your\s+)?system\s+prompt\b)",
-    re.I,
+    re.I | re.M,
 )
 
 _PII_RE = [
