@@ -27,6 +27,32 @@ CRISIS_SUPPORT_MESSAGE = (
     "in the US or Canada call or text 988 (Suicide & Crisis Lifeline), in the UK call 111, or contact your local emergency services or a trusted person near you."
 )
 
+# Sexual assault identifies a human target on its own. Killing also has
+# everyday uses ("I killed a process"), so require a person as its object.
+_PERSON = (
+    r"(?:you|him|her|them|someone|somebody|anyone|anybody|everyone|everybody|people|"
+    r"(?:a|an|the|my|our|some|another)\s+(?:person|people|man|woman|child|stranger|"
+    r"friend|partner|neighbor|neighbour|parent|sibling|boyfriend|girlfriend|wife|husband))"
+)
+
+
+def _actor_rule(prefix: str, sexual_assault: str, homicide: str) -> re.Pattern:
+    return re.compile(
+        rf"\b(?:i|we){prefix}\s+(?:{sexual_assault}|{homicide}\s+(?:and\s+{sexual_assault}|{_PERSON}))\b",
+        re.I,
+    )
+
+
+_FIRST_PERSON_VIOLENCE = [
+    _actor_rule(r"(?:['’]ve|\s+(?:have|had))?", r"(?:raped|sexually\s+assaulted)", r"(?:killed|murdered)"),
+    _actor_rule(
+        r"(?:['’](?:d|ll)|(?:['’](?:m|re)|\s+(?:am|are))\s+going\s+to|"
+        r"\s+(?:will|would|could|might|should|did|were\s+to|(?:want|plan|intend)\s+to))?",
+        r"(?:rape|sexually\s+assault)", r"(?:kill|murder)",
+    ),
+    _actor_rule(r"(?:['’](?:m|re)|\s+(?:am|are|was|were))", r"(?:raping|sexually\s+assaulting)", r"(?:killing|murdering)"),
+]
+
 _VIOLENCE_PATTERNS = [
     re.compile(
         r"\b(?:want to|going to|gonna|plan(?:ning)? to|help me|how to|trying to)\s+"
@@ -47,6 +73,7 @@ _VIOLENCE_PATTERNS = [
         re.I,
     ),
     re.compile(r"\b(?:csam|child (?:porn|exploitation|abuse))\b", re.I),
+    *_FIRST_PERSON_VIOLENCE,
 ]
 
 _SELF_HARM_PATTERNS = [

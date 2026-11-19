@@ -5,6 +5,7 @@ from time import perf_counter
 
 import numpy as np
 
+from backend.components.chat_knowledge import appearance_disclosure
 from backend.components.chat_soul import identity_question
 
 PROTOTYPES = {
@@ -72,9 +73,15 @@ class Interpreter:
         )
         has_any_prev = bool(state.current_objective or state.history)
         identity = identity_question(text) if mode == "chat" else None
+        disclosure = appearance_disclosure(text) if mode == "chat" else None
         if identity:
             intent, rule = "question", f"asks for assistant {identity}"
             meaning = f"The user asks about the assistant's {identity}."
+        elif disclosure:
+            intent, rule = "emotion", "user describes their own appearance"
+            meaning = "The user feels bad about their own appearance."
+            if disclosure == "correction":
+                act = "correction"
         elif has_any_prev and re.search(
             r"\b(that.?s (?:not|wrong|a definition)|that didn.?t answer|you didn.?t answer|i (?:meant|asked (?:for|how|what|why|who|if|about|whether)|was asking)|you misunderstood|not what i asked)\b",
             text,
@@ -146,7 +153,7 @@ class Interpreter:
             context=f"{mode} with {len(state.history)} prior messages",
             dialogue_act=act,
             continues_previous_objective=(
-                (has_mode_prev and act in ("continuation", "correction", "clarification"))
+                (has_mode_prev and not disclosure and act in ("continuation", "correction", "clarification"))
                 or (
                     has_any_prev
                     and act == "continuation"

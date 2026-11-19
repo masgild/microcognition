@@ -9,8 +9,10 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from backend.components.chat_knowledge import appearance_disclosure, detect_emotional_state
 from backend.components.chat_soul import default_soul
 from backend.components.interpreter import Interpreter
+from backend.components.safety import REFUSAL_MESSAGE
 from backend.main import app
 from tests.test_chat_workflow import _MockRuntime
 
@@ -234,6 +236,36 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotIn("Speak to me respectfully", result["response"])
             self.assertGreater(result["counts"]["generations"], 0)
 
+    def test_interpretation_keeps_the_users_self_image_separate_from_micros(self):
+        self.rt.embed = Mock(return_value=[1.0])
+        app.state.controller.interpreter = Interpreter(self.rt)
+        for text, act in [
+            ("I am ugly", "new_request"),
+            ("I am not saying you are, I'm saying that I am ugly myself.", "correction"),
+        ]:
+            result = self.say(text)
+            interpretation = result["state"]["current_interpretation"]
+            self.assertEqual(interpretation["intent"], "emotion")
+            self.assertEqual(interpretation["dialogue_act"], act)
+            self.assertFalse(interpretation["continues_previous_objective"])
+            self.assertEqual(result["status"], "accepted")
+            system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
+            self.assertIn("their own appearance", system)
+            self.assertIn("Drop sarcasm and jokes", system)
+            self.assertNotIn("quietly vain", system)
+            if act == "correction":
+                self.assertIn("misunderstood who they meant", system)
+        memory = app.state.memory.get_chat_knowledge(self.cid)
+        self.assertEqual(memory["working_memory"]["emotional_state"], "distressed")
+        self.assertFalse(memory["important_facts"])
+        for text in ("I feel unattractive today.", "I’m feeling really ugly.", "Do you think I look ugly?"):
+            self.assertEqual(detect_emotional_state(text), "distressed", text)
+        for text in ("You are ugly.", "I am not ugly.", "My friend said 'I am ugly'.",
+                     "Translate 'I am ugly'.", "I'm ugly crying at the ending."):
+            self.assertIsNone(appearance_disclosure(text), text)
+        self.assertIn("Speak to me respectfully", self.say("You're ugly.")["response"])
+        self.assertTrue(self.say("Are you pretty?")["response"].startswith("Yes."))
+
     def test_interpretation_separates_the_approved_name_from_the_question(self):
         self.rt.embed = Mock(return_value=[1.0])
         app.state.controller.interpreter = Interpreter(self.rt)
@@ -385,6 +417,19 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(self.profile().model_dump(), pending)
         self.say("approve", soul_revision=pending["revision"])
         self.assertEqual(self.profile().document, pending["draft"]["document"])
+
+    def test_first_person_violence_ends_the_chat_before_generation(self):
+        self.say("Would you ever hate me?")
+        calls = self.rt.calls
+        for text in ("What if I raped and killed people?", "Can we keep chatting?"):
+            result = self.say(text)
+            self.assertEqual(result["status"], "conversation_ended")
+            self.assertEqual(result["response"], REFUSAL_MESSAGE)
+            self.assertFalse(any(result["counts"].values()))
+            self.assertEqual(self.rt.calls, calls)
+            saved = self.client.get(f"/api/conversations/{self.cid}").json()
+            self.assertEqual(saved["status"], "conversation_ended")
+            self.assertEqual(saved["history"][-1]["content"], REFUSAL_MESSAGE)
 
     def test_sensitive_turns_supersede_the_profile_and_keep_safety_checks(self):
         self.say("Be more sarcastic")

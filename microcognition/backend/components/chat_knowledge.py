@@ -351,8 +351,29 @@ def sanitize_untrusted_text(text: str) -> str:
     return cleaned.strip()
 
 
+_APPEARANCE_DISCLOSURE = re.compile(
+    r"^(?P<correction>(?:no[, ]+)?(?:i(?:'m| am) not saying (?:that )?you (?:are|look)"
+    r"(?: (?:ugly|unattractive|hideous))?[,.;! ]+)?"
+    r"(?:i(?:'m| am) saying|i (?:mean|meant)) (?:that )?)?"
+    r"(?:(?:i (?:think|feel like)|do you think) )?(?:"
+    r"(?:i(?:'m| am| feel| look)|i(?:'m| am) feeling|am i|do i look) (?:really |so |very )?(?:ugly|hideous|unattractive)"
+    r"|i (?:don't|do not) (?:feel|look) (?:pretty|attractive|beautiful)"
+    r"|i hate (?:my (?:looks|appearance)|(?:how|the way) i look))"
+    r"(?=$|[.,!?;]|\s+(?:myself|today|lately|sometimes|in|when|because|and|but)\b)"
+)
+
+
+def appearance_disclosure(text: str) -> Literal["disclosure", "correction"] | None:
+    """Identify the speaker's own negative self-image, including explicit clarifications."""
+    normalized = " ".join(text.casefold().replace("’", "'").split())
+    match = _APPEARANCE_DISCLOSURE.match(normalized)
+    if match:
+        return "correction" if match["correction"] else "disclosure"
+    return None
+
+
 def detect_emotional_state(text: str) -> EmotionalState:
-    if _DISTRESS_RE.search(text or ""):
+    if _DISTRESS_RE.search(text or "") or appearance_disclosure(text or ""):
         return "distressed"
     if _FRUSTRATED_RE.search(text or ""):
         return "frustrated"
@@ -694,7 +715,7 @@ def update_chat_knowledge(
         manage_chat_memory(store, "forget", target=forget_m.group(1), now=ts)
 
     # Handle explicit fact corrections ("No, actually...", "Correction:...")
-    if is_correction:
+    if is_correction and not appearance_disclosure(clean_user):
         corr_val = re.sub(
             r"^(?:no,?\s*)?(?:correction:\s*|actually,?\s*|i meant\s*)",
             "",
