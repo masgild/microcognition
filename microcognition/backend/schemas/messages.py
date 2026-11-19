@@ -292,4 +292,10 @@ class Conversation(BaseModel):
 
     def dialogue_history(self):
         """Keep SOUL exchanges in the transcript, outside task memory and compaction."""
-        return [message for message in self.history if message.get("skill") not in ("bootstrap", "creator")]
+        return [message for message in self.history if message.get("skill") not in ("bootstrap", "creator", "architecture")]
+
+    def last_background_exchange(self):
+        """The immediately preceding identity exchange can ground a chat follow-up."""
+        if self.history and self.history[-1].get("skill") in ("creator", "architecture"):
+            return self.history[-2:]
+        return []

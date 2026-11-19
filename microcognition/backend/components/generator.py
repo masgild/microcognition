@@ -224,6 +224,8 @@ class Generator:
                 ("assistant", "I'll keep track of who said what."),
                 *turns,
             ]
+        if state.active_mode == "chat" and not profile_question and not form:
+            turns.extend((m["role"], m["content"]) for m in state.last_background_exchange())
         turns.append(("user", objective))
         if feedback and previous_candidate:
             turns.append(("assistant", previous_candidate))

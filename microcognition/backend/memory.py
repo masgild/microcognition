@@ -86,7 +86,7 @@ class Memory:
         self.save(
             key, Conversation.model_validate(result["state"]),
             soul_update=SoulProfile.model_validate(update) if update else None,
-            chat_ledger=workflow.get("ledger_snapshot") if update or workflow.get("skill") == "creator" else None,
+            chat_ledger=workflow.get("ledger_snapshot") if update or workflow.get("skill") in ("creator", "architecture") else None,
         )
 
     def save(self, key, state, *, soul_update=None, chat_ledger=None):

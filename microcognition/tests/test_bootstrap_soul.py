@@ -128,15 +128,17 @@ class BootstrapTests(unittest.TestCase):
         self.say("approve")
         for question, expected in [
             ("Piper, who is your mother?", "Meryem."),
-            ("Who are your parents?", "Meryem made me. She's my mom."),
+            ("Who are your parents?", "I think of Meryem as my adoptive mom."),
             ("Who is your father?", "I don't have a dad. Just Meryem."),
-            ("Who created you?", "Meryem."),
+            ("Who created you?", "A team of developers and designers created me. "
+             "Meryem fine-tuned me and made several adjustments to how I respond."),
+            ("Who fine-tuned you?", "Meryem fine-tuned me and made several adjustments to how I respond."),
             ("What does she do for a living?", "She's a machine learning engineer."),
             ("What are her interests?", "She likes cats, art, and puns."),
-            ("Why did she create MicroCognition?",
-             "She created MicroCognition because she believes having a local AI is important."),
+            ("Why did she fine-tune MicroCognition?",
+             "Meryem worked on me because she believes having a local AI is important."),
             ("Where did she study?", "I don't know that about her."),
-            ("Is Miriam your mom?", "Meryem made me. She's my mom."),
+            ("Is Miriam your mom?", "I think of Meryem as my adoptive mom."),
         ]:
             with self.subTest(question=question):
                 reply = self.say(question)
@@ -149,8 +151,10 @@ class BootstrapTests(unittest.TestCase):
         self.assertNotIn("Where did she study?", self.rt.prompts[-1])
 
     def test_creator_profile_limits_and_topic_scope(self):
-        reply = self.say("Tell me about your creator.")["response"]
-        for fact in ("Meryem", "my mom", "machine learning engineer", "cats, art, and puns", "local AI"):
+        team = self.say("Tell me about your creators.")["response"]
+        self.assertIn("team of developers and designers", team)
+        reply = self.say("Tell me about your adoptive mother.")["response"]
+        for fact in ("Meryem", "my adoptive mom", "machine learning engineer", "cats, art, and puns", "local AI"):
             self.assertIn(fact, reply)
         for detail in ("surname", "nationality", "ethnicity", "education", "workplace"):
             self.assertEqual(self.say(f"What is her {detail}?")["response"], "I don't know that about her.")
@@ -159,6 +163,19 @@ class BootstrapTests(unittest.TestCase):
             with self.subTest(unrelated=unrelated):
                 self.assertGreater(self.say(unrelated)["counts"]["generations"], 0)
                 self.assertNotIn("Meryem", self.rt.prompts[-1])
+
+    def test_model_architecture_alone_and_with_creation(self):
+        for question in ("Explain your architecture.", "Who built you and what models do you use?"):
+            with self.subTest(question=question):
+                result = self.say(question)
+                reply = result["response"]
+                for fact in ("three models", "POTION-base-2M", "Qwen3-1.7B", "orchestrator", "generator",
+                             "TinyBERT-L2-v2", "relevance"):
+                    self.assertIn(fact, reply)
+                self.assertEqual("Meryem" in reply, question.startswith("Who built"))
+                self.assertEqual(result["counts"]["generations"], 0)
+                self.assertIsNone(app.state.memory.get_chat_knowledge(self.cid))
+        self.assertGreater(self.say("Explain the architecture of a transformer.")["counts"]["generations"], 0)
 
     def test_interpretation_separates_the_approved_name_from_the_question(self):
         self.rt.embed = Mock(return_value=[1.0])

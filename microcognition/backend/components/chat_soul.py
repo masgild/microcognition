@@ -2,25 +2,15 @@
 
 import re
 from dataclasses import dataclass
-from functools import lru_cache
-from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-
-@lru_cache(maxsize=1)
-def _soul_sections() -> tuple[str, dict[str, str]]:
-    source = (Path(__file__).resolve().parents[2] / "configs/SOUL.md").read_text()
-    section = re.search(r"^## Creator\n((?:- .+(?:\n|$))+)", source, re.M)
-    if section is None:
-        raise ValueError("SOUL.md is missing its creator profile.")
-    persona = source[:section.start()] + source[section.end():]
-    return persona.strip(), dict(re.findall(r"^- (\w+): (.+)$", section[1], re.M))
+from backend.components.chat_knowledge import bundled_soul
 
 
 def default_soul() -> str:
     """Only the editable persona goes into a conversation's SOUL draft."""
-    return _soul_sections()[0]
+    return bundled_soul()[0]
 
 
 def _profile_question(text: str) -> str:
@@ -33,7 +23,7 @@ def _profile_question(text: str) -> str:
 
 def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     """Answer from the shared backstory. Never use chat memories to fill in a detail."""
-    facts = _soul_sections()[1]
+    facts = bundled_soul()[1]
     name = facts["Name"]
     question = _profile_question(text)
     creation = f"{facts['Origin']} {facts['Tuning']}"
@@ -44,21 +34,23 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     project = r"(?:you|micro(?:cognition)?)"
     built = r"(?:made|created|built|developed|designed|programmed)"
     question = re.sub(rf"\b(?:the (?:person|engineer|one) (?:who|that) {built} {project}"
-                      r"|the creator of microcognition)$", "your creator", question)
+                      r"|(?:the )?creator of microcognition)$", "your creator", question)
     # Normalize only references to Micro's own family, not the user's relatives.
     subject = re.search(
         r"\b(?:your|micro(?:cognition)?'s) (?:(?:only|sole|other|adoptive|biological|birth) )?(mother figure|mother|mom|mum|parents?|"
         r"parental figures?|father|dad|creators?|makers?|developers?|designers?|family)\b", question,
     )
     origin = rf"who (?:originally )?{built} {project}(?: in the first place)?"
-    name_query = (rf"(?:{origin}|who (?:are|were) you {built} by|who is (?:the )?creator of micro(?:cognition)?"
+    name_query = (rf"(?:{origin}|who (?:are|were) you {built} by"
                   r"|who (?:is behind|came up with) microcognition|who brought you to life)")
     motivation = f"{name} worked on me because {facts['Motivation']}."
     if re.fullmatch(rf"{origin},? and why", question):
         return f"{creation} {motivation}"
-    if re.fullmatch(name_query, question):
-        return creation
     tuned = r"(?:fine[- ]?tuned|adjusted|tuned)"
+    if re.fullmatch(rf"how (?:were you|was micro(?:cognition)?) {built}", question):
+        return f"{creation} {facts['Architecture']}"
+    if re.fullmatch(name_query, question) or re.fullmatch(rf"(?:{origin}|who {built}) and (?:who )?{tuned} {project}", question):
+        return creation
     if re.fullmatch(rf"who {tuned} {project}|who (?:are|were) you {tuned} by", question):
         return facts["Tuning"]
     if re.fullmatch(rf"why (?:were you|was micro(?:cognition)?) {built}", question):
@@ -90,10 +82,12 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
         return None
     relation = subject[1] if subject else ""
     if relation in {"creator", "creators", "developer", "developers", "designer", "designers", "maker", "makers"}:
+        if re.fullmatch(r"is person (?:also )?your (?:adoptive )?(?:mother|mom)", question):
+            return f"{creation} {family}"
         if re.fullmatch(r"who (?:is|are|was|were) person|(?:is|was) \w+ person|(?:tell me (?:more )?about"
                         r"|what do you know about|what can you tell me about|describe|name) person", question):
             return creation
-        return f"I don't know the details of the team. {facts['Origin']}"
+        return None
     if relation in {"father", "dad"}:
         return f"I don't have a dad. Just {name}."
     if biological:
@@ -133,7 +127,10 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
                     r"|what can you tell me about|describe) (?:person|her)|what is (?:person|she) like"
                     r"|tell me more|what else", question):
         return f"{facts['Tuning']} {family} She's {facts['Work']} who likes {facts['Interests']}. {motivation}"
-    return "I don't know that about her."
+    if re.search(r"\b(?:surname|last name|family name|full name|nationality|ethnicity|education|"
+                 r"workplace|employer|school|stud(?:y|ied)|university|where|how old)\b", question):
+        return "I don't know that about her."
+    return None
 
 
 class SoulDraft(BaseModel):
@@ -184,8 +181,10 @@ class SoulTurn:
 _ARCHITECTURE = re.compile(
     r"(?:(?:what is|explain|describe|tell me about) (?:your|micro(?:cognition)?'s) "
     r"(?:model )?(?:architecture|models?|model stack)|how (?:do your models work together|are you built)"
-    r"|(?:what|which|how many) (?:ai |language )?models? (?:do you (?:use|run)(?: on)?|are you (?:using|built (?:on|from)|made (?:of|up of))"
-    r"|(?:compose|power|make up) (?:you|micro(?:cognition)?)|does micro(?:cognition)? (?:use|run))"
+    r"|(?:what|which|how many) (?:ai |language )?models? (?:do you (?:use|run)(?: on)?"
+    r"|are you (?:using|built (?:on|from)|made (?:of|up of)|composed of)"
+    r"|(?:compose|power|make up) (?:you|micro(?:cognition)?)(?: in terms of architecture)?"
+    r"|does micro(?:cognition)? (?:use|run))"
     r"|what are (?:you|microcognition) (?:built from|made of)(?: in terms of models)?)"
 )
 
@@ -193,13 +192,16 @@ _ARCHITECTURE = re.compile(
 def background_turn(text: str, *, follow_up: bool = False) -> SoulTurn | None:
     question = _profile_question(text)
     if _ARCHITECTURE.fullmatch(question):
-        return SoulTurn(_soul_sections()[1]["Architecture"], "architecture")
+        return SoulTurn(bundled_soul()[1]["Architecture"], "architecture")
     # "Who built you and what models do you use?" asks for both parts of the profile.
-    origin, conjunction, models = question.rpartition(" and ")
-    if conjunction and _ARCHITECTURE.fullmatch(models):
-        answer = creator_reply(origin.rstrip(","), follow_up=follow_up)
-        if answer:
-            return SoulTurn(f"{answer} {_soul_sections()[1]['Architecture']}", "creator")
+    first, conjunction, last = question.rpartition(" and ")
+    if conjunction:
+        first = first.rstrip(",")
+        for models, origin in ((first, last), (last, first)):
+            if _ARCHITECTURE.fullmatch(models):
+                answer = creator_reply(origin, follow_up=follow_up)
+                if answer:
+                    return SoulTurn(f"{answer} {bundled_soul()[1]['Architecture']}", "creator")
     answer = creator_reply(text, follow_up=follow_up)
     return SoulTurn(answer, "creator") if answer else None
 

@@ -282,6 +282,24 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(len(self.bot.sent), 1)
         self.assertFalse(self.get(item["id"])["enabled"])
 
+    def test_rescheduling_a_queued_occurrence_allows_the_new_time_once(self):
+        self.link()
+        item = self.reminder()
+        due = self.due(item)
+        enqueue(self.memory, due)
+        with patch("backend.goals.api.time.time", return_value=due + 10):
+            self.mutate("update_reminder", {"target_time": "10:30"}, item).raise_for_status()
+        tick(self.memory, self.bot, due + 11)
+        self.assertFalse(self.bot.sent)
+        changed = self.due(item)
+        self.assertEqual(changed, due + 3600)
+        tick(self.memory, self.bot, changed)
+        self.assertEqual(len(self.bot.sent), 1)
+        with patch("backend.goals.api.time.time", return_value=changed + 10):
+            self.mutate("update_reminder", {"target_time": "11:30"}, self.get(item["id"])).raise_for_status()
+        tick(self.memory, self.bot, self.due(item))
+        self.assertEqual(len(self.bot.sent), 1)
+
     def test_cancel_edit_quiet_hours_and_local_delivery(self):
         item = self.reminder(channel="workspace")
         prior = self.due(item)

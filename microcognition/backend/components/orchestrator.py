@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
+from backend.components.chat_knowledge import assistant_background
 from backend.components.chat_soul import identity_question
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
@@ -197,14 +198,14 @@ class Orchestrator:
             chat_request = request.model_copy(update={"text": text})
             policy = {
                 **policy,
-                "personality": profile.document,
+                "personality": f"{profile.document}\n\n{assistant_background()}",
                 "instruction": f"Your name is {profile.name}. {policy['instruction']}",
             }
             if question is None and not cancel.is_set():
                 step = self.chat_scheduler.soul_turn(chat_request, previous, profile)
                 if step:
                     turn, ledger = step
-                    skill = "bootstrap" if turn.profile is not None else "creator"
+                    skill = "bootstrap" if turn.profile is not None else turn.operation
                     metadata = {"skill": skill}
                     if turn.profile is not None:
                         metadata["revision"] = turn.profile.revision
@@ -214,7 +215,7 @@ class Orchestrator:
                     state.status = "accepted"
                     for role, content in (("user", request.text), ("assistant", turn.reply)):
                         state.history.append(dict(role=role, content=content, mode="chat", **metadata))
-                    event("ChatScheduler", "Bootstrap Soul" if turn.profile else "Creator identity",
+                    event("ChatScheduler", "Bootstrap Soul" if turn.profile else "Micro background",
                           {"operation": turn.operation})
                     action("ACCEPT_RESPONSE")
                     action("STOP")

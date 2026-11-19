@@ -149,7 +149,12 @@ def enqueue(memory, now):
                 local = datetime.fromtimestamp(due_at, ZoneInfo(reminder.timezone))
                 status = "queued" if now - due_at < 3600 else "missed"
                 db.execute(
-                    "INSERT OR IGNORE INTO goal_deliveries VALUES(?,?,?,?,?,?,0,?,?)",
+                    """INSERT INTO goal_deliveries VALUES(?,?,?,?,?,?,0,?,?)
+                    ON CONFLICT(owner,id,day) DO UPDATE SET
+                        status=excluded.status, channel=excluded.channel, message='',
+                        attempts=0, retry_at=excluded.retry_at, revision=excluded.revision
+                    WHERE goal_deliveries.revision < excluded.revision
+                      AND goal_deliveries.status IN ('cancelled','quiet','missed','failed','unavailable')""",
                     (
                         row["owner"],
                         row["id"],

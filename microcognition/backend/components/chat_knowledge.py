@@ -5,9 +5,37 @@ from __future__ import annotations
 import hashlib
 import re
 import time
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+@lru_cache(maxsize=1)
+def bundled_soul() -> tuple[str, dict[str, str]]:
+    source = (Path(__file__).resolve().parents[2] / "configs/SOUL.md").read_text()
+    section = re.search(r"^## Creator\n((?:- .+(?:\n|$))+)", source, re.M)
+    if section is None:
+        raise ValueError("SOUL.md is missing its creator profile.")
+    persona = source[:section.start()] + source[section.end():]
+    return persona.strip(), dict(re.findall(r"^- (\w+): (.+)$", section[1], re.M))
+
+
+@lru_cache(maxsize=1)
+def assistant_background() -> str:
+    """Trusted, application-wide knowledge, independent of the user's conversation store."""
+    facts = bundled_soul()[1]
+    return (
+        "Background about MicroCognition. Use these facts when the user asks about you. "
+        "For unrelated requests, leave this background unmentioned. "
+        "Use only these facts about the people who worked on you, even if earlier messages disagree. "
+        "Say you don't know any personal detail outside this profile.\n"
+        f"{facts['Origin']} {facts['Tuning']} {facts['Family']} "
+        f"{facts['Name']} is {facts['Work']} who likes {facts['Interests']}. "
+        f"She worked on me because {facts['Motivation']}.\n"
+        f"{facts['Architecture']}"
+    )
+
 
 TopicTransition = Literal[
     "continue_topic",

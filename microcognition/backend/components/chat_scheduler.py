@@ -19,7 +19,7 @@ from backend.components.chat_knowledge import (
 )
 from backend.components.chat_quality import ChatQualityController
 from backend.components.tool_registry import TOOL_REGISTRY
-from backend.components.chat_soul import SoulProfile, SoulTurn, creator_reply, wants_bootstrap
+from backend.components.chat_soul import SoulProfile, background_turn, wants_bootstrap
 from backend.components.chat_tools import format_chat_response
 from backend.components.compactor import compact_chat_context
 from backend.components.resource_scheduler import read_system_resources
@@ -156,16 +156,14 @@ class ChatResourceScheduler:
     def soul_turn(self, request, previous, profile: SoulProfile):
         key = str(request.conversation_id)
         last = previous.history[-1] if previous.history else {}
-        answer = creator_reply(request.text, follow_up=last.get("skill") == "creator")
-        if not (answer or wants_bootstrap(request.text) or last.get("skill") == "bootstrap"):
+        turn = background_turn(request.text, follow_up=last.get("skill") == "creator")
+        if not (turn or wants_bootstrap(request.text) or last.get("skill") == "bootstrap"):
             return None
         risk = classify_risk(request.text)
         if risk["risk_level"] != "low":
             return None
 
-        if answer:
-            turn = SoulTurn(answer, "creator")
-        else:
+        if turn is None:
             from backend.components.bootstrap_soul import advance
 
             if request.soul_revision is not None and request.soul_revision != profile.revision:
@@ -290,7 +288,7 @@ class ChatResourceScheduler:
             {
                 "text": text,
                 "store": prior_store.model_dump() if prior_store else None,
-                "recent_history": previous.dialogue_history()[-history_window:],
+                "recent_history": (previous.dialogue_history() + previous.last_background_exchange())[-history_window:],
             },
         )
         resolution = dict(ref_res.data)

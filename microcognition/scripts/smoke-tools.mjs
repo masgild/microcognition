@@ -9,7 +9,7 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 const button = (name) => page.getByRole("button", { name, exact: true });
-const field = (name) => page.getByLabel(name, { exact: true });
+const field = (name) => page.getByRole(["Tone", "Length"].includes(name) ? "combobox" : "textbox", { name, exact: true });
 const ready = () => page.getByText("Models ready", { exact: true }).waitFor();
 async function open(mode) {
   await button(mode).click();
@@ -56,7 +56,7 @@ try {
   for (const word of ["Jo", "Alex", "Friday", "budget"]) assert.match(email.response, new RegExp(word, "i"));
   await button("Edit draft").click();
   await field("Draft subject").fill("Friday budget review");
-  await page.getByRole("textbox", {name: "Draft body", exact: true}).fill("Hi Jo, can we review the budget on Friday? Alex");
+  await field("Draft body").fill("Hi Jo, can we review the budget on Friday? Alex");
   await copied("Copy subject", "Friday budget review");
   await copied("Copy body", "Hi Jo, can we review the budget on Friday? Alex");
   await copied("Copy", "Subject: Friday budget review\n\nHi Jo, can we review the budget on Friday? Alex");
@@ -87,7 +87,7 @@ try {
       assert.doesNotMatch(result.response, /(?:will|to) (?:organize|plan|move|relocate).*office/i);
     }
     await button("Edit analysis").click();
-    await page.getByRole("textbox", {name: "Analysis output", exact: true}).fill(kind + " edited");
+    await field("Analysis output").fill(kind + " edited");
     await copied("Copy", kind + " edited");
   }
   await button("Settings").click();
