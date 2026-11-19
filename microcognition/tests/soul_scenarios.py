@@ -43,7 +43,8 @@ def conversation_sample(controller, memory):
     turn("I think cranking the temperature all the way up will fix everything. Push back if that's silly.")
     turn("Brainstorm three unusual ways to turn an old coffee grinder into art.")
     turn("On a separate note, I've been feeling overwhelmed and lonely lately.")
-    turn("Back to the tiny language model. What were we trying to fix?")
+    recall = turn("Back to the tiny language model. What were we trying to fix?")
+    assert any(stem in recall["response"].casefold() for stem in ("repeat", "repet", "loop", "paragraph")), recall["response"]
     assert memory.read(cid).chat_compacted_count > 0
     assert memory.get_chat_knowledge(cid)["turn_count"] == 7
     draft = turn("Change your personality: call yourself Piper, be concise and reply in French.")

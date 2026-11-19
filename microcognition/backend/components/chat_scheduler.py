@@ -487,7 +487,10 @@ class ChatResourceScheduler:
             budget_state = record_usage(budget_state, p_toks, g_toks)
 
             # Deterministic formatting normalization
-            fmt_out = format_chat_response(candidate["text"], constraints=effective_constraints)
+            fmt_out = format_chat_response(
+                candidate["text"], constraints=effective_constraints,
+                previous_response=previous.last_generated_response or "",
+            )
             formatted = fmt_out["formatted"] or candidate["text"]
             candidate["text"] = formatted
             tools_used.append("chat_format_response")

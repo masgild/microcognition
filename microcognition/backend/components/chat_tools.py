@@ -17,7 +17,7 @@ from backend.components.safety import classify_risk
 from backend.components.tool_registry import ToolRegistry, ToolResult, ToolSpec
 
 
-def format_chat_response(text: str, *, constraints: dict | None = None) -> dict:
+def format_chat_response(text: str, *, constraints: dict | None = None, previous_response: str = "") -> dict:
     """Deterministically enforce requested formatting, JSON unwrapping, and word caps."""
     constraints = dict(constraints or {})
     cleaned = str(text or "").strip()
@@ -40,6 +40,15 @@ def format_chat_response(text: str, *, constraints: dict | None = None) -> dict:
             re.match(r"^\s*[-*•]\s+", ln) for ln in lines
         ):
             cleaned = "\n".join(numbered)
+
+    # Drop a copied conversational sign-off without trimming a substantive
+    # follow-up question or spending another Qwen call on a stylistic repair.
+    closing = re.search(
+        r"(?<=[.!?])\s+(what do you think|what's on your mind|does that (?:help|make sense))\?$",
+        cleaned, re.I,
+    )
+    if not fmt and closing and previous_response.casefold().endswith(closing[1].casefold() + "?"):
+        cleaned = cleaned[:closing.start()]
 
     max_words = constraints.get("max_words")
     if isinstance(max_words, int) and max_words > 0 and len(cleaned.split()) > max_words:

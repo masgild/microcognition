@@ -97,7 +97,7 @@ _FACT_STATEMENTS = [
 ]
 
 _STOPWORDS = {
-    "what", "about", "which", "with", "that", "this", "from", "have", "your",
+    "the", "our", "were", "what", "about", "which", "with", "that", "this", "from", "have", "your",
     "they", "them", "there", "where", "when", "would", "could", "should",
     "please", "tell", "give", "explain", "back", "earlier", "more", "some",
     "into", "just", "very", "here", "does", "make", "than", "then", "also",

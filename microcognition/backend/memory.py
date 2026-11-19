@@ -4,7 +4,7 @@ from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
-from backend.components.chat_soul import SoulProfile
+from backend.components.chat_soul import SoulProfile, default_soul
 from backend.schemas.messages import Conversation, DatasetJob
 
 
@@ -42,6 +42,17 @@ class Memory:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS chat_souls (conversation_id TEXT PRIMARY KEY, "
                 "revision INTEGER NOT NULL, document TEXT NOT NULL, draft TEXT)"
+            )
+
+            # The first bootstrap format stored species on the Name line.
+            # Keep aliases and approved style settings. An obsolete preview
+            # needs to be shown again before it can be approved.
+            old_identity = ", a conversational AI."
+            identity = next(line for line in default_soul().splitlines() if line.startswith("- Identity:"))
+            db.execute(
+                "UPDATE chat_souls SET document=replace(document, ?, ?), draft=NULL, revision=revision+1 "
+                "WHERE instr(document, ?) OR instr(draft, ?)",
+                (old_identity, ".\n" + identity, old_identity, old_identity),
             )
 
     def _read_soul(self, key: str) -> SoulProfile:
