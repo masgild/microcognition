@@ -43,7 +43,7 @@ def main():
     for name in PACKAGES:
         include(name)
     jobs = [(PYODIDE + name, name, None) for name in
-            ("pyodide.mjs", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip")]
+            ("pyodide.js", "pyodide.mjs", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip")]
     for name in sorted(names):
         item = packages[name]
         jobs.append((PYODIDE + item["file_name"], item["file_name"], item["sha256"]))

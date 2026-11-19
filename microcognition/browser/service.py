@@ -16,6 +16,7 @@ from backend.goals.reminders import tick
 
 MODEL_CONFIG["shared"].update(checkpoint="unsloth/Qwen3.5-2B-GGUF", artifact="Qwen3.5-2B-Q4_0.gguf")
 from backend import main
+from backend.components import tool_registry
 
 
 class InlineExecutor:
@@ -80,6 +81,11 @@ class BrowserRuntime:
         return result
 
 
+def check_python(code, timeout):
+    return model("checkPython", text=code, timeout_ms=int(timeout * 1000))
+
+
+tool_registry.browser_python_check = check_python
 runtime = BrowserRuntime()
 main.app.state.lock = asyncio.Lock()
 main.app.state.goal_bot = None

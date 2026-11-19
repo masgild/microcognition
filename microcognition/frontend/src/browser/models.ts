@@ -1,4 +1,5 @@
 import { WebGLLM, type ChatCompletionMessageParam } from "webgllm";
+import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
 const model = "unsloth/Qwen3.5-2B-GGUF";
@@ -17,7 +18,7 @@ function vocabulary() {
 }
 
 export type ModelCall = {
-  op: "count" | "rank" | "embed" | "generate";
+  op: "count" | "rank" | "embed" | "generate" | "checkPython";
   text: string; query: string; passage: string;
   messages: {role: "system" | "assistant" | "user"; content: string}[];
   max_tokens: number; timeout_ms: number; temperature: number; seed: number;
@@ -32,6 +33,7 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
 }
 
 export async function infer(call: ModelCall, signal: AbortSignal) {
+  if (call.op === "checkPython") return (await import("./codeCheck")).checkPython(call.text, call.timeout_ms, signal);
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
@@ -52,12 +54,31 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   const start = performance.now();
   try {
     signal.throwIfAborted();
-    const result = await engine.chat.completions.create({
-      model, messages, max_tokens: call.max_tokens, temperature: call.temperature, seed: call.seed,
-      reasoning_effort: "none",
-      ...(schema && {response_format: {type: "json_schema", json_schema: {name: "result", schema}}}),
-    }, { signal: controller.signal });
+    const params = {model, messages, max_tokens: call.max_tokens, temperature: call.temperature,
+      seed: call.seed, reasoning_effort: "none" as const};
+    // Validate a direct answer first. Masking the entire Qwen vocabulary at every
+    // token is costly on WebGL, especially for a union of planning schemas.
+    if (schema) messages.push({role: "user", content: "Return only JSON matching this schema: " + JSON.stringify(schema)});
+    let result = await engine.chat.completions.create(params, {signal: controller.signal});
     let text = result.choices[0].message.content?.trim() || "";
+    if (schema) {
+      const validate = new Ajv({strict: false}).compile(schema);
+      const checked = (raw: string) => {
+        try {
+          const value = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+          return validate(value) ? JSON.stringify(value) : null;
+        } catch { return null; }
+      };
+      let valid = checked(text);
+      if (!valid) {
+        result = await engine.chat.completions.create({...params,
+          response_format: {type: "json_schema", json_schema: {name: "result", schema}}},
+          {signal: controller.signal});
+        valid = checked(result.choices[0].message.content || "");
+      }
+      if (!valid) throw new Error("The model did not finish a valid structured reply. Try a shorter request.");
+      text = valid;
+    }
     if (call.actions?.length) {
       const index = JSON.parse(text).index;
       if (!Number.isInteger(index) || !call.actions[index]) throw new Error("Invalid model selection.");

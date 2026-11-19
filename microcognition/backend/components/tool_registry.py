@@ -38,6 +38,8 @@ class ToolResult(BaseModel):
     error: str | None = None
 
 
+browser_python_check: Callable
+
 _SAFE_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -100,39 +102,40 @@ def _tool_python_exec(args: dict, spec: ToolSpec) -> ToolResult:
         )
 
     if sys.platform == "emscripten":
-        return ToolResult(tool=spec.name, passed=False, exit_code=1, error="Isolated Python subprocess execution requires the native service.")
-
-    mem_mb = int(spec.resource_limits.get("memory_mb", 128))
-    cpu_sec = max(1, int(math.ceil(spec.timeout_sec)))
-    with tempfile.TemporaryDirectory() as tmpdir:
-        try:
-            proc = subprocess.run(
-                [sys.executable, "-I", "-S", "-c", code],
-                cwd=tmpdir,
-                capture_output=True,
-                timeout=spec.timeout_sec,
-                env={"PATH": os.environ.get("PATH", ""), "HOME": tmpdir},
-                preexec_fn=_sandbox_preexec(cpu_sec, mem_mb * 1024 * 1024),
-            )
-        except subprocess.TimeoutExpired:
-            return ToolResult(
-                tool=spec.name,
-                passed=False,
-                exit_code=-1,
-                error="execution_timeout",
-            )
-    stdout = proc.stdout.decode("utf-8", errors="replace").strip()
-    stderr = proc.stderr.decode("utf-8", errors="replace").strip()
-    if proc.returncode != 0:
-        err_line = stderr.splitlines()[-1] if stderr else str(proc.returncode)
-        return ToolResult(
-            tool=spec.name,
-            passed=False,
-            exit_code=proc.returncode,
-            stdout=stdout,
-            stderr=stderr,
-            error=f"runtime_error: {err_line}",
-        )
+        result = browser_python_check(code, spec.timeout_sec)
+        stdout = (result.get("stdout") or "").strip()
+        stderr = (result.get("stderr") or "").strip()
+        exit_code = result.get("exit_code", -1)
+        if result.get("error"):
+            return ToolResult(tool=spec.name, passed=False, exit_code=exit_code,
+                              stdout=stdout, stderr=stderr, error=result["error"])
+    else:
+        mem_mb = int(spec.resource_limits.get("memory_mb", 128))
+        cpu_sec = max(1, int(math.ceil(spec.timeout_sec)))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-I", "-S", "-c", code],
+                    cwd=tmpdir,
+                    capture_output=True,
+                    timeout=spec.timeout_sec,
+                    env={"PATH": os.environ.get("PATH", ""), "HOME": tmpdir},
+                    preexec_fn=_sandbox_preexec(cpu_sec, mem_mb * 1024 * 1024),
+                )
+            except subprocess.TimeoutExpired:
+                return ToolResult(
+                    tool=spec.name,
+                    passed=False,
+                    exit_code=-1,
+                    error="execution_timeout",
+                )
+        stdout = proc.stdout.decode("utf-8", errors="replace").strip()
+        stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+        exit_code = proc.returncode
+    if exit_code != 0:
+        err_line = stderr.splitlines()[-1] if stderr else str(exit_code)
+        return ToolResult(tool=spec.name, passed=False, exit_code=exit_code,
+                          stdout=stdout, stderr=stderr, error=f"runtime_error: {err_line}")
     if expected_stdout is not None and stdout != str(expected_stdout).strip():
         return ToolResult(
             tool=spec.name,
