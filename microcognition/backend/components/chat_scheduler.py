@@ -500,7 +500,7 @@ class ChatResourceScheduler:
             # Deterministic formatting normalization
             fmt_out = format_chat_response(
                 candidate["text"], constraints=effective_constraints,
-                previous_response=previous.last_generated_response or "",
+                user_request=text if intent not in ("writing", "revision") else "",
             )
             formatted = fmt_out["formatted"] or candidate["text"]
             candidate["text"] = formatted

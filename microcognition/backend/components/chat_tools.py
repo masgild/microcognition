@@ -17,7 +17,7 @@ from backend.components.safety import classify_risk
 from backend.components.tool_registry import ToolRegistry, ToolResult, ToolSpec
 
 
-def format_chat_response(text: str, *, constraints: dict | None = None, previous_response: str = "") -> dict:
+def format_chat_response(text: str, *, constraints: dict | None = None, user_request: str = "") -> dict:
     """Deterministically enforce requested formatting, JSON unwrapping, and word caps."""
     constraints = dict(constraints or {})
     cleaned = str(text or "").strip()
@@ -41,14 +41,18 @@ def format_chat_response(text: str, *, constraints: dict | None = None, previous
         ):
             cleaned = "\n".join(numbered)
 
-    # Drop a copied conversational sign-off without trimming a substantive
-    # follow-up question or spending another Qwen call on a stylistic repair.
-    closing = re.search(
-        r"(?<=[.!?])\s+(what do you think|what's on your mind|does that (?:help|make sense))\?$",
-        cleaned, re.I,
-    )
-    if not fmt and closing and previous_response.casefold().endswith(closing[1].casefold() + "?"):
-        cleaned = cleaned[:closing.start()]
+    # Remove only standalone stock closings after an answer, preserving
+    # clarifications, requested questions, and text written for another reader.
+    if user_request and not fmt and not re.search(
+        r"\b(?:ask|questions?|quiz|interview|survey|write|draft|compose|rewrite|translate|quote|repeat|verbatim)\b",
+        user_request, re.I,
+    ):
+        cleaned = re.sub(
+            r"(?<=[.!?])\s+(?:what do you think|what['’]s on your mind|does that (?:help|make sense)"
+            r"|(?:do you have )?any (?:other|more) questions|anything else(?: I can help (?:you )?with)?"
+            r"|would you like (?:to know more|me to (?:elaborate|explain further|give (?:an|another) example)))\?$",
+            "", cleaned, flags=re.I,
+        )
 
     max_words = constraints.get("max_words")
     if isinstance(max_words, int) and max_words > 0 and len(cleaned.split()) > max_words:

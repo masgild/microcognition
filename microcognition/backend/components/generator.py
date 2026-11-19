@@ -7,6 +7,10 @@ from backend.components.evaluator import requests_json
 from backend.models.runtime import MODEL_CONFIG, escape_special_tokens
 
 
+_CHAT_EMOJI = re.compile(r"(?:[\U0001F300-\U0001FAFF❤]\ufe0f?)(?:\u200d[\U0001F300-\U0001FAFF❤]\ufe0f?)*")
+_CASUAL_CUE = re.compile(r"\b(?:high five|congrats|celebrate|thanks|thank you|hugs?|sending you love|haha|lol|made me laugh|made my day)\b", re.I)
+
+
 def chatml(system, messages, allow_think=False):
     turns = [("system", system), *messages]
     suffix = "<|im_start|>assistant\n"
@@ -192,17 +196,29 @@ class Generator:
             system += " Answer in first person as the cat described in your identity. Keep it brief and in your own words."
         if is_quantitative:
             system += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
+        omit_emojis = state.active_mode == "chat" and not form and (
+            "Omit emojis." in policy["personality"]
+            or re.search(r"\b(?:no|without|omit|skip|avoid) emojis?\b", text, re.I)
+        )
         if state.active_mode == "chat" and emotional_state in ("distressed", "frustrated"):
             system += " Tone adjustment: The user is frustrated or distressed. Drop sarcasm and jokes; acknowledge briefly and respond calmly, empathetically, and practically."
+        elif omit_emojis:
+            system += "\nWrite your own reply in plain text without decorative emojis."
         elif (
             state.active_mode == "chat" and not form and not safety_guidance and not state.pending_clarification
             and not state.constraints.get("format") and (state.constraints.get("tone") or "").lower() not in ("formal", "professional")
-            and "Omit emojis." not in policy["personality"] and "emoji" not in text.casefold() and policy.get("emoji_style")
+            and "emoji" not in text.casefold() and policy.get("emoji_style")
+            and (state.intent in ("greeting", "conversation") or _CASUAL_CUE.search(text) or _CHAT_EMOJI.search(text))
         ):
-            if any(mark in (state.last_generated_response or "") for mark in ("😸", "😹", "❤")):
+            chat_emojis = ("😸", "😹", "❤️")
+            if _CHAT_EMOJI.search(state.last_generated_response or ""):
                 system += "\nUse plain text for this reply."
             else:
-                system += "\n" + policy["emoji_style"]
+                echoed = next((mark for mark in chat_emojis if mark in text), None)
+                if echoed:
+                    system += f"\nIf the user's {echoed} fits your reply, echo it once at the end. Otherwise use plain text."
+                else:
+                    system += "\n" + policy["emoji_style"]
         if safety_guidance:
             system += f" Safety policy: {safety_guidance}"
         if state.active_mode == "chat" and state.constraints.get("verbosity") in ("concise", "brief", "short"):
@@ -345,6 +361,10 @@ class Generator:
                 result["text"] = unwrapped
             except ValueError:
                 pass
+        if (omit_emojis and _CHAT_EMOJI.search(result["text"]) and not state.constraints.get("format")
+                and not re.search(r'[\x60"“”]', result["text"])):
+            # Strip decorative pictographs from prose. Preserve quoted or formatted material.
+            result["text"] = re.sub(r" {2,}", " ", _CHAT_EMOJI.sub("", result["text"])).strip()
         return {
             **result,
             "output_format": "source excerpt" if reference else "generated prose",

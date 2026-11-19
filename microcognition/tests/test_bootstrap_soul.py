@@ -395,11 +395,14 @@ class BootstrapTests(unittest.TestCase):
         self.say("That made my day.")
         self.assertIn("Use plain text for this reply.", self.rt.prompts[-1])
         for message in ("I'm feeling overwhelmed.", "Give me a formal greeting.", "List two colors in JSON."):
+            self.cid = str(uuid4())
             self.say(message)
             self.assertNotIn(smile_guide, self.rt.prompts[-1])
+        self.cid = str(uuid4())
         self.say("No emojis.")
         self.say("approve")
-        self.say("High five!")
+        self.rt.responses = ["High five! 🐾"]
+        self.assertEqual(self.say("High five!")["response"], "High five!")
         self.assertIn("Omit emojis.", self.rt.prompts[-1])
         self.assertNotIn(smile_guide, self.rt.prompts[-1])
 
