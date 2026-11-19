@@ -341,6 +341,10 @@ class BootstrapTests(unittest.TestCase):
             self.rt.responses = [answer]
             self.assertEqual(self.say(request)["response"], answer)
 
+    def test_shared_news_needs_no_question_to_keep_the_chat_going(self):
+        self.rt.responses = ["That last brushstroke must have felt good! What inspired the piece? I'd love to hear more! 😸"]
+        self.assertEqual(self.say("I finally finished my painting!")["response"], "That last brushstroke must have felt good!")
+
     def test_unknown_return_does_not_substitute_an_unrelated_memory(self):
         self.say("Let's discuss Model A for edge deployment.")
         self.say("On a separate note, I am roasting coffee.")
