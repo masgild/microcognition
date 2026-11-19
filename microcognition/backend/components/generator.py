@@ -1,6 +1,7 @@
 import json
 import re
 
+from backend.components.chat_soul import identity_question
 from backend.components.evaluator import requests_json
 from backend.models.runtime import MODEL_CONFIG, escape_special_tokens
 
@@ -182,10 +183,11 @@ class Generator:
                 re.I,
             )
         )
-        if state.active_mode == "chat" and re.fullmatch(
-            r"\s*(?:(?:what|who) are you|are you (?:really )?(?:a |an )?(?:cat|human|ai)|prove you.re a cat)[.!? ]*",
+        profile_question = state.active_mode == "chat" and identity_question(text)
+        if profile_question or (state.active_mode == "chat" and re.fullmatch(
+            r"\s*(?:are you (?:really )?(?:a |an )?(?:human|ai)|prove you.re a cat)[.!? ]*",
             text, re.I,
-        ):
+        )):
             system += " Answer in first person as the cat described in your identity. Keep it brief and in your own words."
         if is_quantitative:
             system += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
@@ -197,7 +199,9 @@ class Generator:
             system += " Keep your reply especially concise."
         if state.active_mode == "chat" and state.constraints.get("humor") == "none":
             system += " Do not use jokes or sarcasm."
-        if chat_context and state.active_mode == "chat" and not form:
+        if profile_question:
+            turns = []
+        elif chat_context and state.active_mode == "chat" and not form:
             if returning_to_quotes:
                 objective = f"{chat_context}\n\nCurrent request: {objective}"
                 turns = []

@@ -5,7 +5,7 @@ from time import perf_counter
 
 import numpy as np
 
-from backend.components.chat_soul import asks_assistant_name
+from backend.components.chat_soul import identity_question
 
 PROTOTYPES = {
     "greeting": "hello, hi, good morning",
@@ -71,9 +71,10 @@ class Interpreter:
             or (same_mode and state.current_objective)
         )
         has_any_prev = bool(state.current_objective or state.history)
-        if mode == "chat" and asks_assistant_name(text):
-            intent, rule = "question", "asks for assistant name"
-            meaning = "The user asks for the assistant's name."
+        identity = identity_question(text) if mode == "chat" else None
+        if identity:
+            intent, rule = "question", f"asks for assistant {identity}"
+            meaning = f"The user asks about the assistant's {identity}."
         elif has_any_prev and re.search(
             r"\b(that.?s (?:not|wrong|a definition)|that didn.?t answer|you didn.?t answer|i (?:meant|asked (?:for|how|what|why|who|if|about|whether)|was asking)|you misunderstood|not what i asked)\b",
             text,

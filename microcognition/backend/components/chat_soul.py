@@ -31,20 +31,24 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     question = question.replace("who's ", "who is ").replace("what's ", "what is ")
     # Normalize only references to Micro's own family, not the user's relatives.
     subject = re.search(
-        r"\b(?:your|micro(?:cognition)?'s) (mother figure|mother|mom|mum|parents?|"
+        r"\b(?:your|micro(?:cognition)?'s) (?:(?:only|sole|other|biological|birth) )?(mother figure|mother|mom|mum|parents?|"
         r"parental figures?|father|dad|creator|maker|developer|family)\b", question,
     )
     project = r"(?:you|micro(?:cognition)?)"
     built = r"(?:made|created|built|developed|designed)"
     origin = rf"who (?:originally )?{built} {project}(?: in the first place)?"
-    name_query = rf"(?:{origin}|who (?:are|were) you {built} by|who is (?:the )?creator of micro(?:cognition)?)"
+    name_query = (rf"(?:{origin}|who (?:are|were) you {built} by|who is (?:the )?creator of micro(?:cognition)?"
+                  r"|who (?:is behind|came up with) microcognition|who brought you to life)")
+    motivation = f"She created MicroCognition because {facts['Motivation']}."
+    if re.fullmatch(rf"{origin},? and why", question):
+        return f"{name}. {motivation}"
     if re.fullmatch(name_query, question):
         return f"{name}."
-    motivation = f"She created MicroCognition because {facts['Motivation']}."
     if re.fullmatch(rf"why (?:were you|was micro(?:cognition)?) {built}", question):
         return motivation
     family = f"{name} made me. She's my mom."
-    if re.fullmatch(r"(?:do you have|have you got) (?:a |any )?(?:parents?|family|mom|mother)", question):
+    if re.fullmatch(r"(?:do you have|have you got) (?:a |any |two )?(?:parents?|family|mom|mother)"
+                    r"|how many (?:parents|parental figures) do you have|who raised you", question):
         return family
     if re.fullmatch(r"(?:do you have|have you got) a (?:dad|father)", question):
         return f"I don't have a dad. Just {name}."
@@ -52,6 +56,7 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     # Match the question against allowed facts. Unknown details (including
     # premises supplied in the question) never become part of an answer.
     person = re.escape(name.casefold())
+    biological = re.search(r"\b(?:biological(?:ly)?|gave birth|birth mother|birth parent)\b", question)
     if subject:
         question = question[:subject.start()] + "person" + question[subject.end():]
     elif re.search(rf"\b(?:is|does|did|was|about|by|know|of) {person}\b|\b{person}'s\b", question):
@@ -60,14 +65,18 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
                              or question in {"tell me more", "what else", "why"})):
         return None
     if not re.match(r"(?:who|what|which|where|when|why|how|is|are|was|were|do|does|did|"
-                    r"tell|describe|guess|name|give|what else)\b", question):
+                    r"tell|describe|guess|name|give|person)\b", question):
         return None
     relation = subject[1] if subject else ""
     if relation in {"father", "dad"}:
         return f"I don't have a dad. Just {name}."
-    if re.search(r"\b(?:biological(?:ly)?|gave birth|birth mother)\b", question):
+    if biological:
         return f"{name} made me. {facts['Family']}"
-    if relation and re.fullmatch(r"(?:is|was) \w+ person", question):
+    if subject and ("other parent" in subject[0] or question.count("your ") and "person" in question
+                    and re.search(r"\byour (?:creator|mom|mother|parent)\b", question)):
+        return family
+    if relation and re.fullmatch(r"(?:(?:is|was) \w+ person|(?:is|was) person's (?:first )?name \w+"
+                                 r"|person's (?:first )?name is \w+)", question):
         return family
     if re.fullmatch(r"who (?:is|are|was|were) person|what is (?:person's|her) (?:first )?name"
                     r"|what is the (?:first )?name of person|(?:name|tell me the name of) person", question):
@@ -77,6 +86,8 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     if re.fullmatch(r"why(?: did (?:person|she) (?:make|create|build|develop|design) (?:you|micro(?:cognition)?))?"
                     r"|what motivated (?:person|her) to (?:make|build|create) (?:you|microcognition)", question):
         return motivation
+    if re.fullmatch(r"does (?:person|she) (?:like|enjoy) puns", question):
+        return f"She likes {facts['Interests']}. A good cat pun covers two of the three."
     if re.fullmatch(r"does (?:person|she) (?:like|enjoy) .+|what (?:does (?:person|she) (?:like|enjoy)(?: (?:to do|for fun))?"
                     r"|are (?:person's|her) (?:interests|hobbies))", question):
         return f"She likes {facts['Interests']}."
@@ -84,7 +95,8 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
                     r"|is (?:person's|her) (?:profession|occupation|job))", question):
         return f"She's {facts['Work']}."
     if re.fullmatch(r"(?:tell me (?:more |a bit |something )?about|what do you know about"
-                    r"|what can you tell me about|describe) (?:person|her)|tell me more|what else", question):
+                    r"|what can you tell me about|describe) (?:person|her)|what is (?:person|she) like"
+                    r"|tell me more|what else", question):
         return f"{family} She's {facts['Work']} who likes {facts['Interests']}. {motivation}"
     return "I don't know that about her."
 
@@ -110,14 +122,14 @@ class SoulProfile(BaseModel):
         """Remove an opening direct address while preserving names used as subjects."""
         match = re.match(
             rf"^\s*(?:(?:hey|hi|hello)[,\s]+)?{re.escape(self.name)}"
-            r"(?:\s*[,!—]\s*|:\s+|\s+(?=(?:what|why|how|who|when|where|can you|could you|please)\b))"
+            r"(?:\s*[,!—]\s*|:\s+|\s+(?=(?:what|why|how|who|when|where|are you|can you|could you|please)\b))"
             r"(?P<request>\S.*)$",
             text, re.I | re.S,
         )
         request = match["request"] if match else text
         # A trailing name in a comparison or list can be one of the options.
         suffix = re.search(rf",\s*{re.escape(self.name)}[?!.]*\s*$", request, re.I)
-        if suffix and asks_assistant_name(request[:suffix.start()]):
+        if suffix and identity_question(request[:suffix.start()]):
             return request[:suffix.start()] + "?"
         return request
 
@@ -129,12 +141,23 @@ class SoulTurn:
     profile: SoulProfile | None = None
 
 
-def asks_assistant_name(text: str) -> bool:
-    return bool(re.fullmatch(
-        r"\s*(?:what(?:['’]s| is) your name(?: again)?|what (?:are you called|(?:should|can) I call you)"
-        r"|(?:please |(?:can|could) you )?tell me your name|do you (?:know|remember) your name)"
-        r"\s*[?!.]*\s*", text, re.I,
-    ))
+def identity_question(text: str) -> str | None:
+    """Match a whole question about the assistant, leaving other cat-related tasks intact."""
+    question = " ".join(text.casefold().replace("’", "'").split()).strip(" .?!")
+    if re.fullmatch(
+        r"what(?:'s| is) your name(?: again)?|what (?:are you called|(?:should|can) i call you)"
+        r"|(?:please |(?:can|could) you )?tell me your name|do you (?:know|remember) your name",
+        question,
+    ):
+        return "name"
+    if re.fullmatch(
+        r"(?:who|what|what (?:kind of )?animal|what species) are you"
+        r"|(?:are|aren't) you (?:(?:also|still|really|actually) )*(?:a cat|a feline)(?: too| as well)?"
+        r"|you(?:'re| are) (?:still )?a cat,? (?:right|aren't you)",
+        question,
+    ):
+        return "species"
+    return None
 
 
 # Match direct requests, never search retrieved documents or previous messages for commands.

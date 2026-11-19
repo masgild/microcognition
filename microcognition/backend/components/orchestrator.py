@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
-from backend.components.chat_soul import asks_assistant_name
+from backend.components.chat_soul import identity_question
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
 from backend.components.evaluator import (
@@ -185,19 +185,22 @@ class Orchestrator:
                 email_workflow=None,
                 chat_workflow=None,
             )
-        name_answer = None
+        identity_answer = None
         if mode == "chat":
             profile = self.chat_scheduler.soul_profile(str(request.conversation_id))
             text = profile.addressed_request(text)
-            if asks_assistant_name(text):
-                name_answer = profile.name
+            question = identity_question(text)
+            if question == "name":
+                identity_answer = profile.name
+            elif question == "species" and not re.search(r"(?m)^- Language: Reply in (?!English\.)", profile.document):
+                identity_answer = f"I'm {profile.name}, your cat companion."
             chat_request = request.model_copy(update={"text": text})
             policy = {
                 **policy,
                 "personality": profile.document,
                 "instruction": f"Your name is {profile.name}. {policy['instruction']}",
             }
-            if name_answer is None and not cancel.is_set():
+            if question is None and not cancel.is_set():
                 step = self.chat_scheduler.soul_turn(chat_request, previous, profile)
                 if step:
                     turn, ledger = step
@@ -450,7 +453,7 @@ class Orchestrator:
                     state.status = email_res["status"]
                 else:
                     state.status = email_res["status"]
-            elif mode == "chat" and (variant != "direct" or name_answer) and not state.pending_clarification:
+            elif mode == "chat" and (variant != "direct" or identity_answer) and not state.pending_clarification:
                 action("START_GENERATION")
                 chat_res = self.chat_scheduler.run_chat_turn(
                     chat_request,
@@ -462,7 +465,7 @@ class Orchestrator:
                     cancel,
                     is_correction=(act == "correction"),
                     intent=state.intent,
-                    name_answer=name_answer,
+                    identity_answer=identity_answer,
                 )
                 counts["generations"] = (chat_res.get("ledger") or {}).get("metrics", {}).get("inference_calls", 0)
                 if chat_res.get("quality") and chat_res["quality"].get("semantic_evaluated"):

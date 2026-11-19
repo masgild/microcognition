@@ -91,21 +91,34 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(self.profile().document, initial)
 
     def test_cat_identity_survives_voice_and_name_changes(self):
-        for preference in [None, "Change your tone: be professional and call yourself Piper."]:
-            if preference:
-                self.say(preference)
-                proposal = self.profile().draft.document
-                self.assertIn("kind cat", proposal)
-                self.say("approve")
-            self.say("What are you?")
-            system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
-            self.assertIn("You are a cat.", system)
-            self.assertIn("in first person as the cat", system)
-            self.assertIn("Name: Piper." if preference else "Name: Micro.", system)
-            self.assertNotIn("a conversational AI", system)
+        self.assertEqual(self.say("What's your name?")["response"], "Micro")
+        self.assertEqual(self.say("Are you also a cat?")["response"], "I'm Micro, your cat companion.")
+        # Reopen a conversation whose older assistant reply denied its identity.
+        state = app.state.memory.read(self.cid)
+        state.history[-1]["content"] = state.last_generated_response = "I'm not a cat. I'm a language model."
+        app.state.memory.save(self.cid, state)
+        self.assertEqual(self.say("Are you still a cat, Micro?")["response"], "I'm Micro, your cat companion.")
+        self.say("Change your tone: be professional and call yourself Piper.")
+        self.say("approve")
+        identity = self.say("What are you?")
+        self.assertEqual(identity["response"], "I'm Piper, your cat companion.")
+        self.assertEqual(identity["counts"]["generations"], 0)
+        for question in ("Is my pet a cat?", "Are you a cat person?", "Are you a cat, and why do cats purr?"):
+            self.assertGreater(self.say(question)["counts"]["generations"], 0)
         self.say("I feel overwhelmed.")
         self.assertIn("You are a cat.", self.rt.prompts[-1])
         self.assertIn("Drop sarcasm and jokes", self.rt.prompts[-1])
+
+    def test_identity_reply_in_approved_language_uses_only_the_profile(self):
+        self.rt.responses = ["I'm not a cat."]
+        self.say("Introduce yourself.")
+        self.say("Always reply in French.")
+        self.say("approve")
+        self.rt.responses = ["Je suis Micro, ton compagnon félin."]
+        result = self.say("Are you also a cat?")
+        self.assertEqual(result["response"], "Je suis Micro, ton compagnon félin.")
+        self.assertIn("Reply in French.", self.rt.prompts[-1])
+        self.assertNotIn("I'm not a cat.", self.rt.prompts[-1])
 
     def test_creator_is_shared_backstory_and_never_a_user_memory(self):
         self.say("My name is Mira.")

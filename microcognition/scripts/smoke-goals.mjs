@@ -15,7 +15,7 @@ try {
   assert.equal(await page.getByRole("button").count(), 5);
   await button("Help Me Set Goals").click();
   await button("Explore Goals").click();
-  await field("Category").selectOption("Education and Learning");
+  await page.getByRole("combobox", {name: "Category", exact: true}).selectOption("Education and Learning");
   await button("Finish an online course").click();
   await field("Title").fill("Finish my French course");
   await button("Save goal").click();
@@ -34,7 +34,7 @@ try {
   await button("My Habits").click();
   await button("Add habit").click();
   await field("Title").fill("Read for 10 minutes");
-  await field("Frequency").selectOption("selected");
+  await page.getByRole("combobox", {name: "Frequency", exact: true}).selectOption("selected");
   await field("Fri").check();
   await button("Save habit").click();
   await button("Complete today").click();
