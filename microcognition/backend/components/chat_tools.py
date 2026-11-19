@@ -90,7 +90,7 @@ def _tool_chat_summarize_context(args: dict, spec: ToolSpec) -> ToolResult:
     existing = str(args.get("existing_summary") or "").strip()
     bullets: list[str] = [existing] if existing else []
     for msg in messages:
-        role = "User" if msg.get("role") == "user" else "Micro"
+        role = "User" if msg.get("role") == "user" else "Assistant"
         content = sanitize_untrusted_text(str(msg.get("content") or ""))
         snippet = " ".join(content.split())
         if len(snippet) > 150:

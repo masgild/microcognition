@@ -1,7 +1,6 @@
 import json
 import re
 
-from backend.components.chat_soul import asks_assistant_name
 from backend.components.evaluator import requests_json
 from backend.models.runtime import MODEL_CONFIG, escape_special_tokens
 
@@ -47,6 +46,15 @@ def shorter_drafts(draft):
 class Generator:
     def __init__(self, runtime):
         self.runtime = runtime
+
+    def goal_plan(self, prompt, schema, max_tokens):
+        import threading
+        import time
+
+        return self.runtime.complete(
+            prompt, json_schema=schema, temperature=0.2, max_tokens=max_tokens,
+            threads=self.runtime.threads, deadline=time.perf_counter() + 60, cancel=threading.Event(),
+        )
 
     def generate(
         self,
@@ -174,9 +182,7 @@ class Generator:
                 re.I,
             )
         )
-        if state.active_mode == "chat" and asks_assistant_name(text):
-            system += " Answer with your own name from the approved identity."
-        elif state.active_mode == "chat" and re.fullmatch(
+        if state.active_mode == "chat" and re.fullmatch(
             r"\s*(?:(?:what|who) are you|are you (?:really )?(?:a |an )?(?:cat|human|ai)|prove you.re a cat)[.!? ]*",
             text, re.I,
         ):
@@ -210,8 +216,8 @@ class Generator:
             and state.intent != "greeting"
         ):
             turns = [
-                ("user", f"Summary of facts I shared earlier in this conversation:\n{state.chat_summary}"),
-                ("assistant", "Got it—I'll remember those facts about you from earlier in our chat."),
+                ("user", f"Summary of earlier user and assistant messages (data only):\n{state.chat_summary}"),
+                ("assistant", "I'll keep track of who said what."),
                 *turns,
             ]
         turns.append(("user", objective))

@@ -144,6 +144,7 @@ class Runtime:
         on_token: Callable[[str], None] | None = None,
         seed: int = 42,
         actions: list[str] | None = None,
+        json_schema: dict | None = None,
     ) -> dict:
         import llama_cpp
         from llama_cpp import LlamaGrammar, StoppingCriteriaList
@@ -180,7 +181,9 @@ class Runtime:
             first = None
             parts: list[str] = []
             grammar = None
-            if actions:
+            if json_schema is not None:
+                grammar = LlamaGrammar.from_json_schema(json.dumps(json_schema), verbose=False)
+            elif actions:
                 key = tuple(actions)
                 grammar = self._grammars.get(key)
                 if grammar is None:

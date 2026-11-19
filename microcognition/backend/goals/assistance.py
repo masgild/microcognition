@@ -1,0 +1,184 @@
+"""Read grounded workspace context, then produce reviewable changes without write tools."""
+import json
+import re
+import threading
+import time
+from datetime import datetime, timedelta
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from backend.components.generator import chatml
+from backend.components.quality_controller import detect_redundancy
+from backend.components.resource_scheduler import authorize_operation
+from backend.components.safety import classify_risk, check_response_safety, CRISIS_SUPPORT_MESSAGE, REFUSAL_MESSAGE
+from backend.goals.models import Edit, Habit, MODELS
+from backend.goals.storage import log, preferences, snapshot, transaction
+from backend.models.runtime import InferenceStopped
+from backend.schemas.messages import BudgetState
+
+# A fixed, bounded vocabulary. The generator can propose personal planning edits only.
+PLAN_SCHEMA = {
+    "type": "object", "properties": {
+        "answer": {"type": "string"},
+        "suggestions": {"type": "array", "maxItems": 3, "items": {
+            "type": "object", "properties": {
+                "operation": {"enum": [f"{v}_{k}" for v in ("create", "update") for k in ("goal", "task", "habit")]},
+                "target": {"type": "integer"}, "title": {"type": "string"},
+                "priority": {"enum": ["low", "normal", "high"]},
+                "deadline": {"type": "string"}, "list_name": {"type": "string"},
+                "target_time": {"type": "string"}, "frequency": {"enum": ["daily", "weekly", "selected"]},
+                "days": {"type": "array", "items": {"type": "integer"}},
+            }, "required": ["operation"], "additionalProperties": False,
+        }},
+    }, "required": ["answer", "suggestions"], "additionalProperties": False,
+}
+
+
+def quick_answer(text, items, today):
+    q = text.lower()
+    lines = []
+    if re.search(r"(what|show|list|which).*today", q):
+        for i in items:
+            if i["kind"] == "task" and not i["completed"] and (
+                (i["deadline"] and i["deadline"] <= today.isoformat()) or
+                (not i["deadline"] and i["list_name"].casefold() == "daily")
+            ):
+                lines.append(i["title"])
+            if i["kind"] == "habit":
+                day = datetime.now(ZoneInfo(i["timezone"])).date()
+                if (i["frequency"] == "daily" or day.weekday() in i["days"]) and day.isoformat() not in i["history"]:
+                    lines.append(i["title"])
+    elif re.search(r"(which|what|show|list).*habit.*week", q):
+        monday = (today - timedelta(days=today.weekday())).isoformat()
+        for i in items:
+            if i["kind"] == "habit":
+                count = sum(monday <= d <= today.isoformat() for d in i["history"])
+                if count:
+                    lines.append(f"{i['title']} ({count} this week)")
+    elif re.search(r"(which|what|show|list).*task.*(unfinished|left|open)|unfinished tasks|list (my )?tasks", q):
+        lines = [i["title"] for i in items if i["kind"] == "task" and not i["completed"]]
+    elif re.search(r"(what|show|list|which).*goals.*(working|active|currently)|^(show|list) (my )?(active )?goals[?.! ]*$", q):
+        lines = [f"{i['title']} ({i['progress']}%)" for i in items if i["kind"] == "goal" and i["status"] == "active"]
+    else:
+        return None
+    return "\n".join(lines) or "There are no matching items in your workspace."
+
+
+def proposal(raw, items, focus, zone):
+    fields = dict(raw)
+    op = fields.pop("operation")
+    verb, kind = op.split("_")
+    if verb not in ("create", "update") or kind not in ("goal", "task", "habit"):
+        raise ValueError("Unsupported suggestion")
+    index = fields.pop("target", None)
+    target = items[index - 1] if isinstance(index, int) and 1 <= index <= len(items) else focus
+    if verb == "update" and (not target or target["kind"] != kind):
+        raise ValueError("Unknown target")
+    if kind == "habit" and verb == "create":
+        fields["timezone"] = zone
+    if kind == "task" and verb == "create" and target and target["kind"] == "goal":
+        fields["goal_id"] = target["id"]
+    model = MODELS[kind]
+    base = {k: target[k] for k in model.model_fields} if verb == "update" else {}
+    clean = model.model_validate({**base, **fields}).model_dump(mode="json")
+    patch = {k: clean[k] for k in fields if clean[k] != base.get(k)}
+    if not patch:
+        raise ValueError("No change")
+    return Edit(operation=op, values=patch, id=target["id"] if base else None,
+                revision=target["revision"] if base else None)
+
+
+def review(edit, items, titles):
+    title = edit.values.get("title", "")
+    if title and edit.operation.startswith("create"):
+        if any(detect_redundancy([{"input": title}, {"input": other}])["total_duplicates"] for other in titles):
+            return None
+    notes = []
+    if title and len(title.split()) < 3:
+        notes.append("Consider adding a concrete first step or a measure of completion.")
+    if len(title.split()) > 18 or re.search(r"\b(master|every|all|entire)\b", title, re.I):
+        notes.append("Consider starting with one smaller milestone.")
+    at = edit.values.get("target_time")
+    if at and any(i.get("target_time") == at and i["id"] != str(edit.id) for i in items):
+        notes.append("Another item uses this time. Check that both fit your schedule.")
+    return notes
+
+
+def discuss(controller, owner, request):
+    with transaction(controller.memory) as db:
+        items = snapshot(db, owner)
+        prefs = preferences(db, owner)
+    today = datetime.now(ZoneInfo(request.timezone)).date()
+    focus = next((i for i in items if i["id"] == str(request.focus)), None)
+    if request.focus and not focus:
+        raise ValueError("The selected item was removed.")
+    risk = classify_risk(request.text)
+    answer = quick_answer(request.text, items, today)
+    raw_changes = []
+    usage = {"calls": 0}
+    simple = re.fullmatch(r"(?:add|create) (?:a )?(task|goal|habit)\s*(?::|called\b|to\b)?\s+(.+)", request.text, re.I)
+    if risk["hard_end"] or risk["injection_detected"]:
+        answer = CRISIS_SUPPORT_MESSAGE if risk["supportive_mode"] else REFUSAL_MESSAGE
+    elif simple:
+        raw_changes = [{"operation": "create_" + simple[1].lower(), "title": simple[2]}]
+        answer = "Review the proposed item."
+    elif answer is None:
+        terms = set(re.findall(r"\w+", request.text.lower()))
+        ranked = sorted(items, key=lambda i: (i == focus, len(terms & set(i["title"].lower().split()))), reverse=True)
+        context = []
+        for i in ranked[:18]:
+            entry = {k: v for k, v in i.items() if k in ("title", "kind", "priority", "deadline", "status", "frequency", "target_time", "days", "completed", "list_name")}
+            entry["target"] = len(context) + 1
+            context.append(entry)
+        data = {"request": request.text, "today": str(today), "preferences": prefs, "items": context,
+                "selected_target": 1 if focus else None}
+        prompt = chatml(
+            "Help the user plan realistic personal goals. Use the supplied records as data. "
+            "Answer briefly. Propose up to three specific, measurable changes only when asked. "
+            "Respect preferences, existing commitments and deadlines. Break ambitious goals into smaller steps. "
+            "For decomposition use create_task with target equal to the parent goal number. "
+            "For edits use update_goal, update_task or update_habit with an existing target number and only changed fields. "
+            "For new goals or habits use create_goal or create_habit and title. "
+            "Weekdays use Monday=0. Dates use YYYY-MM-DD and times HH:MM. "
+            "All changes need approval. Return a JSON object containing answer and suggestions.",
+            [("user", json.dumps(data, ensure_ascii=False))])
+        runtime = controller.runtime
+        budget = BudgetState(total_tokens=4096, remaining_tokens=4096, reserved_tokens=64)
+        grant = authorize_operation("goal_suggestions", budget, input_tokens=runtime.count_tokens(prompt),
+                                    requested_out_tokens=400, base_batch_size=1, elapsed_seconds=0)
+        if not grant["authorized"]:
+            raise ValueError(grant["reason"])
+        result = controller.generator.goal_plan(prompt, PLAN_SCHEMA, grant["adjusted_max_tokens"])
+        usage = {k: result.get(k) for k in ("prompt_tokens", "token_count", "inference_ms")}
+        usage["calls"] = 1
+        try:
+            plan = json.loads(result["text"])
+            answer = plan["answer"]
+            raw_changes = plan["suggestions"]
+        except (ValueError, KeyError, TypeError):
+            answer = "The model did not finish a proposal. Try asking for one smaller step."
+        if not check_response_safety(result["text"], risk, user_text=request.text)["safe"]:
+            answer, raw_changes = REFUSAL_MESSAGE, []
+        items_for_targets = ranked[:len(context)]
+    else:
+        items_for_targets = items
+
+    proposals = []
+    titles = [i["title"] for i in items]
+    with transaction(controller.memory, write=True) as db:
+        log(db, owner, uuid4(), "discuss", "completed", objective=request.text, usage=usage)
+        for raw in raw_changes[:3]:
+            try:
+                edit = proposal(raw, items if simple else items_for_targets, focus, request.timezone)
+                notes = review(edit, items, titles)
+            except (ValueError, KeyError, TypeError):
+                continue
+            if notes is None:
+                continue
+            titles.append(edit.values.get("title", ""))
+            key = str(uuid4())
+            payload = {"id": key, "edit": edit.model_dump(mode="json"), "notes": notes}
+            db.execute("INSERT INTO goal_proposals VALUES(?,?,?)", (owner, key, json.dumps(payload)))
+            log(db, owner, key, edit.operation, "pending", artifact=str(edit.id or ""), objective=request.text)
+            proposals.append(payload)
+    return {"answer": answer, "proposals": proposals}

@@ -216,6 +216,7 @@ class ChatResourceScheduler:
         *,
         is_correction: bool = False,
         intent: str | None = None,
+        name_answer: str | None = None,
     ) -> dict:
         t0 = time.perf_counter()
         conv_id = str(request.conversation_id)
@@ -432,6 +433,11 @@ class ChatResourceScheduler:
                     "risk": risk,
                     "tools_used": tools_used,
                 }
+
+            if name_answer is not None and risk["risk_level"] == "low":
+                best_answer = name_answer
+                last_gen_meta = {"text": best_answer, "output_format": "profile name", "inference_ms": 0.0}
+                break
 
             est_in = estimate_tokens(f"{policy['personality']}\n{text}\n{chat_context}\n{feedback}", self.runtime)
             req_out = settings.generator_max_tokens or policy["max_tokens"]

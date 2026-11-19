@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
-from backend.components.chat_soul import wants_bootstrap
+from backend.components.chat_soul import asks_assistant_name, wants_bootstrap
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
 from backend.components.evaluator import (
@@ -49,6 +49,11 @@ class Orchestrator:
             runtime, self.evaluator, self.generator, memory
         )
         self.pool = ThreadPoolExecutor(max_workers=1)
+
+    def discuss_goals(self, owner, request):
+        from backend.goals.assistance import discuss
+
+        return discuss(self, owner, request)
 
     def close(self):
         self.pool.shutdown()
@@ -180,9 +185,12 @@ class Orchestrator:
                 email_workflow=None,
                 chat_workflow=None,
             )
+        name_answer = None
         if mode == "chat":
             profile = self.chat_scheduler.soul_profile(str(request.conversation_id))
             text = profile.addressed_request(text)
+            if asks_assistant_name(text):
+                name_answer = profile.name
             chat_request = request.model_copy(update={"text": text})
             policy = {
                 **policy,
@@ -441,7 +449,7 @@ class Orchestrator:
                     state.status = email_res["status"]
                 else:
                     state.status = email_res["status"]
-            elif mode == "chat" and variant != "direct" and not state.pending_clarification:
+            elif mode == "chat" and (variant != "direct" or name_answer) and not state.pending_clarification:
                 action("START_GENERATION")
                 chat_res = self.chat_scheduler.run_chat_turn(
                     chat_request,
@@ -453,6 +461,7 @@ class Orchestrator:
                     cancel,
                     is_correction=(act == "correction"),
                     intent=state.intent,
+                    name_answer=name_answer,
                 )
                 counts["generations"] = (chat_res.get("ledger") or {}).get("metrics", {}).get("inference_calls", 0)
                 if chat_res.get("quality") and chat_res["quality"].get("semantic_evaluated"):

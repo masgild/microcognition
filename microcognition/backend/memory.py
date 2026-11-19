@@ -5,6 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from backend.components.chat_soul import SoulProfile, default_soul
+from backend.goals.storage import SCHEMA as GOAL_SCHEMA
 from backend.schemas.messages import Conversation, DatasetJob
 
 
@@ -14,6 +15,7 @@ class Memory:
         self.soul_profile = lru_cache(maxsize=128)(self._read_soul)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
+            db.executescript(GOAL_SCHEMA)
             db.execute(
                 "CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, state TEXT NOT NULL)"
             )

@@ -17,7 +17,7 @@ def _fallback_summary(existing_summary: str | None, to_compact: list[dict]) -> s
     if existing_summary:
         parts.append(existing_summary.strip())
     for item in to_compact:
-        role = "User" if item.get("role") == "user" else "Micro"
+        role = "User" if item.get("role") == "user" else "Assistant"
         snippet = " ".join(str(item.get("content", "")).split())
         if len(snippet) > 160:
             snippet = snippet[:157] + "..."
@@ -95,7 +95,7 @@ def compact_chat_context(
         return None
 
     transcript_lines = [
-        f"{'User' if m.get('role') == 'user' else 'Micro'}: {m.get('content', '')}"
+        f"{'User' if m.get('role') == 'user' else 'Assistant'}: {m.get('content', '')}"
         for m in to_compact
     ]
     prompt_parts = []
@@ -110,7 +110,7 @@ def compact_chat_context(
         try:
             compacted = runtime.complete(
                 chatml(
-                    "Summarize this chat context concisely in 3-5 short bullet points using complete phrases like 'The user...' and 'Micro...'. "
+                    "Summarize this chat context concisely in 3-5 short bullet points using complete phrases like 'The user...' and 'The assistant...'. "
                     "Preserve the user's name, preferences, key facts, decisions, and open tasks clearly. "
                     "Return only the bullet summary.",
                     [("user", user_payload)],

@@ -294,6 +294,9 @@ class ToolRegistry:
 
         register_email_tools(self)
         register_chat_tools(self)
+        from backend.goals.tools import register_goal_tools
+
+        register_goal_tools(self)
 
     def list_tools(self) -> list[dict]:
         return [s.model_dump() for s in self._specs.values()]
