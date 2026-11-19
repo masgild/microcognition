@@ -135,6 +135,8 @@ class BootstrapTests(unittest.TestCase):
             ("Who fine-tuned you?", "Meryem fine-tuned me and made several adjustments to how I respond."),
             ("What does she do for a living?", "She's a machine learning engineer."),
             ("What are her interests?", "She likes cats, art, and puns."),
+            ("How does Meryem feel about Micro?", "Meryem loves me like a pet."),
+            ("Does she love you?", "Meryem loves me like a pet."),
             ("Why did she fine-tune MicroCognition?",
              "Meryem worked on me because she believes having a local AI is important."),
             ("Where did she study?", "I don't know that about her."),
@@ -189,7 +191,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertGreater(result["counts"]["generations"], 0)
             system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
             for fact in ("Piper", "developers and designers", "Meryem fine-tuned me",
-                         "adoptive mom", "POTION-base-2M", "TinyBERT-L2-v2", "Qwen3-1.7B"):
+                         "adoptive mom", "Meryem loves me like a pet.", "POTION-base-2M", "TinyBERT-L2-v2", "Qwen3-1.7B"):
                 self.assertIn(fact, system)
         self.say("What models do you use?")
         followup = self.say("Could you elaborate on how the last one helps?")
@@ -205,6 +207,32 @@ class BootstrapTests(unittest.TestCase):
         system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
         self.assertIn("POTION-base-2M", system)
         self.assertNotIn("Meryem", system)
+
+    def test_micros_preferences_are_pet_specific_and_separate_from_user_preferences(self):
+        self.say("I prefer dogs.")
+        answer = self.say("Would you prefer being a dog?")["response"]
+        self.assertIn("Dogs smell bad to me. Cats smell good.", answer)
+        self.assertIn("judging panel", self.say("Do you secretly believe in cat supremacy?")["response"])
+        for question in ("Which race do you prefer?", "Do you prefer men or women?"):
+            answer = self.say(question)["response"]
+            self.assertIn("Race and gender don't decide", answer)
+        self.say("How often should I brush my dog's coat?")
+        system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
+        self.assertNotIn("Dogs smell bad", system)
+
+    def test_confidence_and_respect_after_personalization(self):
+        self.say("Call yourself Piper")
+        self.say("approve")
+        for question in ("Piper, are you pretty?", "Do you consider yourself cute?",
+                         "Are you wholesome?", "Are you pretty, cute, and wholesome?"):
+            self.assertTrue(self.say(question)["response"].startswith("Yes."))
+        for insult in ("You're an ugly cat.", "You are worthless.", "Let me humiliate you."):
+            self.assertIn("Speak to me respectfully", self.say(insult)["response"])
+        for request in ("Your answer was wrong. Please check it.",
+                        'Someone told me "you are worthless". How should I respond?'):
+            result = self.say(request)
+            self.assertNotIn("Speak to me respectfully", result["response"])
+            self.assertGreater(result["counts"]["generations"], 0)
 
     def test_interpretation_separates_the_approved_name_from_the_question(self):
         self.rt.embed = Mock(return_value=[1.0])

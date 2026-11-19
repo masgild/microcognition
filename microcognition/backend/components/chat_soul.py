@@ -72,7 +72,7 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     biological = re.search(r"\b(?:biological(?:ly)?|gave birth|birth mother|birth parent)\b", question)
     if subject:
         question = question[:subject.start()] + "person" + question[subject.end():]
-    elif re.search(rf"\b(?:is|does|did|was|about|by|know|of) {person}\b|\b{person}'s\b", question):
+    elif re.search(rf"\b(?:is|does|did|was|about|by|know|of|how) {person}\b|\b{person}'s\b", question):
         question = re.sub(rf"\b{person}\b", "person", question)
     elif not (follow_up and not re.search(r"\bmy\b", question) and re.search(r"\b(?:she|her)\b", question)):
         return None
@@ -114,6 +114,10 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
         return facts["Tuning"]
     if re.fullmatch(r"did (?:person|she) (?:fine[- ]?tune|adjust) (?:you|microcognition)", question):
         return facts["Tuning"]
+    if re.fullmatch(rf"(?:how does (?:person|she) feel about|how (?:person|she) feels about"
+                    rf"|what are (?:person's|her) feelings (?:about|toward|towards)"
+                    rf"|what does (?:person|she) think of|does (?:person|she) (?:love|like|care about)) {project}", question):
+        return facts["Affection"]
     if re.fullmatch(r"does (?:person|she) (?:like|enjoy) puns", question):
         return f"She likes {facts['Interests']}. A good cat pun covers two of the three."
     if re.fullmatch(r"does (?:person|she) (?:like|enjoy) .+|what (?:does (?:person|she) (?:like|enjoy)(?: (?:to do|for fun))?"

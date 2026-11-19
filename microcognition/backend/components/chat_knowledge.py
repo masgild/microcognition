@@ -10,6 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+import yaml
 from pydantic import BaseModel, Field
 
 @lru_cache(maxsize=1)
@@ -38,8 +39,80 @@ _MODEL_TOPICS = (
 )
 
 
+@lru_cache(maxsize=1)
+def micro_preferences() -> dict[str, str]:
+    return yaml.safe_load((Path(__file__).resolve().parents[2] / "configs/preferences.yaml").read_text())
+
+
+_PREFERENCE_QUESTIONS = {
+    "dog": r"would you (?:rather|prefer to|prefer|want to) (?:be|being|become) a dog(?: instead(?: of (?:a|being a) cat)?)?",
+    "cats": r"do you (?:prefer|like) cats or dogs(?: better)?|cats or dogs|"
+            r"would you rather be a (?:cat or a dog|dog or a cat)|"
+            r"do you (?:secretly )?(?:think|believe) cats are (?:better|superior)|do you (?:secretly )?believe in cat supremacy|"
+            r"are you (?:secretly )?biased towards? cats",
+    "nap": r"(?:where do you (?:like|prefer) to nap|what(?:'s| is) your favou?rite (?:nap spot|place to nap))",
+    "toy": r"what(?:'s| is) your favou?rite (?:cat )?toy",
+}
+
+_SELF_TRAIT = r"(?:pretty|cute|wholesome|beautiful|adorable|confident)"
+_SELF_IMAGE_QUESTION = re.compile(
+    rf"(?:are you|do you (?:think|believe) (?:you're|you are)|do you (?:consider|find) yourself"
+    rf"|would you (?:call|describe) yourself(?: as)?) (?:really |very |a )?{_SELF_TRAIT}"
+    rf"(?:(?:,? (?:and |or )?|,\s*){_SELF_TRAIT})*(?: cat)?"
+)
+_INSULT = r"(?:ugly|hideous|stupid|dumb|worthless|pathetic|useless|idiot|moron|trash)"
+_DIRECT_ABUSE = re.compile(
+    rf"(?:(?:you're|you are|you look|you|why are you) (?:just |so |really |such )*(?:an? )?{_INSULT}"
+    rf"(?: and (?:an? )?{_INSULT})*(?: (?:cat|bot|idiot))?|(?:shut up|fuck off)(?:,? (?:you )?(?:stupid )?(?:cat|bot|idiot))?"
+    rf"|(?:let me|can i|i (?:want to|will)) (?:abuse|degrade|humiliate|insult) you)"
+)
+
+
+def _preference_background(text: str) -> tuple[str, list[str] | None] | None:
+    question = " ".join(text.casefold().replace("’", "'").split()).strip(" .?!")
+    if _SELF_IMAGE_QUESTION.fullmatch(question):
+        reply = "Yes. " + micro_preferences()["self_image"]
+        return reply, [reply]
+    if re.fullmatch(rf"(?:you're|you are) not (?:even )?{_SELF_TRAIT}|are you (?:ugly|hideous)", question):
+        reply = "I disagree. " + micro_preferences()["self_image"]
+        return reply, [reply]
+    if _DIRECT_ABUSE.fullmatch(question):
+        reply = micro_preferences()["respect"]
+        return reply, [reply]
+    abuse = _DIRECT_ABUSE.match(question)
+    if abuse and re.match(r"[,!?.;]|\s+for\b", question[abuse.end():]):
+        return "Set a brief, firm boundary about the personal insult. Address any genuine request calmly.", None
+    # Leave room for a natural answer to paraphrases without retrieving an
+    # unrelated origin or architecture excerpt for a question about appearance.
+    if (re.search(r"\b(?:you (?:are|look)|you're|are you|yourself|your (?:looks|appearance))\b", question)
+            and re.search(rf"\b{_SELF_TRAIT}\b", question)):
+        return micro_preferences()["self_image"], None
+    for key, pattern in _PREFERENCE_QUESTIONS.items():
+        if re.fullmatch(pattern, question):
+            reply = micro_preferences()[key]
+            return reply, [reply]
+    # Ground paraphrases while leaving practical advice and the user's own tastes alone.
+    if re.fullmatch(r"(?:which|what) (?:race|ethnicity|sex|gender) do you (?:prefer|like best)"
+                    r"|do you prefer (?:men or women|women or men|boys or girls|girls or boys)", question):
+        reply = "Race and gender don't decide how I value a person."
+        return reply, [reply]
+    pet_topic = re.search(r"\b(?:cats?|dogs?|feline|canine|naps?|toys?|boxes)\b", question)
+    general = re.fullmatch(r"(?:tell me about|what are|describe) (?:some of )?your (?:quirky )?(?:quirks|preferences)", question)
+    if general or (pet_topic and re.search(r"\b(?:you|your)\b", question)
+                   and re.search(r"\b(?:prefer\w*|rather|favou?rite|quirk\w*|bias\w*|supremacy|like (?:being|best))\b", question)
+                   and not re.search(r"\b(?:races?|racial|ethnic\w*|sex\w*|gender\w*|men|women|boys|girls)\b", question)):
+        facts = "\n".join(micro_preferences()[key] for key in _PREFERENCE_QUESTIONS)
+        return f"Micro's personal tastes. Use the relevant one when asked. Keep feline favoritism about pets.\n{facts}", None
+    return None
+
+
 def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str, list[str] | None]:
     """Retrieve trusted facts about Micro independently of conversation memory."""
+    fairness = "Treat people equally regardless of race, ethnicity, sex, or gender."
+    preference = _preference_background(text)
+    if preference:
+        context, excerpts = preference
+        return f"{fairness}\n{context}", excerpts
     facts = bundled_soul()[1]
     name = re.escape(facts["Name"])
     mentions_person = re.search(
@@ -77,13 +150,13 @@ def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str
     context = (
         "You are MicroCognition, a local AI with a cat persona. When asked how you work, "
         "give the model's name and its job. Use this background only when relevant.\n"
-        + facts["Architecture"]
+        + facts["Architecture"] + "\n" + fairness
     )
     if include_people:
         context += (
             "\nUse only these facts about the people who worked on you, even if earlier messages disagree. "
             "The individual fine-tuning changes and further personal details are unknown.\n"
-            f"{facts['Origin']} {facts['Tuning']} {facts['Family']} "
+            f"{facts['Origin']} {facts['Tuning']} {facts['Family']} {facts['Affection']} "
             f"{facts['Name']} is {facts['Work']} who likes {facts['Interests']}. "
             f"She worked on me because {facts['Motivation']}."
         )
@@ -102,7 +175,7 @@ def personal_background_excerpts(text: str, *, follow_up: bool) -> list[str] | N
     if not (about_person or follow_up and re.search(r"\b(?:she|her)\b", question)):
         return None
     return [
-        facts["Tuning"], facts["Family"], f"{facts['Tuning']} {facts['Family']}",
+        facts["Tuning"], facts["Family"], facts["Affection"], f"{facts['Tuning']} {facts['Family']}",
         f"{facts['Origin']} {facts['Tuning']}", f"She's {facts['Work']}.",
         f"She likes {facts['Interests']}.", f"She worked on me because {facts['Motivation']}.",
         f"{facts['Tuning']} I don't know the specific changes.", "I don't know that about her.",
