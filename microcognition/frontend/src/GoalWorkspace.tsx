@@ -31,7 +31,6 @@ export function GoalWorkspace({onBack}: {onBack: () => void}) {
   const [list, setList] = useState("");
   const [focus, setFocus] = useState("");
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
   const [link, setLink] = useState("");
   const [prefs, setPrefs] = useState<string | null>(null);
   const sequence = useRef(0);
@@ -115,8 +114,8 @@ export function GoalWorkspace({onBack}: {onBack: () => void}) {
         }}>{title}</button>)}</div>
         <h3>Discuss your goals</h3>
         <form onSubmit={e => {e.preventDefault(); void act(async () => {
-          const result = await goalRequest<{answer: string}>("/discuss", {text: question, focus: focus || null, timezone: zone()});
-          setAnswer(result.answer);
+          await goalRequest("/discuss", {text: question, focus: focus || null, timezone: zone()});
+          setQuestion("");
         });}}>
           <label>Discuss a specific item<select value={focus} onChange={e => setFocus(e.target.value)}><option value="">Whole workspace</option>
             {items.filter(i => i.kind !== "reminder").map(i => <option key={i.id} value={i.id}>{i.title}</option>)}</select></label>
@@ -124,7 +123,8 @@ export function GoalWorkspace({onBack}: {onBack: () => void}) {
             placeholder="What do I need to do today?"/></label>
           <button disabled={busy || !question.trim()}>{busy ? "Working…" : "Ask Micro"}</button>
         </form>
-        {answer && <p className="goal-answer" role="status">{answer}</p>}
+        {data.history.length > 0 && <div role="log" aria-label="Goal discussion">{data.history.map((m, index) =>
+          <p className="goal-answer" key={index}><strong>{m.role === "user" ? "You" : "Micro"}</strong><br/>{m.content}</p>)}</div>}
         {data.proposals.length > 0 && <><h3>Awaiting approval</h3><ul className="goal-items">{data.proposals.map(p =>
           <li key={p.id}><strong>{label(p.edit.operation)} {items.find(i => i.id === p.edit.id)?.title}</strong>
             <dl>{Object.entries(p.edit.values).map(([key, v]) => <div key={key}><dt>{label(key)}</dt><dd>{

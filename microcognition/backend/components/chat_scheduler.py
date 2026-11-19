@@ -153,6 +153,13 @@ class ChatResourceScheduler:
             return self.memory.soul_profile(key)
         return self._ephemeral_profiles.get(key) or SoulProfile()
 
+    def soul_ledger(self, key, operation, risk):
+        ledger = self._load_ledger(key) or ChatLedger(conversation_id=key)
+        return ledger.model_copy(update={
+            "soul_operation": operation, "status": "accepted", "execution_path": "fast",
+            "safety_state": risk, "metrics": ChatMetrics(), "updated_at": time.time(),
+        })
+
     def bootstrap_turn(self, request, previous, risk):
         from backend.components.bootstrap_soul import advance
 
@@ -165,11 +172,7 @@ class ChatResourceScheduler:
         turn = advance(request.text, profile, adjacent=adjacent)
         if turn is None:
             return None
-        ledger = self._load_ledger(key) or ChatLedger(conversation_id=key)
-        ledger = ledger.model_copy(update={
-            "soul_operation": turn.operation, "status": "accepted", "execution_path": "fast",
-            "safety_state": risk, "metrics": ChatMetrics(), "updated_at": time.time(),
-        })
+        ledger = self.soul_ledger(key, turn.operation, risk)
         if self.memory is None:
             self._ephemeral_profiles[key] = turn.profile
             self._save_ledger(ledger)

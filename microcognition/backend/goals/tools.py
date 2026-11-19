@@ -1,5 +1,4 @@
 """Goal registry handlers receive an owner and transaction only from the trusted caller."""
-import json
 from uuid import UUID
 
 from backend.goals.models import Edit, MODELS

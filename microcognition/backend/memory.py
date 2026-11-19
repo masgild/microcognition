@@ -82,10 +82,11 @@ class Memory:
         update = result.pop("_soul_update", None)
         if cancelled or result["status"] not in ("accepted", "clarification", "conversation_ended"):
             return
+        workflow = result.get("chat_workflow") or {}
         self.save(
             key, Conversation.model_validate(result["state"]),
             soul_update=SoulProfile.model_validate(update) if update else None,
-            chat_ledger=result["chat_workflow"]["ledger_snapshot"] if update else None,
+            chat_ledger=workflow.get("ledger_snapshot") if update or workflow.get("skill") == "creator" else None,
         )
 
     def save(self, key, state, *, soul_update=None, chat_ledger=None):
@@ -109,6 +110,7 @@ class Memory:
                 if changed.rowcount != 1:
                     self.soul_profile.cache_clear()
                     raise ValueError("The personality draft changed. Review the latest draft before approving.")
+            if chat_ledger is not None:
                 db.execute(
                     "INSERT OR REPLACE INTO chat_ledger VALUES (?,?,?)",
                     (str(key), json.dumps(chat_ledger), chat_ledger["updated_at"]),

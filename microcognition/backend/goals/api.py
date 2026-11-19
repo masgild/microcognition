@@ -35,6 +35,7 @@ def workspace(request: Request, owner: Owner):
     state = request.app.state
     with transaction(state.memory) as db:
         return {
+            "history": state.memory.read("goal-discussion:" + owner).dialogue_history(),
             "items": snapshot(db, owner), "presets": PRESETS, "preferences": preferences(db, owner),
             "proposals": [json.loads(r[0]) for r in db.execute(
                 "SELECT changes FROM goal_proposals WHERE owner=? ORDER BY rowid DESC", (owner,))],

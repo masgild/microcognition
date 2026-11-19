@@ -50,13 +50,17 @@ def snapshot(db, owner):
     history = {}
     for row in db.execute("SELECT id,day FROM habit_history WHERE owner=? ORDER BY day", (owner,)):
         history.setdefault(row["id"], []).append(row["day"])
+    counts = {}
+    for task in items:
+        if task.get("goal_id"):
+            count = counts.setdefault(task["goal_id"], [0, 0])
+            count[0] += task["completed"]
+            count[1] += 1
     for item in items:
         if item["kind"] == "habit":
             item["history"] = history.get(item["id"], [])
         if item["kind"] == "goal":
-            tasks = [t for t in items if t.get("goal_id") == item["id"]]
-            item["tasks_done"] = sum(t["completed"] for t in tasks)
-            item["tasks_total"] = len(tasks)
+            item["tasks_done"], item["tasks_total"] = counts.get(item["id"], (0, 0))
     return items
 
 

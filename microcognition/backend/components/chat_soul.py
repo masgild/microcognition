@@ -24,47 +24,65 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     facts = _soul_sections()[1]
     name = facts["Name"]
     question = " ".join(text.casefold().replace("’", "'").split()).strip(" .?!")
+    question = re.sub(r"^(?:(?:and|so|please)[, ]+)+", "", question)
+    question = re.sub(r"^(?:can|could|would) you (?:please )?(?:tell me |say )?", "", question)
+    question = re.sub(r"^(?:tell me |do you know )(?=who|what|why|where)", "", question)
+    question = question.replace("who's ", "who is ").replace("what's ", "what is ")
+    # Normalize only references to Micro's own family, not the user's relatives.
     subject = re.search(
-        r"\b(?:your|micro(?:cognition)?'s) (mother(?: figure)?|mom|mum|parents?|"
+        r"\b(?:your|micro(?:cognition)?'s) (mother figure|mother|mom|mum|parents?|"
         r"parental figures?|father|dad|creator|maker|developer|family)\b", question,
     )
-    origin = re.search(
-        r"\b(?:who|that) (?:made|created|built|developed|designed) (?:you|micro(?:cognition)?)"
-        r"(?:$|[?,.]| in the first place\b)|\bwho (?:are|were) you (?:made|created|built) by\b"
-        r"|\bwhy (?:were you|was micro(?:cognition)?) (?:made|created|built|developed)\b", question,
-    )
-    named = re.search(rf"\b(?:is|does|did|was|about|by|know|of) {re.escape(name.casefold())}\b"
-                      rf"|\b{re.escape(name.casefold())}'s\b", question)
-    continuation = follow_up and (re.search(r"\b(?:she|her)\b", question)
-                                  or question in {"tell me more", "what else", "why"})
-    if not (subject or origin or named or continuation):
-        return None
-    if not re.match(r"^(?:(?:please|and|so) )*(?:who|what|which|where|when|why|how|is|are|was|were|"
-                    r"do|does|did|can|could|would|tell|describe|guess|name|give)\b", question):
-        return None
-
-    relation = subject[1] if subject else ""
-    if re.search(r"\b(?:biological|biologically|birth|gave birth)\b", question):
-        return f"{name} made me. She's my mom in my backstory."
-    if re.search(r"\b(?:surname|last name|full name|nationality|ethnicity|workplace|"
-                 r"employer|education|university|college|school|degree|where|how old)\b", question):
-        return "I don't know that about her."
-    if relation in {"father", "dad"} or re.search(r"\b(?:do you have|have you got) a (?:father|dad)\b", question):
-        return f"I don't have a dad. Just {name}."
-    family = f"{name} made me. She's my mom."
-    if relation in {"parents", "parental figures", "family"}:
-        return family
-    if question.startswith("why") or re.search(r"\b(?:motivation|motivated|reason for creating)\b", question):
-        return f"She created MicroCognition because {facts['Motivation']}."
-    if re.search(r"\b(?:interests|hobbies|for fun|(?:she|creator|mom|mother|meryem) (?:like|enjoy))\b", question):
-        return f"She likes {facts['Interests']}."
-    if re.search(r"\b(?:profession|occupation|job|for (?:a living|work)|kind of engineer)\b", question):
-        return f"She's {facts['Work']}."
-    if re.search(r"\b(?:about|describe|tell me more|what else|who is meryem|who's meryem)\b", question):
-        return (f"{family} She's {facts['Work']} who likes {facts['Interests']}. "
-                f"She created MicroCognition because {facts['Motivation']}.")
-    if origin or (relation and re.search(r"\b(?:who|first name|your .+?'s name|name of)\b", question)):
+    project = r"(?:you|micro(?:cognition)?)"
+    built = r"(?:made|created|built|developed|designed)"
+    origin = rf"who (?:originally )?{built} {project}(?: in the first place)?"
+    name_query = rf"(?:{origin}|who (?:are|were) you {built} by|who is (?:the )?creator of micro(?:cognition)?)"
+    if re.fullmatch(name_query, question):
         return f"{name}."
+    motivation = f"She created MicroCognition because {facts['Motivation']}."
+    if re.fullmatch(rf"why (?:were you|was micro(?:cognition)?) {built}", question):
+        return motivation
+    family = f"{name} made me. She's my mom."
+    if re.fullmatch(r"(?:do you have|have you got) (?:a |any )?(?:parents|family|a mom|a mother)", question):
+        return family
+    if re.fullmatch(r"(?:do you have|have you got) a (?:dad|father)", question):
+        return f"I don't have a dad. Just {name}."
+
+    # Match the question against allowed facts. Unknown details (including
+    # premises supplied in the question) never become part of an answer.
+    person = re.escape(name.casefold())
+    if subject:
+        question = question[:subject.start()] + "person" + question[subject.end():]
+    elif re.search(rf"\b{person}\b", question):
+        question = re.sub(rf"\b{person}\b", "person", question)
+    elif follow_up and (re.search(r"\b(?:she|her)\b", question)
+                        or question in {"tell me more", "what else", "why"}):
+        pass
+    else:
+        return None
+    if not re.match(r"(?:who|what|which|where|when|why|how|is|are|was|were|do|does|did|"
+                    r"tell|describe|guess|name|give|what else)\b", question):
+        return None
+    relation = subject[1] if subject else ""
+    if re.fullmatch(r"who (?:is|are|was|were) person|what is (?:person's|her) (?:first )?name"
+                    r"|what is the (?:first )?name of person|(?:name|tell me the name of) person", question):
+        if relation in {"father", "dad"}:
+            return f"I don't have a dad. Just {name}."
+        if relation in {"parents", "parental figures", "family"} or not subject and question == "who is person":
+            return family
+        return f"{name}."
+    if re.fullmatch(r"why(?: did (?:person|she) (?:make|create|build|develop|design) (?:you|micro(?:cognition)?))?"
+                    r"|what motivated (?:person|her) to (?:make|build|create) (?:you|microcognition)", question):
+        return motivation
+    if re.fullmatch(r"what (?:does (?:person|she) (?:like|enjoy)(?: (?:to do|for fun))?"
+                    r"|are (?:person's|her) (?:interests|hobbies))", question):
+        return f"She likes {facts['Interests']}."
+    if re.fullmatch(r"what (?:does (?:person|she) do(?: for (?:a living|work))?"
+                    r"|is (?:person's|her) (?:profession|occupation|job))", question):
+        return f"She's {facts['Work']}."
+    if re.fullmatch(r"(?:tell me (?:more |a bit |something )?about|what (?:do you|can you tell me you) know about"
+                    r"|what can you tell me about|describe) (?:person|her)|tell me more|what else", question):
+        return f"{family} She's {facts['Work']} who likes {facts['Interests']}. {motivation}"
     return "I don't know that about her."
 
 

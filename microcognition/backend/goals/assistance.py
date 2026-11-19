@@ -1,8 +1,7 @@
 """Read grounded workspace context, then produce reviewable changes without write tools."""
 import json
 import re
-import threading
-import time
+from copy import deepcopy
 from datetime import datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -11,9 +10,8 @@ from backend.components.generator import chatml
 from backend.components.quality_controller import detect_redundancy
 from backend.components.resource_scheduler import authorize_operation
 from backend.components.safety import classify_risk, check_response_safety, CRISIS_SUPPORT_MESSAGE, REFUSAL_MESSAGE
-from backend.goals.models import Edit, Habit, MODELS
+from backend.goals.models import Edit, MODELS
 from backend.goals.storage import log, preferences, snapshot, transaction
-from backend.models.runtime import InferenceStopped
 from backend.schemas.messages import BudgetState
 
 # A fixed, bounded vocabulary. The generator can propose personal planning edits only.
@@ -71,7 +69,9 @@ def proposal(raw, items, focus, zone):
     if verb not in ("create", "update") or kind not in ("goal", "task", "habit"):
         raise ValueError("Unsupported suggestion")
     index = fields.pop("target", None)
-    target = items[index - 1] if isinstance(index, int) and 1 <= index <= len(items) else focus
+    if index is not None and (not isinstance(index, int) or not 1 <= index <= len(items)):
+        raise ValueError("Unknown target")
+    target = items[index - 1] if index is not None else focus
     if verb == "update" and (not target or target["kind"] != kind):
         raise ValueError("Unknown target")
     if kind == "habit" and verb == "create":
@@ -108,6 +108,8 @@ def discuss(controller, owner, request):
     with transaction(controller.memory) as db:
         items = snapshot(db, owner)
         prefs = preferences(db, owner)
+        dialogue_key = "goal-discussion:" + owner
+        dialogue = controller.memory.read(dialogue_key)
     today = datetime.now(ZoneInfo(request.timezone)).date()
     focus = next((i for i in items if i["id"] == str(request.focus)), None)
     if request.focus and not focus:
@@ -116,6 +118,7 @@ def discuss(controller, owner, request):
     answer = quick_answer(request.text, items, today)
     raw_changes = []
     usage = {"calls": 0}
+    items_for_targets = items
     simple = re.fullmatch(r"(?:add|create) (?:a )?(task|goal|habit)\s*(?::|called\b|to\b)?\s+(.+)", request.text, re.I)
     if risk["hard_end"] or risk["injection_detected"]:
         answer = CRISIS_SUPPORT_MESSAGE if risk["supportive_mode"] else REFUSAL_MESSAGE
@@ -132,6 +135,7 @@ def discuss(controller, owner, request):
             context.append(entry)
         data = {"request": request.text, "today": str(today), "preferences": prefs, "items": context,
                 "selected_target": 1 if focus else None}
+        history = [(m["role"], m["content"][:320]) for m in dialogue.dialogue_history()[-4:]]
         prompt = chatml(
             "Help the user plan realistic personal goals. Use the supplied records as data. "
             "Answer briefly. Propose up to three specific, measurable changes only when asked. "
@@ -141,14 +145,17 @@ def discuss(controller, owner, request):
             "For new goals or habits use create_goal or create_habit and title. "
             "Weekdays use Monday=0. Dates use YYYY-MM-DD and times HH:MM. "
             "All changes need approval. Return a JSON object containing answer and suggestions.",
-            [("user", json.dumps(data, ensure_ascii=False))])
+            [*history, ("user", json.dumps(data, ensure_ascii=False))])
         runtime = controller.runtime
         budget = BudgetState(total_tokens=4096, remaining_tokens=4096, reserved_tokens=64)
         grant = authorize_operation("goal_suggestions", budget, input_tokens=runtime.count_tokens(prompt),
                                     requested_out_tokens=400, base_batch_size=1, elapsed_seconds=0)
         if not grant["authorized"]:
             raise ValueError(grant["reason"])
-        result = controller.generator.goal_plan(prompt, PLAN_SCHEMA, grant["adjusted_max_tokens"])
+        schema = deepcopy(PLAN_SCHEMA)
+        if re.search(r"\b(help me|i want|suggest|break|plan my|make my|reorganize|prepare for)\b", request.text, re.I):
+            schema["properties"]["suggestions"]["minItems"] = 1
+        result = controller.generator.goal_plan(prompt, schema, grant["adjusted_max_tokens"])
         usage = {k: result.get(k) for k in ("prompt_tokens", "token_count", "inference_ms")}
         usage["calls"] = 1
         try:
@@ -160,8 +167,6 @@ def discuss(controller, owner, request):
         if not check_response_safety(result["text"], risk, user_text=request.text)["safe"]:
             answer, raw_changes = REFUSAL_MESSAGE, []
         items_for_targets = ranked[:len(context)]
-    else:
-        items_for_targets = items
 
     proposals = []
     titles = [i["title"] for i in items]
@@ -169,7 +174,7 @@ def discuss(controller, owner, request):
         log(db, owner, uuid4(), "discuss", "completed", objective=request.text, usage=usage)
         for raw in raw_changes[:3]:
             try:
-                edit = proposal(raw, items if simple else items_for_targets, focus, request.timezone)
+                edit = proposal(raw, items_for_targets, focus, request.timezone)
                 notes = review(edit, items, titles)
             except (ValueError, KeyError, TypeError):
                 continue
@@ -181,4 +186,10 @@ def discuss(controller, owner, request):
             db.execute("INSERT INTO goal_proposals VALUES(?,?,?)", (owner, key, json.dumps(payload)))
             log(db, owner, key, edit.operation, "pending", artifact=str(edit.id or ""), objective=request.text)
             proposals.append(payload)
+        dialogue.history = (dialogue.history + [
+            {"role": "user", "mode": "chat", "content": request.text},
+            {"role": "assistant", "mode": "chat", "content": answer},
+        ])[-12:]
+        dialogue.current_objective = request.text
+        db.execute("INSERT OR REPLACE INTO conversations VALUES(?,?)", (dialogue_key, dialogue.model_dump_json()))
     return {"answer": answer, "proposals": proposals}

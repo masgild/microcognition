@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
-from backend.components.chat_soul import asks_assistant_name, wants_bootstrap
+from backend.components.chat_soul import asks_assistant_name, creator_reply, wants_bootstrap
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
 from backend.components.evaluator import (
@@ -186,42 +186,56 @@ class Orchestrator:
                 chat_workflow=None,
             )
         name_answer = None
+        creator_answer = None
+        last_message = previous.history[-1] if previous.history else {}
         if mode == "chat":
             profile = self.chat_scheduler.soul_profile(str(request.conversation_id))
             text = profile.addressed_request(text)
             if asks_assistant_name(text):
                 name_answer = profile.name
+            else:
+                creator_answer = creator_reply(text, follow_up=last_message.get("skill") == "creator")
             chat_request = request.model_copy(update={"text": text})
             policy = {
                 **policy,
                 "personality": profile.document,
                 "instruction": f"Your name is {profile.name}. {policy['instruction']}",
             }
-        last_message = previous.history[-1] if previous.history else {}
-        if mode == "chat" and name_answer is None and (wants_bootstrap(text) or last_message.get("skill") == "bootstrap"):
+        if mode == "chat" and name_answer is None and (creator_answer or wants_bootstrap(text) or last_message.get("skill") == "bootstrap"):
             risk = classify_risk(text)
             if risk["risk_level"] == "low" and not cancel.is_set():
-                step = self.chat_scheduler.bootstrap_turn(chat_request, previous, risk)
-                if step:
-                    turn, ledger = step
+                update = {}
+                if creator_answer:
+                    reply = creator_answer
+                    operation = "creator"
+                    metadata = {"skill": "creator"}
+                    ledger = self.chat_scheduler.soul_ledger(str(request.conversation_id), operation, risk)
+                else:
+                    step = self.chat_scheduler.bootstrap_turn(chat_request, previous, risk)
+                    reply = None
+                    if step:
+                        turn, ledger = step
+                        reply, operation = turn.reply, turn.operation
+                        metadata = {"skill": "bootstrap", "revision": turn.profile.revision}
+                        update["_soul_update"] = turn.profile.model_dump(mode="json")
+                if reply:
                     # Keep the preceding task, its objective and topic available for resumption.
                     state = previous.model_copy(deep=True)
                     state.active_mode = mode
                     state.status = "accepted"
-                    for role, content in (("user", request.text), ("assistant", turn.reply)):
-                        state.history.append(dict(role=role, content=content, mode="chat",
-                                                  skill="bootstrap", revision=turn.profile.revision))
-                    event("ChatScheduler", "Bootstrap Soul", {"operation": turn.operation})
+                    for role, content in (("user", request.text), ("assistant", reply)):
+                        state.history.append(dict(role=role, content=content, mode="chat", **metadata))
+                    event("ChatScheduler", "SOUL reply", {"operation": operation})
                     action("ACCEPT_RESPONSE")
                     action("STOP")
                     return dict(
-                        state=state.model_dump(), status=state.status, response=turn.reply,
+                        state=state.model_dump(), status=state.status, response=reply,
                         trace=trace, decisions=decisions, counts=counts,
                         elapsed_ms=(time.perf_counter() - start) * 1000,
-                        chat_workflow={"execution_path": "fast", "skill": "bootstrap",
-                                       "operation": turn.operation, "ledger_snapshot": ledger.model_dump()},
+                        chat_workflow={"execution_path": "fast", "skill": metadata["skill"],
+                                       "operation": operation, "ledger_snapshot": ledger.model_dump()},
                         email_workflow=None, generation=None,
-                        _soul_update=turn.profile.model_dump(mode="json"),
+                        **update,
                     )
         future = interpret() if (variant != "direct" and self.interpreter is not None) else None
         event(

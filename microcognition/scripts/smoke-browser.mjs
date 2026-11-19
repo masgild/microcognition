@@ -10,7 +10,7 @@ const { chromium } = createRequire(
 )("playwright");
 const dist = fileURLToPath(new URL("../frontend/dist/", import.meta.url));
 const prefix = "/microcognition/";
-const tools = ["Write emails", "Chat", "Analyze", "Create dataset"];
+const tools = ["Write emails", "Chat", "Analyze", "Create dataset", "Help Me Set Goals"];
 const mime = {
   ".js": "text/javascript",
   ".css": "text/css",
@@ -68,6 +68,9 @@ try {
     for (const name of tools)
       assert.equal(await page.getByRole("button", { name, exact: true }).isVisible(), true);
     assert.equal(await page.getByText("Settings", { exact: true }).count(), 0);
+    await page.getByRole("button", { name: "Help Me Set Goals", exact: true }).click();
+    await page.getByRole("heading", { name: "Help Me Set Goals", exact: true }).waitFor();
+    await home();
     await page.getByRole("button", { name: "Write emails", exact: true }).click();
     await page.getByRole("heading", { name: "Write emails", exact: true }).waitFor();
     await page.getByText("Backend unavailable", { exact: true }).waitFor();

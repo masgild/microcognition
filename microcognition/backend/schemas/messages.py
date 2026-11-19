@@ -291,5 +291,5 @@ class Conversation(BaseModel):
     history: list[dict] = Field(default_factory=list)
 
     def dialogue_history(self):
-        """Visible bootstrap exchanges are control turns, outside task context."""
-        return [message for message in self.history if message.get("skill") != "bootstrap"]
+        """Keep SOUL exchanges in the transcript, outside task memory and compaction."""
+        return [message for message in self.history if message.get("skill") not in ("bootstrap", "creator")]
