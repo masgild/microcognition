@@ -5,7 +5,6 @@ from functools import lru_cache
 from pathlib import Path
 
 from backend.components.chat_soul import SoulProfile
-
 from backend.schemas.messages import Conversation, DatasetJob
 
 
@@ -64,6 +63,17 @@ class Memory:
                 "SELECT state FROM conversations WHERE id=?", (str(key),)
             ).fetchone()
         return Conversation.model_validate_json(row[0]) if row else Conversation()
+
+    def commit_turn(self, key, result, *, cancelled=False):
+        """Commit an accepted turn and its proposed profile transition together."""
+        update = result.pop("_soul_update", None)
+        if cancelled or result["status"] not in ("accepted", "clarification", "conversation_ended"):
+            return
+        self.save(
+            key, Conversation.model_validate(result["state"]),
+            soul_update=SoulProfile.model_validate(update) if update else None,
+            chat_ledger=result["chat_workflow"]["ledger_snapshot"] if update else None,
+        )
 
     def save(self, key, state, *, soul_update=None, chat_ledger=None):
         with closing(self.connect()) as db, db:

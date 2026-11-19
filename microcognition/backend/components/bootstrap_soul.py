@@ -105,7 +105,7 @@ def extract_rules(text: str) -> dict[str, str]:
             found["Language"] = f"Reply in {match.group().title()}."
     name = re.search(r"\b(?:call yourself|your name (?:is|should be)) ([^\W\d_][\w'-]{0,23})(?=[.,!?]|$| and\b)", text, re.I)
     if name:
-        found["Name"] = f"{name[1]}, a conversational AI."
+        found["Name"] = f"{name[1]}."
     return found
 
 
@@ -183,8 +183,6 @@ def advance(text: str, profile: SoulProfile, *, adjacent: bool) -> BootstrapTurn
             if re.search(r"\b(?:" + field + r")\b", text, re.I):
                 updated.draft = SoulDraft(document=doc, phase=focus, guided=False, answered=answered)
                 return turn(PHASES[focus][1], "asked")
-    if draft and phase in PHASES and token in SKIP:
-        answered.update(PHASES[phase][0])
     guided = broad_setup or (draft and draft.guided and phase != "review")
     # A focused edit or a rich initial answer can be reviewed immediately.
     if guided and token not in FINISH and not reset and not (rules and (requested or len(rules) >= 3 or (len(answered) >= 3 and "Role" in answered))):

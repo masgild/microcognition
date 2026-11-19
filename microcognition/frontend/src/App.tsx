@@ -225,6 +225,7 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
     setError("");
     setRun(null);
     try {
+      const previous = history.at(-1);
       const result = await provider.turn(
         id,
         mode,
@@ -232,7 +233,9 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
         { ...effectiveSettings, ...decoding[mode] },
         ctl.signal,
         form,
-        options,
+        mode === "chat" && previous?.skill === "bootstrap"
+          ? { ...options, soulRevision: previous.revision }
+          : options,
       );
       setRun(result);
       if (result.status === "conversation_ended" || isHarmfulRequest(trimmed)) {

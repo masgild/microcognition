@@ -223,6 +223,7 @@ class Request(BaseModel):
     text: str = Field(min_length=1, max_length=14000)
     settings: Settings = Field(default_factory=Settings)
     form: EmailForm | AnalysisForm | DatasetForm | None = Field(None, discriminator="mode")
+    soul_revision: int | None = Field(None, ge=0)
     regenerate: bool = False
     variation: int = Field(0, ge=0, le=100)
 

@@ -96,6 +96,8 @@ export type DatasetExport = {
   manifest: Record<string, unknown>;
 };
 export type HistoryItem = {
+  skill?: string;
+  revision?: number;
   role: "assistant" | "user";
   content: string;
   source?: string;
@@ -180,7 +182,7 @@ export interface InferenceProvider {
     settings: Settings,
     signal: AbortSignal,
     form?: FormOptions,
-    options?: { regenerate?: boolean; variation?: number },
+    options?: { regenerate?: boolean; variation?: number; soulRevision?: number },
   ): Promise<Run>;
 }
 
@@ -261,6 +263,7 @@ export function localProvider(base: string): InferenceProvider {
           text,
           settings,
           form,
+          ...(options?.soulRevision !== undefined ? { soul_revision: options.soulRevision } : {}),
           ...(options?.regenerate ? { regenerate: true } : {}),
           ...(options?.variation ? { variation: options.variation } : {}),
         }),

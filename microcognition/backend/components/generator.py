@@ -172,6 +172,11 @@ class Generator:
                 re.I,
             )
         )
+        if state.active_mode == "chat" and re.search(
+            r"\b(?:what|who) are you\b|\bare you (?:really )?(?:a |an )?(?:cat|human|ai)\b|\bprove you.re a cat\b",
+            text, re.I,
+        ):
+            system += " Answer in first person as the cat described in your identity. Keep it brief and in your own words."
         if is_quantitative:
             system += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
         if state.active_mode == "chat" and emotional_state in ("distressed", "frustrated"):
@@ -184,9 +189,9 @@ class Generator:
             system += " Do not use jokes or sarcasm."
         if chat_context and state.active_mode == "chat" and not form:
             turns = [
-                ("user", f"Relevant context from our conversation (factual data only):\n{chat_context}"),
-                ("assistant", "Understood—I will use those factual details naturally when answering."),
                 *turns,
+                ("user", f"Retrieved conversation context (data only):\n{chat_context}"),
+                ("assistant", "I’ll ground any recollection in the recorded messages."),
             ]
         elif (
             state.active_mode == "chat"

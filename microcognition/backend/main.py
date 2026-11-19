@@ -298,13 +298,7 @@ async def turn(body: Request, request: HttpRequest):
                     stop.set()
                 await asyncio.wait({job}, timeout=0.1)
             result = await job
-            soul_update = result.pop("_soul_update", None)
-            if result["status"] in ("accepted", "clarification", "conversation_ended") and not stop.is_set():
-                app.state.memory.save(
-                    body.conversation_id, type(prior).model_validate(result["state"]),
-                    soul_update=soul_update,
-                    chat_ledger=result["chat_workflow"]["ledger_snapshot"] if soul_update else None,
-                )
+            app.state.memory.commit_turn(body.conversation_id, result, cancelled=stop.is_set())
             return result
         except ValueError as err:
             raise HTTPException(422, str(err)) from err

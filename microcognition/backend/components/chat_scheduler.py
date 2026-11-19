@@ -159,6 +159,8 @@ class ChatResourceScheduler:
         key = str(request.conversation_id)
         profile = self.soul_profile(key)
         last = previous.history[-1] if previous.history else {}
+        if request.soul_revision is not None and request.soul_revision != profile.revision:
+            raise ValueError("This SOUL draft has changed. Refresh the conversation to review the current version.")
         adjacent = last.get("skill") == "bootstrap" and last.get("revision") == profile.revision
         turn = advance(request.text, profile, adjacent=adjacent)
         if turn is None:
@@ -271,12 +273,13 @@ class ChatResourceScheduler:
         # 2. Thread transitions, reference resolution & emotional state
         emotional_state = detect_emotional_state(text)
         transition = classify_topic_transition(text, prior_store)
+        history_window = 80 if transition["transition"] == "return_to_topic" else 6
         ref_res = TOOL_REGISTRY.invoke(
             "chat_resolve_references",
             {
                 "text": text,
                 "store": prior_store.model_dump() if prior_store else None,
-                "recent_history": previous.dialogue_history()[-6:],
+                "recent_history": previous.dialogue_history()[-history_window:],
             },
         )
         resolution = dict(ref_res.data)

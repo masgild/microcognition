@@ -203,7 +203,7 @@ class Orchestrator:
                         chat_workflow={"execution_path": "fast", "skill": "bootstrap",
                                        "operation": turn.operation, "ledger_snapshot": ledger.model_dump()},
                         email_workflow=None, generation=None,
-                        _soul_update=turn.profile,
+                        _soul_update=turn.profile.model_dump(mode="json"),
                     )
         future = interpret() if (variant != "direct" and self.interpreter is not None) else None
         event(
