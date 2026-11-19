@@ -225,3 +225,4 @@ def compose_skill_guidance(skills: list[EmailSkill], *, max_chars: int = 420) ->
         parts.append(snippet)
         total += len(snippet) + 1
     return " ".join(parts)[:max_chars].strip()
+

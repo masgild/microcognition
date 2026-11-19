@@ -196,14 +196,14 @@ class EmailQualityController:
 
         # 6b. Proofreading (gdellis/Agent-Skills: placeholders, repeated words, punctuation)
         proof_res = TOOL_REGISTRY.invoke("email_proofread", {"draft": text}).data
-        dimensions["proofreading"] = {
+        dimensions["clarity"]["proofreading"] = {
             "passed": bool(proof_res.get("passed", True)),
             "issues": proof_res.get("issues", []),
         }
         for p_issue in proof_res.get("issues", []):
             issues.append(
                 {
-                    "dimension": "proofreading",
+                    "dimension": "clarity",
                     "severity": p_issue.get("severity", "minor"),
                     "message": p_issue.get("message", "Proofreading issue detected."),
                 }
@@ -216,14 +216,14 @@ class EmailQualityController:
             "email_check_compliance",
             {"draft": text, "is_reply": is_reply, "is_commercial": is_commercial},
         ).data
-        dimensions["compliance_and_copy"] = {
+        dimensions["constraint_compliance"]["compliance_and_copy"] = {
             "passed": bool(comp_res.get("passed", True)),
             "issues": comp_res.get("issues", []),
         }
         for c_issue in comp_res.get("issues", []):
             issues.append(
                 {
-                    "dimension": "compliance_and_copy",
+                    "dimension": "constraint_compliance",
                     "severity": c_issue.get("severity", "minor"),
                     "message": c_issue.get("message", "Compliance or copywriting issue."),
                 }
