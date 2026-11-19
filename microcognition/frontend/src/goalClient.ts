@@ -1,0 +1,55 @@
+export type Kind = "goal" | "habit" | "task" | "reminder";
+export type Fields = {
+  title: string; category?: string; description?: string; deadline?: string | null;
+  priority?: string; progress?: number; status?: string; list_name?: string;
+  goal_id?: string | null; depends_on?: string | null; completed?: boolean;
+  frequency?: string; days?: number[]; timezone?: string; target_time?: string | null;
+  enabled?: boolean; channel?: string; include_title?: boolean; item_id?: string | null;
+  quiet_start?: string | null; quiet_end?: string | null;
+};
+export type Item = Fields & {
+  id: string; revision: number; kind: Kind; history?: string[]; tasks_done?: number; tasks_total?: number;
+};
+export type Proposal = {id: string; notes: string[]; edit: {
+  operation: string; id?: string; values: Partial<Fields>;
+}};
+export type Workspace = {
+  items: Item[]; presets: Record<string, string[]>; preferences: string; proposals: Proposal[];
+  telegram: {connected: boolean; available: boolean};
+  deliveries: {id: string; day: string; status: string; message: string; channel: string}[];
+};
+
+export function backendAddress(): string {
+  return sessionStorage.getItem("mc-inference-origin") || import.meta.env.VITE_BACKEND_URL ||
+    (location.hostname.endsWith(".github.io") ? "" : location.origin);
+}
+
+export async function goalRequest<T>(path: string, body?: unknown, method?: string): Promise<T> {
+  const address = backendAddress();
+  if (!address) throw new Error("Connect your inference backend in Settings in one of the other workspaces.");
+  const base = new URL(address);
+  if (!["http:", "https:"].includes(base.protocol)) throw new Error("Invalid backend address.");
+  if (!base.pathname.endsWith("/")) base.pathname += "/";
+  const storageKey = "mc-goal-key:" + base.href;
+  let token = localStorage.getItem(storageKey);
+  if (!token) {
+    token = Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem(storageKey, token);
+  }
+  const response = await fetch(new URL("api/goals" + path, base), {
+    method: method ?? (body === undefined ? "GET" : "POST"),
+    headers: {Authorization: "Bearer " + token, ...(body === undefined ? {} : {"Content-Type": "application/json"})},
+    cache: "no-store", redirect: "error", body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.headers.get("content-type")?.includes("application/json"))
+    throw new Error("The goal service is unavailable. Check your backend address in Settings.");
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The service could not accept this request.");
+  return data as T;
+}
+
+export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const localDay = (timezone: string) => new Intl.DateTimeFormat("sv-SE", {
+  timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+}).format(new Date());

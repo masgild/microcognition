@@ -198,7 +198,7 @@ class Orchestrator:
                 "instruction": f"Your name is {profile.name}. {policy['instruction']}",
             }
         last_message = previous.history[-1] if previous.history else {}
-        if mode == "chat" and (wants_bootstrap(text) or last_message.get("skill") == "bootstrap"):
+        if mode == "chat" and name_answer is None and (wants_bootstrap(text) or last_message.get("skill") == "bootstrap"):
             risk = classify_risk(text)
             if risk["risk_level"] == "low" and not cancel.is_set():
                 step = self.chat_scheduler.bootstrap_turn(chat_request, previous, risk)

@@ -125,6 +125,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(state["generation_objective"], "what's your name?")
             self.assertEqual(result["response"], name)
             self.assertEqual(result["counts"]["generations"], 0)
+            self.assertEqual(self.say(f"What should I call you, {name}?")["response"], name)
 
             addressed = self.say(f"{name}, tell me more.")
             self.assertEqual(addressed["state"]["current_interpretation"]["dialogue_act"], "continuation")

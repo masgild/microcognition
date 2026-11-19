@@ -8,8 +8,64 @@ from pydantic import BaseModel, Field
 
 
 @lru_cache(maxsize=1)
+def _soul_sections() -> tuple[str, dict[str, str]]:
+    source = (Path(__file__).resolve().parents[2] / "configs/SOUL.md").read_text()
+    persona, creator = source.split("\n## Creator\n", 1)
+    return persona.strip(), dict(re.findall(r"^- (\w+): (.+)$", creator, re.M))
+
+
 def default_soul() -> str:
-    return (Path(__file__).resolve().parents[2] / "configs/SOUL.md").read_text().strip()
+    """Only the editable persona goes into a conversation's SOUL draft."""
+    return _soul_sections()[0]
+
+
+def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
+    """Answer from the shared backstory. Never use chat memories to fill in a detail."""
+    facts = _soul_sections()[1]
+    name = facts["Name"]
+    question = " ".join(text.casefold().replace("’", "'").split()).strip(" .?!")
+    subject = re.search(
+        r"\b(?:your|micro(?:cognition)?'s) (mother(?: figure)?|mom|mum|parents?|"
+        r"parental figures?|father|dad|creator|maker|developer|family)\b", question,
+    )
+    origin = re.search(
+        r"\b(?:who|that) (?:made|created|built|developed|designed) (?:you|micro(?:cognition)?)"
+        r"(?:$|[?,.]| in the first place\b)|\bwho (?:are|were) you (?:made|created|built) by\b"
+        r"|\bwhy (?:were you|was micro(?:cognition)?) (?:made|created|built|developed)\b", question,
+    )
+    named = re.search(rf"\b(?:is|does|did|was|about|by|know|of) {re.escape(name.casefold())}\b"
+                      rf"|\b{re.escape(name.casefold())}'s\b", question)
+    continuation = follow_up and (re.search(r"\b(?:she|her)\b", question)
+                                  or question in {"tell me more", "what else", "why"})
+    if not (subject or origin or named or continuation):
+        return None
+    if not re.match(r"^(?:(?:please|and|so) )*(?:who|what|which|where|when|why|how|is|are|was|were|"
+                    r"do|does|did|can|could|would|tell|describe|guess|name|give)\b", question):
+        return None
+
+    relation = subject[1] if subject else ""
+    if re.search(r"\b(?:biological|biologically|birth|gave birth)\b", question):
+        return f"{name} made me. She's my mom in my backstory."
+    if re.search(r"\b(?:surname|last name|full name|nationality|ethnicity|workplace|"
+                 r"employer|education|university|college|school|degree|where|how old)\b", question):
+        return "I don't know that about her."
+    if relation in {"father", "dad"} or re.search(r"\b(?:do you have|have you got) a (?:father|dad)\b", question):
+        return f"I don't have a dad. Just {name}."
+    family = f"{name} made me. She's my mom."
+    if relation in {"parents", "parental figures", "family"}:
+        return family
+    if question.startswith("why") or re.search(r"\b(?:motivation|motivated|reason for creating)\b", question):
+        return f"She created MicroCognition because {facts['Motivation']}."
+    if re.search(r"\b(?:interests|hobbies|for fun|(?:she|creator|mom|mother|meryem) (?:like|enjoy))\b", question):
+        return f"She likes {facts['Interests']}."
+    if re.search(r"\b(?:profession|occupation|job|for (?:a living|work)|kind of engineer)\b", question):
+        return f"She's {facts['Work']}."
+    if re.search(r"\b(?:about|describe|tell me more|what else|who is meryem|who's meryem)\b", question):
+        return (f"{family} She's {facts['Work']} who likes {facts['Interests']}. "
+                f"She created MicroCognition because {facts['Motivation']}.")
+    if origin or (relation and re.search(r"\b(?:who|first name|your .+?'s name|name of)\b", question)):
+        return f"{name}."
+    return "I don't know that about her."
 
 
 class SoulDraft(BaseModel):
@@ -37,13 +93,19 @@ class SoulProfile(BaseModel):
             r"(?P<request>\S.*)$",
             text, re.I | re.S,
         )
-        return match["request"] if match else text
+        request = match["request"] if match else text
+        # A trailing name in a comparison or list can be one of the options.
+        suffix = re.search(rf",\s*{re.escape(self.name)}[?!.]*\s*$", request, re.I)
+        if suffix and asks_assistant_name(request[:suffix.start()]):
+            return request[:suffix.start()] + "?"
+        return request
 
 
 def asks_assistant_name(text: str) -> bool:
     return bool(re.fullmatch(
-        r"\s*(?:what(?:['’]s| is) your name|what (?:are you called|should I call you)"
-        r"|(?:please )?tell me your name)\s*[?!.]*\s*", text, re.I,
+        r"\s*(?:what(?:['’]s| is) your name(?: again)?|what (?:are you called|(?:should|can) I call you)"
+        r"|(?:please |(?:can|could) you )?tell me your name|do you (?:know|remember) your name)"
+        r"\s*[?!.]*\s*", text, re.I,
     ))
 
 

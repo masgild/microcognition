@@ -23,6 +23,8 @@ from backend.components.dataset_runner import (
 from backend.components.orchestrator import DEFAULTS, POLICIES, Orchestrator
 from backend.components.pdf_pipeline import ingest_pdf
 from backend.components.tool_registry import TOOL_REGISTRY
+from backend.goals.api import router as goal_router
+from backend.goals.reminders import ReminderWorker, configured_bot
 from backend.memory import Memory
 from backend.models.runtime import ROOT, Runtime
 from backend.schemas.messages import (
@@ -47,18 +49,26 @@ async def lifespan(app):
     )
     app.state.controller = Orchestrator(runtime, memory=app.state.memory)
     app.state.lock = asyncio.Lock()
-    yield
-    app.state.controller.close()
-    runtime.llm.close()
+    app.state.goal_bot = configured_bot()
+    worker = ReminderWorker(app.state.memory, app.state.goal_bot)
+    worker.thread.start()
+    try:
+        yield
+    finally:
+        worker.stop.set()
+        await asyncio.to_thread(worker.thread.join)
+        app.state.controller.close()
+        runtime.llm.close()
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(goal_router)
 origins = [s for s in os.getenv("MICROCOGNITION_ORIGINS", "").split(",") if s]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type", "X-Filename"],
+    allow_headers=["Content-Type", "X-Filename", "Authorization"],
 )
 
 

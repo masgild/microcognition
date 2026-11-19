@@ -12,6 +12,8 @@ import {
 } from "./localProvider";
 import type { Mode } from "./workspace";
 
+import { GoalWorkspace } from "./GoalWorkspace";
+import { backendAddress } from "./goalClient";
 import { BinaryLogo } from "./BinaryLogo";
 import { DatasetWorkspace } from "./DatasetWorkspace";
 import { TaskForm } from "./TaskForm";
@@ -46,6 +48,7 @@ const labels: Record<string, string> = {
 
 export default function App() {
   const [home, setHome] = useState(true);
+  const [goals, setGoals] = useState(false);
   const [visited, setVisited] = useState(false);
   const [mode, setMode] = useState<Mode>("chat");
   const homeButtons = useRef<HTMLDivElement>(null);
@@ -57,6 +60,7 @@ export default function App() {
   }
 
   function returnHome() {
+    setGoals(false);
     setHome(true);
     requestAnimationFrame(() => homeButtons.current?.querySelector<HTMLButtonElement>("button")?.focus());
   }
@@ -77,10 +81,14 @@ export default function App() {
                 <span>{MODE_LABELS[item]}</span>
               </button>
             ))}
+            <button className="mode-button" onClick={() => { setGoals(true); setHome(false); }}>
+              <span>Help Me Set Goals</span>
+            </button>
           </div>
         </div>
       </main>
-      {visited && <ToolWorkspace mode={mode} hidden={home} onBack={returnHome} />}
+      {goals && <GoalWorkspace onBack={returnHome} />}
+      {visited && <ToolWorkspace mode={mode} hidden={home || goals} onBack={returnHome} />}
     </>
   );
 }
@@ -99,12 +107,7 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
   }
 
   const [focused, setFocused] = useState(false);
-  const [address, setAddress] = useState(
-    () =>
-      sessionStorage.getItem("mc-inference-origin") ||
-      import.meta.env.VITE_BACKEND_URL ||
-      (location.hostname.endsWith(".github.io") ? "" : location.origin),
-  );
+  const [address, setAddress] = useState(backendAddress);
   const [endpoint, setEndpoint] = useState(address);
   const [attempt, setAttempt] = useState(0);
   const provider = useMemo(() => {
