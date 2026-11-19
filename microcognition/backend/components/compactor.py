@@ -51,7 +51,7 @@ def compact_chat_context(
     prev_result: dict | None = None,
 ) -> dict | None:
     """Compact older uncompacted chat turns into state.chat_summary when near capacity."""
-    chat_msgs = [m for m in state.history if m.get("mode") == "chat"]
+    chat_msgs = [m for m in state.dialogue_history() if m.get("mode") == "chat"]
     compacted_idx = min(max(0, getattr(state, "chat_compacted_count", 0)), len(chat_msgs))
     uncompacted = chat_msgs[compacted_idx:]
     if len(uncompacted) <= 2:

@@ -19,6 +19,7 @@ from backend.components.chat_knowledge import (
 )
 from backend.components.chat_quality import ChatQualityController
 from backend.components.tool_registry import TOOL_REGISTRY
+from backend.components.chat_soul import SoulProfile
 from backend.components.chat_tools import format_chat_response
 from backend.components.compactor import compact_chat_context
 from backend.components.resource_scheduler import read_system_resources
@@ -76,6 +77,7 @@ class ChatLedger(BaseModel):
     token_consumption: int = 0
     remaining_budget: int = 24000
     metrics: ChatMetrics = Field(default_factory=ChatMetrics)
+    soul_operation: str | None = None
     updated_at: float = Field(default_factory=time.time)
 
 
@@ -142,8 +144,34 @@ class ChatResourceScheduler:
         self.generator = generator
         self.memory = memory
         self.quality = ChatQualityController(evaluator, max_revisions=1)
+        self._ephemeral_profiles: dict[str, SoulProfile] = {}
         self._ephemeral_knowledge: dict[str, ChatKnowledgeStore] = {}
         self._ephemeral_ledgers: dict[str, ChatLedger] = {}
+
+    def soul_profile(self, key: str) -> SoulProfile:
+        if self.memory is not None:
+            return self.memory.soul_profile(key)
+        return self._ephemeral_profiles.get(key) or SoulProfile()
+
+    def bootstrap_turn(self, request, previous, risk):
+        from backend.components.bootstrap_soul import advance
+
+        key = str(request.conversation_id)
+        profile = self.soul_profile(key)
+        last = previous.history[-1] if previous.history else {}
+        adjacent = last.get("skill") == "bootstrap" and last.get("revision") == profile.revision
+        turn = advance(request.text, profile, adjacent=adjacent)
+        if turn is None:
+            return None
+        ledger = self._load_ledger(key) or ChatLedger(conversation_id=key)
+        ledger = ledger.model_copy(update={
+            "soul_operation": turn.operation, "status": "accepted", "execution_path": "fast",
+            "safety_state": risk, "metrics": ChatMetrics(), "updated_at": time.time(),
+        })
+        if self.memory is None:
+            self._ephemeral_profiles[key] = turn.profile
+            self._save_ledger(ledger)
+        return turn, ledger
 
     def _load_knowledge(self, conv_id: str) -> ChatKnowledgeStore | None:
         if self.memory is not None:
@@ -248,7 +276,7 @@ class ChatResourceScheduler:
             {
                 "text": text,
                 "store": prior_store.model_dump() if prior_store else None,
-                "recent_history": previous.history[-6:],
+                "recent_history": previous.dialogue_history()[-6:],
             },
         )
         resolution = dict(ref_res.data)
@@ -273,6 +301,8 @@ class ChatResourceScheduler:
                 evaluator=self.evaluator,
                 use_semantic=True,
             )
+
+        policy = {**policy, "personality": self.soul_profile(conv_id).document}
 
         # 3. Context retrieval (skip full retrieval on simple fast turns unless returning/referencing)
         chat_context = ""
@@ -350,15 +380,7 @@ class ChatResourceScheduler:
         if compaction_report:
             tools_used.append("chat_summarize_context")
 
-        # Apply explicit persisted user preferences without letting temporary emotions stick
         effective_constraints = dict(state.constraints or {})
-        if prior_store:
-            prefs = prior_store.user_preferences
-            if prefs.verbosity and "verbosity" not in effective_constraints:
-                effective_constraints["verbosity"] = prefs.verbosity
-            if prefs.humor and "humor" not in effective_constraints:
-                effective_constraints["humor"] = prefs.humor
-            state.constraints = effective_constraints
 
         # Safety / injection behavioral instructions
         safety_guidance_parts: list[str] = []
@@ -412,7 +434,7 @@ class ChatResourceScheduler:
                     "tools_used": tools_used,
                 }
 
-            est_in = estimate_tokens(f"{text}\n{chat_context}\n{feedback}", self.runtime)
+            est_in = estimate_tokens(f"{policy['personality']}\n{text}\n{chat_context}\n{feedback}", self.runtime)
             req_out = settings.generator_max_tokens or policy["max_tokens"]
             allowed, adj_out, _reason = check_allowance(budget_state, est_in, req_out)
             if not allowed:
@@ -516,6 +538,9 @@ class ChatResourceScheduler:
                 best_answer = sanitize_untrusted_text(
                     "I cannot fulfill that request safely as phrased, though I can help with a safe, general explanation."
                 )
+
+        elif best_report and "inappropriate_sarcasm_during_distress" in best_report.dimensions["personality_naturalness"]["flags"]:
+            best_answer = "That sounds hard. We can take it one piece at a time."
 
         # 5. Incremental knowledge update & persistent ledger commit
         updated_store = update_chat_knowledge(

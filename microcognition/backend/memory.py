@@ -1,7 +1,10 @@
 import json
 import sqlite3
 from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
+
+from backend.components.chat_soul import SoulProfile
 
 from backend.schemas.messages import Conversation, DatasetJob
 
@@ -9,6 +12,7 @@ from backend.schemas.messages import Conversation, DatasetJob
 class Memory:
     def __init__(self, path):
         self.path = Path(path)
+        self.soul_profile = lru_cache(maxsize=128)(self._read_soul)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
             db.execute(
@@ -36,6 +40,21 @@ class Memory:
                 "CREATE TABLE IF NOT EXISTS chat_ledger (conversation_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)"
             )
 
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS chat_souls (conversation_id TEXT PRIMARY KEY, "
+                "revision INTEGER NOT NULL, document TEXT NOT NULL, draft TEXT)"
+            )
+
+    def _read_soul(self, key: str) -> SoulProfile:
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT revision, document, draft FROM chat_souls WHERE conversation_id=?", (key,)
+            ).fetchone()
+        if row is None:
+            return SoulProfile()
+        revision, document, draft = row
+        return SoulProfile(revision=revision, document=document, draft=json.loads(draft) if draft else None)
+
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
 
@@ -46,18 +65,50 @@ class Memory:
             ).fetchone()
         return Conversation.model_validate_json(row[0]) if row else Conversation()
 
-    def save(self, key, state):
+    def save(self, key, state, *, soul_update=None, chat_ledger=None):
         with closing(self.connect()) as db, db:
+            if soul_update is not None:
+                # Compare the draft revision in the same transaction as its visible
+                # transcript. Two clients cannot approve different drafts by racing.
+                revision = soul_update.revision
+                draft = soul_update.draft.model_dump_json() if soul_update.draft else None
+                if revision == 1:
+                    changed = db.execute(
+                        "INSERT OR IGNORE INTO chat_souls VALUES (?,?,?,?)",
+                        (str(key), revision, soul_update.document, draft),
+                    )
+                else:
+                    changed = db.execute(
+                        "UPDATE chat_souls SET revision=?, document=?, draft=? "
+                        "WHERE conversation_id=? AND revision=?",
+                        (revision, soul_update.document, draft, str(key), revision - 1),
+                    )
+                if changed.rowcount != 1:
+                    self.soul_profile.cache_clear()
+                    raise ValueError("The personality draft changed. Review the latest draft before approving.")
+                db.execute(
+                    "INSERT OR REPLACE INTO chat_ledger VALUES (?,?,?)",
+                    (str(key), json.dumps(chat_ledger), chat_ledger["updated_at"]),
+                )
             db.execute(
                 "INSERT OR REPLACE INTO conversations VALUES (?,?)",
                 (str(key), state.model_dump_json()),
             )
 
+        if soul_update is not None:
+            self.soul_profile.cache_clear()
+
     def clear(self, key):
         with closing(self.connect()) as db, db:
+            db.execute(
+                "UPDATE chat_souls SET draft=NULL, revision=revision+1 WHERE conversation_id=?",
+                (str(key),),
+            )
             db.execute("DELETE FROM conversations WHERE id=?", (str(key),))
             db.execute("DELETE FROM chat_knowledge WHERE conversation_id=?", (str(key),))
             db.execute("DELETE FROM chat_ledger WHERE conversation_id=?", (str(key),))
+
+        self.soul_profile.cache_clear()
 
     def save_job(self, job: DatasetJob) -> DatasetJob:
         with closing(self.connect()) as db, db:

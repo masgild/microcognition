@@ -288,3 +288,7 @@ class Conversation(BaseModel):
     iterations: int = 0
     status: str = "idle"
     history: list[dict] = Field(default_factory=list)
+
+    def dialogue_history(self):
+        """Visible bootstrap exchanges are control turns, outside task context."""
+        return [message for message in self.history if message.get("skill") != "bootstrap"]

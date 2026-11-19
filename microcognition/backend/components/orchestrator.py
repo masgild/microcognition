@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
+from backend.components.chat_soul import wants_bootstrap
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
 from backend.components.evaluator import (
@@ -179,6 +180,31 @@ class Orchestrator:
                 email_workflow=None,
                 chat_workflow=None,
             )
+        last_message = previous.history[-1] if previous.history else {}
+        if mode == "chat" and (wants_bootstrap(text) or last_message.get("skill") == "bootstrap"):
+            risk = classify_risk(text)
+            if risk["risk_level"] == "low" and not cancel.is_set():
+                step = self.chat_scheduler.bootstrap_turn(request, previous, risk)
+                if step:
+                    turn, ledger = step
+                    # Keep the preceding task, its objective and topic available for resumption.
+                    state = previous.model_copy(deep=True)
+                    state.status = "accepted"
+                    for role, content in (("user", text), ("assistant", turn.reply)):
+                        state.history.append(dict(role=role, content=content, mode="chat",
+                                                  skill="bootstrap", revision=turn.profile.revision))
+                    event("ChatScheduler", "Bootstrap Soul", {"operation": turn.operation})
+                    action("ACCEPT_RESPONSE")
+                    action("STOP")
+                    return dict(
+                        state=state.model_dump(), status=state.status, response=turn.reply,
+                        trace=trace, decisions=decisions, counts=counts,
+                        elapsed_ms=(time.perf_counter() - start) * 1000,
+                        chat_workflow={"execution_path": "fast", "skill": "bootstrap",
+                                       "operation": turn.operation, "ledger_snapshot": ledger.model_dump()},
+                        email_workflow=None, generation=None,
+                        _soul_update=turn.profile,
+                    )
         future = interpret() if (variant != "direct" and self.interpreter is not None) else None
         event(
             "Orchestrator",
@@ -446,6 +472,8 @@ class Orchestrator:
                     state.last_generated_response = chat_res["response"]
                 else:
                     state.status = chat_res["status"]
+            if mode == "chat" and chat_workflow is None:
+                policy = {**policy, "personality": self.chat_scheduler.soul_profile(str(request.conversation_id)).document}
             feedback = ""
             prev_candidate = None
             while email_workflow is None and chat_workflow is None and counts["generations"] < settings.max_generations:

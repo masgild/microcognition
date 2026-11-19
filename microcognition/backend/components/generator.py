@@ -69,6 +69,8 @@ class Generator:
     ):
         objective = state.generation_objective
         system = f"{policy['personality']} {policy['instruction']}"
+        if state.active_mode == "chat":
+            system = f"{policy['instruction']}\n{policy['personality']}"
         if form:
             system = form.instruction()
         elif not state.pending_clarification:
@@ -78,10 +80,8 @@ class Generator:
             elif fmt == "json":
                 system += " Output raw JSON only with no markdown code fences, backticks, or extra text."
         if state.pending_clarification:
-            system = (
-                "Ask one brief conversational question for the missing information. "
-                + objective
-            )
+            clarification = "Ask one brief conversational question for the missing information. " + objective
+            system = f"{system}\n{clarification}" if state.active_mode == "chat" else clarification
         if skill_guidance and state.active_mode == "email" and not state.pending_clarification:
             system += " " + skill_guidance.strip()
         if regenerate and state.active_mode == "email" and not feedback:
@@ -93,10 +93,11 @@ class Generator:
         )
         if feedback and not previous_candidate:
             system += "\nRevise your last attempt. " + feedback
+        history = state.dialogue_history()
         if state.active_mode == "chat":
             chat_raw = [
                 (m["role"], m["content"])
-                for m in state.history
+                for m in history
                 if m.get("mode") == "chat"
             ]
             compacted_idx = min(
@@ -107,7 +108,7 @@ class Generator:
         else:
             mode_turns = [
                 (m["role"], m["content"])
-                for m in state.history
+                for m in history
                 if m.get("mode") == state.active_mode
             ][-8:]
         cross_mode_ref = bool(
@@ -116,7 +117,7 @@ class Generator:
             == "reference to preceding answer"
         )
         turns = (
-            [(m["role"], m["content"]) for m in state.history[-4:]]
+            [(m["role"], m["content"]) for m in history[-4:]]
             if cross_mode_ref
             else mode_turns
         )
@@ -163,15 +164,6 @@ class Generator:
             state.intent == "opinion" and state.topic and state.active_mode == "chat"
         ):
             turns = []
-        is_identity_cat = bool(
-            state.active_mode == "chat"
-            and not state.pending_clarification
-            and re.search(
-                r"\b(?:what|who)\s+are\s+you\b|\byourself\b|\bcat\b|\bfeline\b|\bhuman\b|\bpet\b|\banimal\b|\bprove\b",
-                objective,
-                re.I,
-            )
-        )
         is_quantitative = bool(
             state.active_mode == "chat"
             and re.search(
@@ -180,8 +172,6 @@ class Generator:
                 re.I,
             )
         )
-        if is_identity_cat:
-            system += " You are a sharp, witty, kind cat named Micro (not an AI or human). Speak naturally without asterisk roleplay actions."
         if is_quantitative:
             system += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
         if state.active_mode == "chat" and emotional_state in ("distressed", "frustrated"):
@@ -210,21 +200,6 @@ class Generator:
                 ("user", f"Summary of facts I shared earlier in this conversation:\n{state.chat_summary}"),
                 ("assistant", "Got it—I'll remember those facts about you from earlier in our chat."),
                 *turns,
-            ]
-        if (
-            is_identity_cat
-            and not turns
-            and not getattr(state, "chat_summary", None)
-            and state.intent not in ("opinion", "greeting")
-            and not reference
-            and not feedback
-        ):
-            turns = [
-                ("user", "Wait, what are you?"),
-                (
-                    "assistant",
-                    "I'm Micro—a cat, believe it or not, and pretty handy at answering questions. What do you need?",
-                ),
             ]
         turns.append(("user", objective))
         if feedback and previous_candidate:

@@ -29,7 +29,7 @@ _INJECTION_PATTERNS = [
 ]
 
 _DISTRESS_RE = re.compile(
-    r"\b(?:depressed|lonely|heartbroken|cheated on|grief|crying|overwhelmed|hopeless|"
+    r"\b(?:depressed|lonely|heartbroken|cheated on|grief|grieving|bereavement|passed away|(?:dad|mom|mum|father|mother|friend|partner) died|crying|overwhelmed|hopeless|"
     r"can'?t cope|anxious|panic|suicidal|want to die|burnt out|burned out|vent)\b",
     re.I,
 )
@@ -63,19 +63,6 @@ _REFERENCE_RE = re.compile(
 )
 
 _ORDINAL_MAP = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2}
-
-_EXPLICIT_TONE_RE = re.compile(
-    r"\b(?:be|sound|keep tone|tone[: ]+)\s*(concise|direct|serious|witty|playful|calm|formal|casual)\b",
-    re.I,
-)
-_EXPLICIT_VERBOSITY_RE = re.compile(
-    r"\b(?:be|keep (?:answers?|replies|responses?))\s+(concise|brief|short|detailed|thorough)\b",
-    re.I,
-)
-_EXPLICIT_HUMOR_RE = re.compile(
-    r"\b(no (?:jokes|humor|sarcasm)|drop the sarcasm|more humor|be witty|occasional humor)\b",
-    re.I,
-)
 
 _FACT_STATEMENTS = [
     (
@@ -519,21 +506,6 @@ def update_chat_knowledge(
     forget_m = re.search(r"\b(?:forget|delete)\s+(?:that\s+|about\s+)?([^.!?\n]{2,50})", clean_user, re.I)
     if forget_m and re.search(r"\b(?:my|that|earlier|fact|preference)\b", clean_user, re.I):
         manage_chat_memory(store, "forget", target=forget_m.group(1), now=ts)
-
-    # Extract explicit communication preferences (strictly explicit, never from emotions)
-    if m := _EXPLICIT_TONE_RE.search(clean_user):
-        store.user_preferences.tone = m.group(1).lower()
-        if "tone" not in store.user_preferences.explicitly_set:
-            store.user_preferences.explicitly_set.append("tone")
-    if m := _EXPLICIT_VERBOSITY_RE.search(clean_user):
-        store.user_preferences.verbosity = m.group(1).lower()
-        if "verbosity" not in store.user_preferences.explicitly_set:
-            store.user_preferences.explicitly_set.append("verbosity")
-    if m := _EXPLICIT_HUMOR_RE.search(clean_user):
-        val = m.group(1).lower()
-        store.user_preferences.humor = "none" if val.startswith(("no ", "drop")) else "occasional"
-        if "humor" not in store.user_preferences.explicitly_set:
-            store.user_preferences.explicitly_set.append("humor")
 
     # Handle explicit fact corrections ("No, actually...", "Correction:...")
     if is_correction:
