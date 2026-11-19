@@ -1,0 +1,8 @@
+max_iterations: 4
+max_interpretations: 2
+max_evaluations: 2
+max_generations: 2
+max_processing_seconds: 120
+orchestrator_temperature: 0.1
+orchestrator_max_tokens: 96
+cpu_threads: 8

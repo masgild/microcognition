@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+const { chromium } = createRequire(
+  new URL("../frontend/package.json", import.meta.url),
+)("playwright");
+const dist = fileURLToPath(new URL("../frontend/dist/", import.meta.url));
+const prefix = "/microcognition/";
+const mime = {
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".html": "text/html",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+};
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  const file = resolve(dist, path.slice(prefix.length) || "index.html");
+  if (path.startsWith(prefix) && file.startsWith(resolve(dist) + sep)) {
+    try {
+      const data = await readFile(file);
+      res.writeHead(200, {
+        "Content-Type": mime[extname(file)] || "application/octet-stream",
+      });
+      res.end(data);
+      return;
+    } catch {
+      /* Missing static asset. */
+    }
+  }
+  res.writeHead(404);
+  res.end();
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+let browser;
+try {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+  });
+  const page = await browser.newPage();
+  const url = `http://127.0.0.1:${server.address().port}${prefix}`;
+  const errors = [];
+  const assets = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("request", (r) => assets.push(r.url()));
+  // The landing page stays separate from inference and tool configuration.
+  await page.route("**/api/status", (route) =>
+    route.fulfill({ status: 503, body: "offline" }),
+  );
+  const home = async () => {
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    assert.equal(await page.getByRole("button").count(), 3);
+    assert.equal(await page.getByRole("heading", { name: "MicroCognition", exact: true }).isVisible(), true);
+  };
+  for (const suffix of ["", "?provider=browser", "?provider=local"]) {
+    await page.goto(url + suffix);
+    await page.getByRole("heading", { name: "MicroCognition", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button").count(), 3);
+    assert.equal(await page.getByText("Settings", { exact: true }).count(), 0);
+    await page.getByRole("button", { name: "Write emails", exact: true }).click();
+    await page.getByRole("heading", { name: "Write emails", exact: true }).waitFor();
+    await page.getByText("Backend unavailable", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("textbox", { name: "Inference backend" }).waitFor();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Draft email", exact: true }).waitFor();
+    assert.equal(await page.getByRole("log").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Send", exact: true }).count(), 0);
+    await page.getByRole("region", { name: "Email draft" }).waitFor();
+    await page.getByLabel("To", { exact: true }).fill("Claire Bennett");
+    await home();
+    await page.getByRole("button", { name: "Analyze", exact: true }).click();
+    await page.getByRole("heading", { name: "Analyze", exact: true }).waitFor();
+    await page.getByLabel("Source text", { exact: true }).fill("Project notes for Friday.");
+    assert.equal(await page.getByRole("button", { name: "Send", exact: true }).count(), 0);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Developer inspection", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await home();
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await page.getByRole("heading", { name: "Chat", exact: true }).waitFor();
+    await page.getByLabel("Message", { exact: true }).fill("Hello!");
+    await page.getByRole("button", { name: "Focus mode", exact: true }).click();
+    await page.getByRole("button", { name: "Exit focus", exact: true }).click();
+    await home();
+    await page.getByRole("button", { name: "Write emails", exact: true }).click();
+    assert.equal(await page.getByLabel("To", { exact: true }).inputValue(), "Claire Bennett");
+    await home();
+  }
+  for (const [width, height] of [[1440, 900], [1280, 720], [1024, 600], [1280, 540], [768, 844], [390, 844], [320, 568], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    for (const name of ["Write emails", "Chat", "Analyze"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      await page.getByRole("heading", { name, exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name} at ${width}px`);
+      assert.equal(await page.locator("details").count(), 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), `${name} exceeds viewport height at ${width}×${height}`);
+      const action = page.getByRole("button", { name: name === "Chat" ? "Send" : name === "Analyze" ? "Analyze" : "Draft email", exact: true });
+      const box = await action.boundingBox();
+      assert.ok(box && box.y >= 0 && box.y + box.height <= height, `${name} primary action outside viewport`);
+      if (width >= 1024 && name !== "Chat") {
+        const fieldsFit = await page.locator(".task-form fieldset").evaluate(
+          (fields) => fields.scrollHeight <= fields.clientHeight + 1,
+        );
+        assert.ok(fieldsFit, `${name} fields require scrolling at ${width}×${height}`);
+      }
+      await home();
+    }
+  }
+
+  // Long documents and transcripts must scroll independently of their actions.
+  const history = ["email", "analyze", "chat"].map((mode) => ({
+    mode, role: "assistant", content: "A paragraph of generated text.\n\n".repeat(100),
+  }));
+  await page.route("**/api/status", (route) => route.fulfill({ json: {
+    defaults: {}, policies: Object.fromEntries(history.map(({ mode }) => [mode, { temperature: 0.5, max_tokens: 256 }])),
+  } }));
+  await page.route("**/api/conversations/*", (route) => route.fulfill({ json: { history } }));
+  await page.goto(url);
+  await page.setViewportSize({ width: 1024, height: 540 });
+  for (const name of ["Write emails", "Analyze", "Chat"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await page.getByText("Models ready", { exact: true }).waitFor();
+    const content = page.locator(name === "Chat" ? ".chat-scroll" : ".task-result:visible .reply-content");
+    const action = page.getByRole("button", { name: name === "Chat" ? "Send" : "Edit " + (name === "Analyze" ? "analysis" : "draft"), exact: true });
+    const before = await action.boundingBox();
+    assert.ok(before && before.y >= 0 && before.y + before.height <= 540);
+    assert.ok(await content.evaluate((pane) => {
+      pane.scrollTop = 0;
+      pane.scrollTop = pane.scrollHeight;
+      return pane.scrollTop > 0;
+    }));
+    assert.deepEqual(await action.boundingBox(), before);
+    if (name !== "Chat") {
+      await action.click();
+      const copy = await page.getByRole("button", { name: "Copy", exact: true }).boundingBox();
+      assert.ok(copy && copy.y + copy.height <= 540);
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+    await home();
+  }
+  assert.ok(assets.some((url) => url.includes(prefix + "assets/")));
+  assert.ok(!assets.some((url) => /\.gguf|\.wasm|huggingface\.co/.test(url)));
+  assert.deepEqual(errors, []);
+  console.log(
+    "Landing page, three dedicated tools, Back navigation, preserved form inputs, focus mode, mobile layouts, backend setup and bundled assets passed at the Pages subpath.",
+  );
+} finally {
+  await browser?.close();
+  await new Promise((done) => server.close(done));
+}

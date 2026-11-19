@@ -1,0 +1,9 @@
+.cache/
+microcognition/frontend/node_modules/
+microcognition/frontend/dist/
+*.log
+*.pid
+*.tsbuildinfo
+
+__pycache__/
+.ruff_cache/

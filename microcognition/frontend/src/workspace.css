@@ -1,0 +1,16 @@
+.cognitive header .home-logo {
+  display: block;
+  width: min(65vw, 32rem);
+  height: clamp(3rem, 8vw, 5.5rem);
+  margin: 0;
+}
+.cognitive nav button { display: inline-flex; align-items: center; gap: .45rem; }
+.cognitive .focus-toggle { margin-inline-start: auto; }
+.cognitive .task-form .input-column { max-width: 52rem; padding: 1rem 0; overflow: visible; }
+.cognitive .task-form fieldset { min-width: 0; }
+.cognitive .markdown { overflow-wrap: anywhere; }
+.cognitive .markdown p { white-space: normal; }
+.cognitive .markdown pre { white-space: pre-wrap; }
+.cognitive.focused { max-width: 80rem; }
+.cognitive.focused .cognitive-history { flex: 1; min-height: 60dvh; }
+.cognitive [hidden] { display: none; }

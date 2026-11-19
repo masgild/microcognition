@@ -1,0 +1,60 @@
+name: Deploy MicroCognition to GitHub Pages
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: microcognition/frontend/package-lock.json
+
+      - name: Install dependencies and build static bundle
+        working-directory: microcognition/frontend
+        env:
+          VITE_BACKEND_URL: ${{ vars.MICROCOGNITION_BACKEND_URL }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Check the static app at a repository subpath
+        working-directory: microcognition/frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: microcognition/frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
