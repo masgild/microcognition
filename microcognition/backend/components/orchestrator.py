@@ -192,7 +192,7 @@ class Orchestrator:
             question = identity_question(text)
             if question == "name":
                 identity_answer = profile.name
-            elif question == "species" and not re.search(r"(?m)^- Language: Reply in (?!English\.)", profile.document):
+            elif question == "species" and profile.language in (None, "English"):
                 identity_answer = f"I'm {profile.name}, your cat companion."
             chat_request = request.model_copy(update={"text": text})
             policy = {

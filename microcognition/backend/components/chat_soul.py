@@ -29,6 +29,9 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     question = re.sub(r"^(?:can|could|would) you (?:please )?", "", question)
     question = re.sub(r"^(?:tell me |do you know )(?=who|what|why|where)", "", question)
     question = question.replace("who's ", "who is ").replace("what's ", "what is ")
+    if follow_up and re.fullmatch(r"how (?:is (?:her name|that) spelled|do you spell (?:her name|that))"
+                                  r"|(?:is|was) it \w+ or \w+", question):
+        return f"{name}."
     # Normalize only references to Micro's own family, not the user's relatives.
     subject = re.search(
         r"\b(?:your|micro(?:cognition)?'s) (?:(?:only|sole|other|biological|birth) )?(mother figure|mother|mom|mum|parents?|"
@@ -50,7 +53,7 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     if re.fullmatch(r"(?:do you have|have you got) (?:a |any |two )?(?:parents?|family|mom|mother)"
                     r"|how many (?:parents|parental figures) do you have|who raised you", question):
         return family
-    if re.fullmatch(r"(?:do you have|have you got) a (?:dad|father)", question):
+    if re.fullmatch(r"(?:do you have|have you got) a (?:dad|father(?: figure)?)", question):
         return f"I don't have a dad. Just {name}."
 
     # Match the question against allowed facts. Unknown details (including
@@ -61,7 +64,7 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
         question = question[:subject.start()] + "person" + question[subject.end():]
     elif re.search(rf"\b(?:is|does|did|was|about|by|know|of) {person}\b|\b{person}'s\b", question):
         question = re.sub(rf"\b{person}\b", "person", question)
-    elif not (follow_up and (re.search(r"\b(?:she|her)\b", question)
+    elif not (follow_up and not re.search(r"\bmy\b", question) and (re.search(r"\b(?:she|her)\b", question)
                              or question in {"tell me more", "what else", "why"})):
         return None
     if not re.match(r"(?:who|what|which|where|when|why|how|is|are|was|were|do|does|did|"
@@ -72,13 +75,12 @@ def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
         return f"I don't have a dad. Just {name}."
     if biological:
         return f"{name} made me. {facts['Family']}"
-    if subject and ("other parent" in subject[0] or question.count("your ") and "person" in question
-                    and re.search(r"\byour (?:creator|mom|mother|parent)\b", question)):
+    if subject and ("other parent" in subject[0] or re.search(r"\byour (?:creator|mom|mother|parent)\b", question)):
         return family
     if relation and re.fullmatch(r"(?:(?:is|was) \w+ person|(?:is|was) person's (?:first )?name \w+"
                                  r"|person's (?:first )?name is \w+)", question):
         return family
-    if re.fullmatch(r"who (?:is|are|was|were) person|what is (?:person's|her) (?:first )?name"
+    if re.fullmatch(r"who (?:is|are|was|were) person(?:, \w+ or \w+)?|what is (?:person's|her) (?:first )?name"
                     r"|what is the (?:first )?name of person|(?:name|tell me the name of) person", question):
         if relation in {"parents", "parental figures", "family"} or not subject and question == "who is person":
             return family
@@ -117,6 +119,11 @@ class SoulProfile(BaseModel):
     def name(self) -> str:
         match = re.search(r"(?m)^- Name: (.+?)\.?$", self.document)
         return match.group(1) if match else "Micro"
+
+    @property
+    def language(self) -> str | None:
+        match = re.search(r"(?m)^- Language: Reply in (\w+)\.$", self.document)
+        return match.group(1) if match else None
 
     def addressed_request(self, text: str) -> str:
         """Remove an opening direct address while preserving names used as subjects."""

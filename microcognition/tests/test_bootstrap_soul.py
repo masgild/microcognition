@@ -105,9 +105,10 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(identity["counts"]["generations"], 0)
         for question in ("Is my pet a cat?", "Are you a cat person?", "Are you a cat, and why do cats purr?"):
             self.assertGreater(self.say(question)["counts"]["generations"], 0)
+        self.rt.prompts.clear()
         self.say("I feel overwhelmed.")
-        self.assertIn("You are a cat.", self.rt.prompts[-1])
-        self.assertIn("Drop sarcasm and jokes", self.rt.prompts[-1])
+        self.assertTrue(any("You are a cat." in prompt and "Drop sarcasm and jokes" in prompt
+                            for prompt in self.rt.prompts))
 
     def test_identity_reply_in_approved_language_uses_only_the_profile(self):
         self.rt.responses = ["I'm not a cat."]

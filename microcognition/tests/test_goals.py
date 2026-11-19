@@ -233,7 +233,8 @@ class GoalTests(unittest.TestCase):
     def test_dst_spring_gap_and_fall_fold(self):
         tz = ZoneInfo("Europe/Paris")
         r = Reminder(timezone="Europe/Paris", target_time="02:30", enabled=True)
-        epoch = lambda s: datetime.fromisoformat(s).replace(tzinfo=tz).timestamp()
+        def epoch(s):
+            return datetime.fromisoformat(s).replace(tzinfo=tz).timestamp()
         self.assertEqual(r.next_due(epoch("2026-03-28T03:00")), epoch("2026-03-30T02:30"))
         fall = r.next_due(epoch("2026-10-24T03:00"))
         self.assertEqual(fall, epoch("2026-10-25T02:30"))

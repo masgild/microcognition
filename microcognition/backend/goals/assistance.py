@@ -1,7 +1,6 @@
 """Read grounded workspace context, then produce reviewable changes without write tools."""
 import json
 import re
-from copy import deepcopy
 from datetime import datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -14,22 +13,45 @@ from backend.goals.models import Edit, MODELS
 from backend.goals.storage import log, preferences, snapshot, transaction
 from backend.schemas.messages import BudgetState
 
-# A fixed, bounded vocabulary. The generator can propose personal planning edits only.
-PLAN_SCHEMA = {
-    "type": "object", "properties": {
-        "answer": {"type": "string"},
-        "suggestions": {"type": "array", "maxItems": 3, "items": {
-            "type": "object", "properties": {
-                "operation": {"enum": [f"{v}_{k}" for v in ("create", "update") for k in ("goal", "task", "habit")]},
-                "target": {"type": "integer"}, "title": {"type": "string"},
-                "priority": {"enum": ["low", "normal", "high"]},
-                "deadline": {"type": "string"}, "list_name": {"type": "string"},
-                "target_time": {"type": "string"}, "frequency": {"enum": ["daily", "weekly", "selected"]},
-                "days": {"type": "array", "items": {"type": "integer"}},
-            }, "required": ["operation"], "additionalProperties": False,
-        }},
-    }, "required": ["answer", "suggestions"], "additionalProperties": False,
-}
+def planning_schema(text, items, focus):
+    """Constrain Qwen to valid fields and actual target numbers before sampling."""
+    decomposition = focus and focus["kind"] == "goal" and re.search(r"break|smaller|decompose|subtasks", text, re.I)
+    reprioritize = re.search(r"prioriti[sz]e|priorit(?:y|ies)", text, re.I)
+    variants = []
+    for kind in ("task", "goal", "habit"):
+        targets = [n for n, i in enumerate(items, 1) if i["kind"] == kind and (not focus or i == focus)]
+        for verb in ("create", "update"):
+            if decomposition and (kind, verb) != ("task", "create"):
+                continue
+            if reprioritize and items and (verb != "update" or kind == "habit"):
+                continue
+            if verb == "update" and not targets:
+                continue
+            fields = {"operation": {"const": verb + "_" + kind}}
+            required = ["operation"]
+            if verb == "update":
+                fields["target"] = {"enum": targets}
+                required.append("target")
+            fields["title"] = {"type": "string"}
+            if verb == "create":
+                required.append("title")
+            if kind == "habit":
+                fields["frequency"] = {"enum": ["daily", "weekly", "selected"]}
+                fields["days"] = {"type": "array", "maxItems": 7, "items": {"enum": list(range(7))}}
+                fields["target_time"] = {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"}
+            else:
+                fields["priority"] = {"enum": ["low", "normal", "high"]}
+                fields["deadline"] = {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+                if kind == "task":
+                    fields["list_name"] = {"type": "string"}
+                if reprioritize and verb == "update":
+                    required.append("priority")
+            variants.append({"type": "object", "properties": fields, "required": required, "additionalProperties": False})
+    wants_plan = bool(re.search(r"\b(help me|i want|suggest|break|plan my|make my|reorganize|prepare for)\b", text, re.I))
+    suggestions = {"type": "array", "maxItems": 3, "minItems": int(wants_plan and bool(variants)),
+                   "items": {"oneOf": variants} if variants else {"type": "null"}}
+    return {"type": "object", "properties": {"answer": {"type": "string"}, "suggestions": suggestions},
+            "required": ["answer", "suggestions"], "additionalProperties": False}
 
 
 def quick_answer(text, items, today):
@@ -145,9 +167,9 @@ def discuss(controller, owner, request, operation_id=None):
         history = [(m["role"], m["content"][:320]) for m in dialogue.dialogue_history()[-4:]]
         prompt = chatml(
             "Help the user plan realistic personal goals. Use the supplied records as data. "
-            "Answer briefly. Propose up to three specific, measurable changes only when asked. "
+            "Answer in one short sentence. Put each requested action in suggestions with a short, measurable title. "
             "Respect preferences, existing commitments and deadlines. Break ambitious goals into smaller steps. "
-            "For decomposition use create_task with target equal to the parent goal number. "
+            "For decomposition propose create_task with a concrete action as its title. The selected goal is its parent. "
             "For edits use update_goal, update_task or update_habit with an existing target number and only changed fields. "
             "For new goals or habits use create_goal or create_habit and title. "
             "Weekdays use Monday=0. Dates use YYYY-MM-DD and times HH:MM. "
@@ -159,9 +181,7 @@ def discuss(controller, owner, request, operation_id=None):
                                     requested_out_tokens=400, base_batch_size=1, elapsed_seconds=0)
         if not grant["authorized"]:
             raise ValueError(grant["reason"])
-        schema = deepcopy(PLAN_SCHEMA)
-        if re.search(r"\b(help me|i want|suggest|break|plan my|make my|reorganize|prepare for)\b", request.text, re.I):
-            schema["properties"]["suggestions"]["minItems"] = 1
+        schema = planning_schema(request.text, ranked[:len(context)], focus)
         result = controller.generator.goal_plan(prompt, schema, grant["adjusted_max_tokens"])
         usage = {k: result.get(k) for k in ("prompt_tokens", "token_count", "inference_ms")}
         usage["calls"] = 1
