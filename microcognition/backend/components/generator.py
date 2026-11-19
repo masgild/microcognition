@@ -194,6 +194,15 @@ class Generator:
             system += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
         if state.active_mode == "chat" and emotional_state in ("distressed", "frustrated"):
             system += " Tone adjustment: The user is frustrated or distressed. Drop sarcasm and jokes; acknowledge briefly and respond calmly, empathetically, and practically."
+        elif (
+            state.active_mode == "chat" and not form and not safety_guidance and not state.pending_clarification
+            and not state.constraints.get("format") and (state.constraints.get("tone") or "").lower() not in ("formal", "professional")
+            and "Omit emojis." not in policy["personality"] and "emoji" not in text.casefold() and policy.get("emoji_style")
+        ):
+            if any(mark in (state.last_generated_response or "") for mark in ("😸", "😹", "❤")):
+                system += "\nUse plain text for this reply."
+            else:
+                system += "\n" + policy["emoji_style"]
         if safety_guidance:
             system += f" Safety policy: {safety_guidance}"
         if state.active_mode == "chat" and state.constraints.get("verbosity") in ("concise", "brief", "short"):

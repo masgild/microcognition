@@ -387,6 +387,22 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(self.rt.calls, calls)
         self.assertIn("situational irony", self.profile().document)
 
+    def test_casual_emoji_style_respects_context_and_approved_opt_out(self):
+        self.rt.responses = ["Touch paws! 😸"]
+        self.say("High five, Micro!")
+        smile_guide = "😸 for a smile"
+        self.assertIn(smile_guide, self.rt.prompts[-1])
+        self.say("That made my day.")
+        self.assertIn("Use plain text for this reply.", self.rt.prompts[-1])
+        for message in ("I'm feeling overwhelmed.", "Give me a formal greeting.", "List two colors in JSON."):
+            self.say(message)
+            self.assertNotIn(smile_guide, self.rt.prompts[-1])
+        self.say("No emojis.")
+        self.say("approve")
+        self.say("High five!")
+        self.assertIn("Omit emojis.", self.rt.prompts[-1])
+        self.assertNotIn(smile_guide, self.rt.prompts[-1])
+
     def test_fast_path_cache_and_mode_separation(self):
         for text in ["Hello!", "My model repeats itself.", "Brainstorm three names for a coffee shop."]:
             result = self.say(text)
