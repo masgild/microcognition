@@ -1,5 +1,17 @@
+diff --git a/node_modules/webgllm/dist/byte-source.js b/node_modules/webgllm/dist/byte-source.js
+index d600bc5..a4ba37e 100644
+--- a/node_modules/webgllm/dist/byte-source.js
++++ b/node_modules/webgllm/dist/byte-source.js
+@@ -63,6 +63,7 @@ export async function httpSource(url, options = {}) {
+ }
+ /** A Blob or File, such as an OPFS file from `getFile()`. */
+ export function blobSource(blob) {
++    if (blob.sessionOnly) return blob;
+     return {
+         size: blob.size,
+         read: async (offset, length) => {
 diff --git a/node_modules/webgllm/dist/engine.js b/node_modules/webgllm/dist/engine.js
-index 10d35c6..59a6400 100644
+index 10d35c6..6c87d15 100644
 --- a/node_modules/webgllm/dist/engine.js
 +++ b/node_modules/webgllm/dist/engine.js
 @@ -19,6 +19,8 @@ import * as K from "./gpu/kernels.js";
@@ -101,10 +113,106 @@ index 10d35c6..59a6400 100644
              const embedInputs = {
                  uIds: b.ids,
 diff --git a/node_modules/webgllm/dist/handler.js b/node_modules/webgllm/dist/handler.js
-index 559ae8e..5a7b812 100644
+index 559ae8e..45fcb49 100644
 --- a/node_modules/webgllm/dist/handler.js
 +++ b/node_modules/webgllm/dist/handler.js
-@@ -570,8 +570,10 @@ webgl = false) {
+@@ -15,14 +15,15 @@ import { GpuError } from "./gpu/gl.js";
+ import { WebGpu } from "./gpu/webgpu.js";
+ import { loadGguf } from "./load-gguf.js";
+ import { loadOnnx } from "./load-onnx.js";
+-import { modelMeta, onnxDataSources, rememberModel } from "./model-meta.js";
++import { fileUrl, modelMeta, onnxDataSources, rememberModel } from "./model-meta.js";
+ import { resolveModel } from "./resolve-model.js";
+ import { anchorFor, readPrompt, systemPrefixFor, templateFramingFor } from "./prompt.js";
+ import { repackTime } from "./repack.js";
+ import { WEBGLLM } from "./protocol.js";
+ import { DraftPolicy, draftTimes, lookupDraft } from "./draft.js";
+ import { createSampler, draw, drawAt, logprobsOf, verify, verifyAt } from "./sampler.js";
+-import { download, incumbentGpuTuning, previousGpuTuning, readGpuNotes, saveManifest, sharedGpuTuning, storedFile, writeGpuNote } from "./storage.js";
++import { sessionFile } from "@microcognition/int2/session-file.js";
++import { download, isQuotaError, incumbentGpuTuning, previousGpuTuning, readGpuNotes, saveManifest, sharedGpuTuning, storedFile, writeGpuNote } from "./storage.js";
+ import { loadTokenizer } from "./tokenizer.js";
+ import { createThinkingSplitter, THINK_OPEN } from "./reply.js";
+ import { withCallsInText } from "./tool-calls.js";
+@@ -196,12 +197,22 @@ class Superseded extends Error {
+ }
+ /** Downloads in progress, shared by a "download" request and a load (see shared-download.ts). */
+ const downloads = createSharedDownloads();
++const sessionDownloads = createSharedDownloads();
++async function fetchModelFile(file, onProgress, signal, requireDisk) {
++    const key = `${file.repo}/${file.path}`;
++    try {
++        return await downloads(key, (report, shared) => download(file, report, shared), onProgress, signal);
++    } catch (error) {
++        if (requireDisk || signal.aborted || !isQuotaError(error)) throw error;
++        return sessionDownloads(key, (report, shared) => sessionFile(fileUrl(file), file.decodedBytes, report, shared), onProgress, signal);
++    }
++}
+ /**
+  * The model's files, downloaded unless they're stored. Progress goes up to
+  * `share` (a load's uploading takes the rest). Needs no GPU: a worker may
+  * only download.
+  */
+-async function fetchFiles(model, signal, share = 0.9) {
++async function fetchFiles(model, signal, share = 0.9, requireDisk = false) {
+     // The page sends a resolved model's meta; a page that doesn't has it resolved here.
+     const meta = await resolveModel(model);
+     const weights = meta.files.kind === "gguf"
+@@ -244,11 +255,11 @@ async function fetchFiles(model, signal, share = 0.9) {
+         signal.addEventListener("abort", stop, { once: true });
+     const settled = await Promise.allSettled(all.map((file, i) => stored[i]
+         ? Promise.resolve(stored[i])
+-        : downloads(`${file.repo}/${file.path}`, (onProgress, shared) => download(file, onProgress, shared), (bytes, size) => {
++        : fetchModelFile(file, (bytes, size) => {
+             loaded[i] = bytes;
+             totals[i] = Math.max(totals[i], size);
+             report();
+-        }, own.signal).catch((error) => {
++        }, own.signal, requireDisk).catch((error) => {
+             own.abort(error);
+             throw error;
+         })));
+@@ -260,14 +271,15 @@ async function fetchFiles(model, signal, share = 0.9) {
+     if (failures.length)
+         throw downloadError(signal.aborted ? failures[0] : own.signal.reason ?? failures[0], signal);
+     const files = settled.map((r) => r.value);
+-    // Every file is stored: a model outside the catalog keeps its meta beside them.
+-    await saveManifest(meta);
++    const persistent = files.every(file => !file.sessionOnly);
++    if (persistent) await saveManifest(meta);
+     const [tokenizerFile, tokenizerConfigFile, ...rest] = files;
+     // tokenizer_config.json's template when the model has no file for it.
+     const templateFile = template.length ? rest.shift() : undefined;
+     return {
+         meta,
+         cached,
++        persistent,
+         tokenizerFile,
+         tokenizerConfigFile,
+         templateFile,
+@@ -318,10 +330,10 @@ webgl = false) {
+         if (maxTextureSize < MIN_TEXTURE_SIZE) {
+             throw new GpuError(`This GPU's textures go up to ${maxTextureSize} texels; the model needs ${MIN_TEXTURE_SIZE}.`);
+         }
+-        const { cached, tokenizerFile, tokenizerConfigFile, templateFile, weightFiles } = await fetchFiles(model, signal);
++        const { cached, persistent, tokenizerFile, tokenizerConfigFile, templateFile, weightFiles } = await fetchFiles(model, signal);
+         lap("files");
+         // Downloads waiting on this load needn't wait for the GPU.
+-        post({ type: "stored", model });
++        if (persistent) post({ type: "stored", model });
+         post({ type: "progress", model, progress: cached ? 0 : 0.9, cached });
+         // Room for it first: the page unloads other runtimes' models past the
+         // memory budget. An estimate until it's loaded (then the textures it
+@@ -551,7 +563,7 @@ webgl = false) {
+             images: new ImageCache(),
+             prefixes: new PrefixStore((saved) => engine.freePrefix(saved)),
+             // A file is for these weights (their files as stored), these kernels and settings, on this GPU.
+-            ...(typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function" && {
++            ...(persistent && typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function" && {
+                 disk: new PrefixDisk(opfsFolder(model), [
+                     code, scope, engine.contextLength,
+                     ...weightFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`)
+@@ -570,8 +582,10 @@ webgl = false) {
          if (reusedTuning && !signal.aborted && error instanceof GpuError)
              return load(model, signal, contextLength, plain, false, webgl);
          // Whatever WebGPU couldn't do, WebGL 2 may.
@@ -116,7 +224,16 @@ index 559ae8e..5a7b812 100644
          throw error;
      }
  }
-@@ -1792,6 +1794,7 @@ function receive(data) {
+@@ -684,7 +698,7 @@ async function downloadModel(model, id) {
+     // Its "stop" aborts it; a load or another download of the same files goes on (see shared-download.ts).
+     const signal = abortFor(id);
+     try {
+-        const { cached } = await fetchFiles(model, signal, 1);
++        const { cached } = await fetchFiles(model, signal, 1, true);
+         post({ type: "progress", model, progress: 1, cached });
+         post({ type: "downloaded", model, id });
+     }
+@@ -1792,6 +1806,7 @@ function receive(data) {
                      model,
                      loadId,
                      contextLength: loaded.engine.contextLength,
@@ -192,10 +309,32 @@ index 0d74280..d114ca0 100644
      path: string;
  };
 diff --git a/node_modules/webgllm/dist/storage.js b/node_modules/webgllm/dist/storage.js
-index 50a7186..5aa424b 100644
+index 50a7186..8041535 100644
 --- a/node_modules/webgllm/dist/storage.js
 +++ b/node_modules/webgllm/dist/storage.js
-@@ -407,6 +407,13 @@ export async function download(file, onProgress, signal) {
+@@ -267,7 +267,7 @@ async function openAccess(handle, signal, retries = 10) {
+             return (await handle.createSyncAccessHandle());
+         }
+         catch (error) {
+-            if (signal?.aborted || attempt >= retries)
++            if (signal?.aborted || isQuotaError(error) || attempt >= retries)
+                 throw error;
+             await sleep(250 * (attempt + 1), signal);
+         }
+@@ -360,6 +360,12 @@ export async function download(file, onProgress, signal) {
+     };
+     try {
+         let loaded = await size();
++        // A partial file already occupies quota. Only the remaining bytes need room.
++        if (file.decodedBytes && navigator.storage.estimate) {
++            const estimate = await navigator.storage.estimate().catch(() => ({}));
++            if (estimate.quota - estimate.usage < file.decodedBytes - loaded)
++                throw new DOMException("Insufficient origin quota for the model cache.", "QuotaExceededError");
++        }
+         // The version (ETag, or Last-Modified) the bytes on disk are from: a
+         // resume without one could join an old prefix to a newer file.
+         let version = loaded > 0 ? await readText(folder, etagName(file)) : "";
+@@ -407,6 +413,13 @@ export async function download(file, onProgress, signal) {
                  if (!response.ok) {
                      throw new Error(`HTTP ${response.status} for ${file.path}`);
                  }
@@ -209,7 +348,7 @@ index 50a7186..5aa424b 100644
                  if (response.status === 206) {
                      // "bytes start-end/total": the rest, from where the file stops,
                      // of the size it had. Anything else would misplace it: start over.
-@@ -423,9 +430,9 @@ export async function download(file, onProgress, signal) {
+@@ -423,9 +436,9 @@ export async function download(file, onProgress, signal) {
                      if (loaded > 0)
                          access.truncate(0);
                      loaded = 0;
@@ -221,7 +360,7 @@ index 50a7186..5aa424b 100644
                  }
                  const reader = response.body?.getReader();
                  if (!reader)
-@@ -470,9 +477,10 @@ export async function download(file, onProgress, signal) {
+@@ -470,15 +483,24 @@ export async function download(file, onProgress, signal) {
              }
          }
          const final = await size();
@@ -234,6 +373,20 @@ index 50a7186..5aa424b 100644
          }
          // Marked done while still holding the lock: a download waiting for it
          // then sees the file finished instead of starting it over.
+         await folder.getFileHandle(marker(file), { create: true });
+         await folder.removeEntry(etagName(file)).catch(() => undefined);
+     }
++    catch (error) {
++        // A quota-limited load can continue in RAM. Release the incomplete download's
++        // bytes while holding its lock so workspace saves still have room.
++        if (isQuotaError(error)) {
++            try { access.truncate(0); } catch { /* The browser already closed the handle. */ }
++        }
++        throw error;
++    }
+     finally {
+         try {
+             access.close();
 diff --git a/node_modules/webgllm/dist/webgllm.js b/node_modules/webgllm/dist/webgllm.js
 index 484e58c..6359f9b 100644
 --- a/node_modules/webgllm/dist/webgllm.js

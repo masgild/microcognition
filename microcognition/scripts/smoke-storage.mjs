@@ -1,0 +1,114 @@
+// Exercise a real OPFS quota in isolated browser storage through the Chat UI.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const {chromium, firefox} = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
+
+const [url, mode = "low"] = process.argv.slice(2);
+if (!url || !["low", "during-download", "firefox-write", "normal"].includes(mode))
+  throw Error("Usage: smoke-storage.mjs APP_URL [low|during-download|firefox-write|normal]");
+const useFirefox = mode === "firefox-write";
+const context = useFirefox ? await firefox.launchPersistentContext("", {
+  headless:false, serviceWorkers:"block", firefoxUserPrefs: {
+    "dom.webgpu.enabled":false
+  }
+}) : await chromium.launchPersistentContext("", {serviceWorkers:"block", headless:false, executablePath:process.env.CHROME_BIN,
+  args: process.env.NVIDIA_VULKAN === "1" ? ["--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE",
+    "--use-angle=vulkan", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] : []});
+try {
+  const page = await context.newPage();
+  page.on("console", m => { if (m.type() === "warning" || m.type() === "error") console.log(m.text().slice(0, 360)); });
+  page.setDefaultTimeout(180000);
+  const cdp = useFirefox ? null : await context.newCDPSession(page);
+  const origin = new URL(url).origin;
+  const quota = 96 * 1024 ** 2;
+  const limit = () => cdp.send("Storage.overrideQuotaForOrigin", {origin, quotaSize: quota});
+  let weightRequests = 0;
+  await context.route("**/int2-v2/qwen.gguf", async route => {
+    weightRequests++;
+    if (mode === "during-download" && weightRequests === 1) await limit();
+    await route.continue();
+  });
+  if (useFirefox) {
+    // Inject the write failure inside the real model worker. All network, OPFS reads,
+    // GPU inference and workspace persistence still run in Firefox.
+    await context.addInitScript(() => {
+      const NativeWorker = window.Worker;
+      window.Worker = class extends NativeWorker {
+        constructor(url, options) {
+          if (!/generator\.worker-[^/]+\.js$/.test(String(url))) { super(url, options); return; }
+          const inject = () => {
+            const modelHandles = new WeakSet();
+            const open = FileSystemFileHandle.prototype.createSyncAccessHandle;
+            FileSystemFileHandle.prototype.createSyncAccessHandle = async function (...args) {
+              const access = await open.apply(this, args);
+              if (this.name.endsWith("qwen.gguf")) modelHandles.add(access);
+              return access;
+            };
+            const write = FileSystemSyncAccessHandle.prototype.write;
+            FileSystemSyncAccessHandle.prototype.write = function (data, options) {
+              if (modelHandles.has(this) && options?.at >= 4 * 1024 ** 2)
+                throw new DOMException("No space available for this operation", "QuotaExceededError");
+              return write.call(this, data, options);
+            };
+          };
+          const script = "import " + JSON.stringify(new URL(url, location.href).href) + ";(" + inject + ")();";
+          super(URL.createObjectURL(new Blob([script], {type:"text/javascript"})), options);
+        }
+      };
+    });
+  }
+  if (mode === "low") await limit();
+  await page.goto(url);
+  const button = name => page.getByRole("button", {name, exact: true});
+  const message = page.getByLabel("Message", {exact:true});
+  await button("Chat").click();
+  await page.getByText("GPU · on device", {exact:true}).waitFor();
+  if (mode === "low") {
+    // Reopen a site with an unfinished checkpoint from the previous release.
+    await page.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("webgl-models", {create:true});
+      const repo = new URL("int2-v2", document.baseURI).href;
+      const key = (repo + "@main/qwen.gguf").replace(/[^\w.@-]+/g, "_");
+      const partial = await (await dir.getFileHandle(key, {create:true})).createWritable();
+      await partial.truncate(32 * 1024 ** 2);
+      await partial.close();
+      const etag = await (await dir.getFileHandle(key + ".etag", {create:true})).createWritable();
+      await etag.write('"old-version"');
+      await etag.close();
+    });
+  }
+  await message.fill("What is the capital of France? Answer in one word.");
+  await button("Send").click();
+  const answer = page.getByRole("article").last().getByText(/Paris/i);
+  const alert = page.getByRole("alert").first();
+  await Promise.race([answer.waitFor(), alert.waitFor().then(async () => {throw Error(await alert.innerText());})]);
+  const {usage, quota: actualQuota} = useFirefox ? await page.evaluate(() => navigator.storage.estimate()) :
+    await cdp.send("Storage.getUsageAndQuota", {origin});
+  if (!useFirefox && mode !== "normal") assert.equal(actualQuota, quota);
+  const files = await page.evaluate(async () => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("webgl-models");
+    const entries = [];
+    for await (const [name, h] of folder.entries())
+      if (name.includes("qwen.gguf")) entries.push([name, (await h.getFile()).size]);
+    return entries;
+  });
+  if (!useFirefox) assert.ok(weightRequests >= 1);
+  assert.ok(files.some(([name]) => name.endsWith("qwen.gguf")));
+  if (mode === "normal") {
+    assert.ok(files.some(([name, size]) => name.endsWith("qwen.gguf") && size === 394070704));
+    assert.ok(files.some(([name]) => name.endsWith(".done")));
+  } else assert.ok(files.every(([name, bytes]) => !name.endsWith(".done") && bytes < 1024), JSON.stringify(files));
+  await page.reload();
+  await button("Chat").click();
+  await answer.waitFor();
+  if (mode === "normal") {
+    const before = weightRequests;
+    await message.fill("What is 2 + 2? Answer with one digit.");
+    await button("Send").click();
+    await page.getByRole("article").nth(3).getByText("Micro", {exact:true}).waitFor();
+    assert.equal(weightRequests, before);
+  }
+  console.log(JSON.stringify({mode, quota:actualQuota, usage, weightRequests, files}));
+} finally {
+  await context.close();
+}
