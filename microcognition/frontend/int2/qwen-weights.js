@@ -30,21 +30,41 @@ function matrix(K, parts) {
   for (const {rows, perm, bytes, centers} of parts) {
     const tables = centers.length / 4;
     scales.set(centers, base * 4);
-    for (let r = 0; r < rows; r++) {
-      const out = r + row0;
-      let offset = (perm ? perm[r] : r) * stride * (group === 4 ? 4 : 3);
-      let dest = (out >>> 2) * stride * 4 + (out & 3);
-      for (let k = 0; k < stride; k++, dest += 4) {
-        if (group === 4) {
-          const lo = bytes[offset] | (bytes[offset + 1] << 8);
-          const hi = bytes[offset + 2] | (bytes[offset + 3] << 8);
-          if ((lo >>> 5) >= tables || (hi >>> 5) >= tables || (lo & 31) >= 24 || (hi & 31) >= 24)
-            throw Error("Invalid INT2 quartet");
-          quants[dest] = lo | (hi << 16);
-          offset += 4;
+    if (group === 4) {
+      const aligned = (bytes.byteOffset & 1) === 0;
+      const words16 = aligned ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >>> 1) : null;
+      const rowWords = stride * 2;
+      for (let r = 0; r < rows; r++) {
+        const out = r + row0;
+        const srcRow = perm ? perm[r] : r;
+        let dest = (out >>> 2) * stride * 4 + (out & 3);
+        if (words16) {
+          let offset = srcRow * rowWords;
+          for (let k = 0; k < stride; k++, dest += 4, offset += 2) {
+            const lo = words16[offset];
+            const hi = words16[offset + 1];
+            if ((lo >>> 5) >= tables || (hi >>> 5) >= tables || (lo & 31) >= 24 || (hi & 31) >= 24)
+              throw Error("Invalid INT2 quartet");
+            quants[dest] = lo | (hi << 16);
+          }
         } else {
+          let offset = srcRow * stride * 4;
+          for (let k = 0; k < stride; k++, dest += 4, offset += 4) {
+            const lo = bytes[offset] | (bytes[offset + 1] << 8);
+            const hi = bytes[offset + 2] | (bytes[offset + 3] << 8);
+            if ((lo >>> 5) >= tables || (hi >>> 5) >= tables || (lo & 31) >= 24 || (hi & 31) >= 24)
+              throw Error("Invalid INT2 quartet");
+            quants[dest] = lo | (hi << 16);
+          }
+        }
+      }
+    } else {
+      for (let r = 0; r < rows; r++) {
+        const out = r + row0;
+        let offset = (perm ? perm[r] : r) * stride * 3;
+        let dest = (out >>> 2) * stride * 4 + (out & 3);
+        for (let k = 0; k < stride; k++, dest += 4, offset += 3) {
           quants[dest] = readWord(bytes, offset, tables, base);
-          offset += 3;
         }
       }
     }
@@ -78,9 +98,15 @@ export async function* embeddingChunks(source, info) {
   const prefix = info.int2.tables * 16;
   const centers = palette(await source.read(info.offset, prefix), info.int2.tables);
   const bytesPerRow = K / info.int2.group * (1 + info.int2.group / 4);
-  for (let row0 = 0; row0 < N; row0 += 512) {
-    const rows = Math.min(512, N - row0);
-    const bytes = await source.read(info.offset + prefix + row0 * bytesPerRow, rows * bytesPerRow);
+  const chunkRows = 8192;
+  let nextRead = N > 0 ? source.read(info.offset + prefix, Math.min(chunkRows, N) * bytesPerRow) : null;
+  for (let row0 = 0; row0 < N; row0 += chunkRows) {
+    const rows = Math.min(chunkRows, N - row0);
+    const bytes = await nextRead;
+    const nextRow = row0 + chunkRows;
+    nextRead = nextRow < N
+      ? source.read(info.offset + prefix + nextRow * bytesPerRow, Math.min(chunkRows, N - nextRow) * bytesPerRow)
+      : null;
     yield {kind: "embedding", row0, totalRows: N, value: matrix(K, [{rows, bytes, centers, group:info.int2.group}])};
   }
 }

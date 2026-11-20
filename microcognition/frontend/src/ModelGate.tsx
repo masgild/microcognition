@@ -22,17 +22,20 @@ export function ModelGate({ endpoint, active, onConnect, children }: {
       if (!endpoint) {
         const { prepareIsolation } = await import("./browser/isolation");
         if (await prepareIsolation()) return; // The isolated page resumes startup after reload.
-      }
-      signal.throwIfAborted();
-      const metadata = await localProvider(endpoint).status(signal);
-      if (!metadata.ready) throw new Error("The inference service is still starting.");
-      if (!endpoint) {
         signal.throwIfAborted();
         report("Preparing Qwen…");
-        const { default: preload } = await import("./browser/preloadModels");
-        await preload(signal, report);
+        // Boot Pyodide/SQLite in the service worker in parallel with loading Qwen and encoders.
+        const [metadata] = await Promise.all([
+          localProvider(endpoint).status(signal),
+          import("./browser/preloadModels").then(({ default: preload }) => preload(signal, report)),
+        ]);
+        if (!metadata.ready) throw new Error("The inference service is still starting.");
         if (localStorage.getItem("mc-browser-reminders") === "true")
           (await import("./browser/transport")).startReminderChecks();
+      } else {
+        signal.throwIfAborted();
+        const metadata = await localProvider(endpoint).status(signal);
+        if (!metadata.ready) throw new Error("The inference service is still starting.");
       }
       if (!signal.aborted) setReady(true);
     }

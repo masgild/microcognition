@@ -120,10 +120,16 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
   const [address, setAddress] = useState(endpoint);
   useEffect(() => setAddress(endpoint), [endpoint]);
   const [browserProgress, setBrowserProgress] = useState("");
+  const [streamText, setStreamText] = useState("");
   useEffect(() => {
     const update = (e: Event) => setBrowserProgress((e as CustomEvent<string>).detail);
+    const updateStream = (e: Event) => setStreamText((e as CustomEvent<string>).detail);
     window.addEventListener("mc-browser-progress", update);
-    return () => window.removeEventListener("mc-browser-progress", update);
+    window.addEventListener("mc-browser-stream", updateStream);
+    return () => {
+      window.removeEventListener("mc-browser-progress", update);
+      window.removeEventListener("mc-browser-stream", updateStream);
+    };
   }, []);
   const [attempt, setAttempt] = useState(0);
   const provider = useMemo(() => {
@@ -183,7 +189,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
   }, [provider, endpoint, id, attempt]);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [history, busy, mode]);
+  }, [history, busy, mode, streamText]);
   useEffect(() => {
     if (!focused || hidden) return;
     const leaveFocus = (event: KeyboardEvent) => {
@@ -241,6 +247,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
     const ctl = new AbortController();
     controller.current = ctl;
     setBusy(true);
+    setStreamText("");
     setError("");
     setRun(null);
     try {
@@ -262,10 +269,10 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
           result.status === "conversation_ended"
             ? result.state.history
             : [
-                ...history,
-                { role: "user" as const, content: trimmed, mode },
-                { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode },
-              ];
+              ...history,
+              { role: "user" as const, content: trimmed, mode },
+              { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode },
+            ];
         setHistory(nextHistory);
         if (mode === "chat") setFreshChatLength(nextHistory.length);
         if (input === text) setText("");
@@ -313,6 +320,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
     } finally {
       controller.current = null;
       setBusy(false);
+      setStreamText("");
     }
   }
   const chatMessages = history.filter((message) => message.mode === "chat");
@@ -375,7 +383,14 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
             return (
               <section key={kind} className="task-result" aria-label={title} hidden={mode !== kind}>
                 <h2>{title}</h2>
-                {result ? (
+                {busy && mode === kind && streamText ? (
+                  <AssistantReply
+                    key="streaming"
+                    message={{ role: "assistant", content: streamText, mode: kind }}
+                    busy={busy}
+                    ready={!!meta}
+                  />
+                ) : result ? (
                   <AssistantReply
                     key={history.lastIndexOf(result)}
                     message={result}
@@ -384,12 +399,12 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
                     onRegenerate={
                       kind === "email" && emailSource?.text
                         ? () => {
-                            emailVariation.current += 1;
-                            void send(emailSource.text, emailSource.form, {
-                              regenerate: true,
-                              variation: emailVariation.current,
-                            });
-                          }
+                          emailVariation.current += 1;
+                          void send(emailSource.text, emailSource.form, {
+                            regenerate: true,
+                            variation: emailVariation.current,
+                          });
+                        }
                         : undefined
                     }
                   />
@@ -454,17 +469,24 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
                   );
                 })}
                 {busy && (
-                  <div className="typing-indicator" role="status" aria-live="polite">
-                    <strong>Micro</strong>
-                    <span className="typing-text">
-                      typing
-                      <span className="typing-dots" aria-hidden="true">
-                        <span>.</span>
-                        <span>.</span>
-                        <span>.</span>
+                  streamText ? (
+                    <article className="streaming-reply" aria-live="polite">
+                      <strong>Micro</strong>
+                      <AssistantReply message={{ role: "assistant", content: streamText, mode: "chat" }} />
+                    </article>
+                  ) : (
+                    <div className="typing-indicator" role="status" aria-live="polite">
+                      <strong>Micro</strong>
+                      <span className="typing-text">
+                        typing
+                        <span className="typing-dots" aria-hidden="true">
+                          <span>.</span>
+                          <span>.</span>
+                          <span>.</span>
+                        </span>
                       </span>
-                    </span>
-                  </div>
+                    </div>
+                  )
                 )}
               </div>
             </div>
@@ -571,9 +593,9 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
                           if (Number.isFinite(v))
                             generator
                               ? setDecoding((d) => ({
-                                  ...d,
-                                  [mode]: { ...d[mode], [key]: v },
-                                }))
+                                ...d,
+                                [mode]: { ...d[mode], [key]: v },
+                              }))
                               : setSettings((s) => ({ ...s, [key]: v }));
                         }}
                       />

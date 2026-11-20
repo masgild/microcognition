@@ -24,7 +24,9 @@ const packedPermutations = Array.from({length: 6}, (_, i) =>
 const quartetLookup = `
 vec4 quartet(uint w, int part) {
   uint index = w & 31u;
-  uint bytes = ${packedPermutations.slice(0, 5).map((v, i) => `index < ${4 * i + 4}u ? ${v}u : `).join("")}${packedPermutations[5]}u;
+  uint bytes = index < 12u
+    ? (index < 4u ? ${packedPermutations[0]}u : (index < 8u ? ${packedPermutations[1]}u : ${packedPermutations[2]}u))
+    : (index < 16u ? ${packedPermutations[3]}u : (index < 20u ? ${packedPermutations[4]}u : ${packedPermutations[5]}u));
   vec4 p = texelFetch(uS, ivec2(int((w >> 5u) & 2047u), part), 0);
   return four(p, bytes >> ((index & 3u) * 8u));
 }
