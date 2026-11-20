@@ -358,7 +358,7 @@ class Orchestrator:
             fast = (
                 intent == "greeting"
                 or bool(state.pending_clarification)
-                or mode in ("dataset", "email", "chat")
+                or mode in ("dataset", "email", "chat", "analyze")
             )
             if variant == "full" and not fast and not request.form:
                 options = ["START_GENERATION"]

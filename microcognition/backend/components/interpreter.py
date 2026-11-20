@@ -29,7 +29,9 @@ class Interpreter:
     def __init__(self, runtime):
         self.runtime = runtime
         self.labels = list(PROTOTYPES)
-        vectors = np.array([runtime.embed(text) for text in PROTOTYPES.values()])
+        values = list(PROTOTYPES.values())
+        raw = runtime.embed_many(values) if hasattr(runtime, "embed_many") else [runtime.embed(text) for text in values]
+        vectors = np.array(raw)
         self.prototypes = vectors / np.maximum(
             np.linalg.norm(vectors, axis=1, keepdims=True), 1e-10
         )

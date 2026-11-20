@@ -7,7 +7,6 @@ from concurrent.futures import Future
 from functools import lru_cache
 
 import anyio.to_thread
-import httpx
 import js
 from js import model_call, request_cancelled, use_int2
 from pyodide.ffi import run_sync
@@ -74,6 +73,9 @@ class BrowserRuntime:
     def embed(self, text):
         return tuple(model("embed", text=text))
 
+    def embed_many(self, texts):
+        return [tuple(vec) for vec in model("embed_many", texts=list(texts))]
+
     def relevance(self, query, passage):
         start = time.perf_counter()
         score = model("rank", query=query, passage=passage)
@@ -124,7 +126,45 @@ class Controller:
 
 
 main.app.state.controller = Controller()
-client = httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://browser.local")
+
+
+async def _asgi_request(method, path, headers, payload):
+    route, _, query = path.partition("?")
+    raw_headers = [(k.lower().encode("latin-1"), str(v).encode("latin-1")) for k, v in headers.items()]
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method.upper(),
+        "scheme": "http",
+        "path": route,
+        "raw_path": route.encode("utf-8"),
+        "query_string": query.encode("latin-1"),
+        "headers": raw_headers,
+        "client": ("127.0.0.1", 0),
+        "server": ("browser.local", 80),
+    }
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        sent = True
+        return {"type": "http.request", "body": payload, "more_body": False}
+
+    status_code = 500
+    chunks = []
+
+    async def send(message):
+        nonlocal status_code
+        if message["type"] == "http.response.start":
+            status_code = message["status"]
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+
+    await main.app(scope, receive, send)
+    return status_code, b"".join(chunks).decode("utf-8")
 
 
 async def dispatch(method, path, headers, body):
@@ -132,12 +172,25 @@ async def dispatch(method, path, headers, body):
     tick(main.app.state.memory, None, time.time())
     if path == "/_browser/reminders":
         return json.dumps([200, "{}"])
+    if path == "/_browser/sync-chat":
+        payload = json.loads(body.to_py().tobytes().decode("utf-8"))
+        conv_id = payload["conversation_id"]
+        state = main.app.state.memory.load(conv_id)
+        state.active_mode = "chat"
+        state.status = "accepted"
+        state.history.extend([
+            {"role": "user", "content": payload["user"], "mode": "chat"},
+            {"role": "assistant", "content": payload["assistant"], "mode": "chat", "source": None},
+        ])
+        state.last_generated_response = payload["assistant"]
+        main.app.state.memory.save(conv_id, state)
+        return json.dumps([200, "{}"])
     runtime.calls.clear()
-    response = await client.request(method, path, headers=json.loads(headers), content=body.to_py().tobytes())
-    if path == "/api/turn" and response.is_success and runtime.calls:
-        run = response.json()
+    status_code, text = await _asgi_request(method, path, json.loads(headers), body.to_py().tobytes())
+    if path == "/api/turn" and 200 <= status_code < 300 and runtime.calls:
+        run = json.loads(text)
         run["trace"].append({"component": "Generator", "event": f"{runtime.device} inference",
                              "elapsed_ms": run["elapsed_ms"], "timestamp": time.time(),
                              "data": {"calls": runtime.calls}})
-        return json.dumps([response.status_code, json.dumps(run)])
-    return json.dumps([response.status_code, response.text])
+        return json.dumps([status_code, json.dumps(run)])
+    return json.dumps([status_code, text])

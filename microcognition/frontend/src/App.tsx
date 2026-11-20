@@ -121,9 +121,15 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
   useEffect(() => setAddress(endpoint), [endpoint]);
   const [browserProgress, setBrowserProgress] = useState("");
   const [streamText, setStreamText] = useState("");
+  const [pendingUser, setPendingUser] = useState<string | null>(null);
+  const streamedReply = useRef(false);
   useEffect(() => {
     const update = (e: Event) => setBrowserProgress((e as CustomEvent<string>).detail);
-    const updateStream = (e: Event) => setStreamText((e as CustomEvent<string>).detail);
+    const updateStream = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail) streamedReply.current = true;
+      setStreamText(detail);
+    };
     window.addEventListener("mc-browser-progress", update);
     window.addEventListener("mc-browser-stream", updateStream);
     return () => {
@@ -189,7 +195,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
   }, [provider, endpoint, id, attempt]);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [history, busy, mode, streamText]);
+  }, [history, busy, mode, streamText, pendingUser]);
   useEffect(() => {
     if (!focused || hidden) return;
     const leaveFocus = (event: KeyboardEvent) => {
@@ -246,6 +252,12 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
     }
     const ctl = new AbortController();
     controller.current = ctl;
+    const isChatSend = mode === "chat" && input === text;
+    if (isChatSend) {
+      setPendingUser(trimmed);
+      setText("");
+    }
+    streamedReply.current = false;
     setBusy(true);
     setStreamText("");
     setError("");
@@ -281,7 +293,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
       } else if (result.response) {
         setHistory(result.state.history);
         if (mode === "chat") {
-          setFreshChatLength(result.state.history.length);
+          setFreshChatLength(streamedReply.current ? null : result.state.history.length);
           const compacted = [...(result.trace ?? [])]
             .reverse()
             .find((ev) => ev.event === "Context compacted");
@@ -315,11 +327,17 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
         if (input === text) setText("");
         setConversationEnded(true);
         endedDialog.current?.showModal();
-      } else if (ctl.signal.aborted) setError("Stopped.");
-      else reportError(e);
+      } else if (ctl.signal.aborted) {
+        if (isChatSend) setText(trimmed);
+        setError("Stopped.");
+      } else {
+        if (isChatSend) setText(trimmed);
+        reportError(e);
+      }
     } finally {
       controller.current = null;
       setBusy(false);
+      setPendingUser(null);
       setStreamText("");
     }
   }
@@ -450,7 +468,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
             )}
             <div className="chat-scroll" ref={log} role="log" aria-label="Conversation history">
               <div className="chat-messages">
-                {!chatMessages.length && <h2 className="chat-empty">Start with a thought.</h2>}
+                {!chatMessages.length && !pendingUser && <h2 className="chat-empty">Start with a thought.</h2>}
                 {chatMessages.map((message, index) => {
                   const historyIndex = history.indexOf(message);
                   const isFreshReply =
@@ -468,6 +486,12 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
                     </article>
                   );
                 })}
+                {pendingUser && (
+                  <article className="pending-user-message">
+                    <strong>You</strong>
+                    <p>{pendingUser}</p>
+                  </article>
+                )}
                 {busy && (
                   streamText ? (
                     <article className="streaming-reply" aria-live="polite">

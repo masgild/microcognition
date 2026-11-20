@@ -214,24 +214,234 @@ fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec
   return spec;
 }
 
+function nativeSplitSpec(w) {
+  const quartet = w.group === 4;
+  const tableWidth = w.scales.width;
+  const parts = quartet ? w.bounds.length : 0;
+  const key = `native-split/${quartet}/${tableWidth}/${parts}`;
+  if (shaders.has(key)) return shaders.get(key);
+  const perms = packedPermutations.map(v => `${v}u`).join(", ");
+  const boundFields = Array.from({ length: parts }, (_, i) => `, b${i}: i32`).join("");
+  const partExpr = parts
+    ? Array.from({ length: parts }, (_, i) => `select(0, 1, g0 >= u.b${i})`).join(" + ")
+    : "0";
+  const code = `
+struct U { rect: vec4<u32>, width: i32, stride: i32, x0: i32, slices: i32, span: i32${boundFields} }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var tA: texture_2d<u32>;
+@group(0) @binding(2) var tW: texture_2d<u32>;
+@group(0) @binding(3) var tS: texture_2d<f32>;
+@group(0) @binding(4) var out0: texture_storage_2d<rgba32float, write>;
+var<workgroup> pal: array<vec4<f32>, ${tableWidth}>;
+${quartet ? `const PERMS = array<u32, 6>(${perms});` : ""}
+fn lo4(v: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(v.x), unpack2x16float(v.y)); }
+fn hi4(v: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(v.z), unpack2x16float(v.w)); }
+fn four(p: vec4<f32>, c: u32) -> vec4<f32> {
+  return vec4<f32>(p[c & 3u], p[(c >> 2u) & 3u], p[(c >> 4u) & 3u], p[(c >> 6u) & 3u]);
+}
+${quartet ? `fn quartet(w: u32) -> vec4<f32> {
+  let index = w & 31u;
+  let bytes = PERMS[index >> 2u];
+  let p = pal[(w >> 5u) & 2047u];
+  return four(p, bytes >> ((index & 3u) * 8u));
+}
+fn weighted(w: u32, lo: vec4<f32>, hi: vec4<f32>) -> f32 {
+  return dot(lo, quartet(w)) + dot(hi, quartet(w >> 16u));
+}` : `fn weighted(w: u32, lo: vec4<f32>, hi: vec4<f32>) -> f32 {
+  let p = pal[w >> 16u];
+  return dot(lo, four(p, w)) + dot(hi, four(p, w >> 8u));
+}`}
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec3<u32>) {
+  let g0 = i32(wid.x) * 64;
+  let part = ${partExpr};
+  for (var i = l; i < ${tableWidth}u; i += 64u) {
+    pal[i] = textureLoad(tS, vec2<i32>(i32(i), part), 0);
+  }
+  workgroupBarrier();
+  let g = g0 + i32(l);
+  if (g >= i32(u.rect.z)) { return; }
+  let y = i32(wid.y);
+  let row = y / u.slices;
+  let start = (y % u.slices) * u.span;
+  let last = min(u.stride, start + u.span);
+  let rowBase = g * u.stride;
+  let wx0 = rowBase % u.width;
+  let wy = rowBase / u.width;
+  var acc = vec4<f32>(0.0);
+  for (var k = start; k < last; k++) {
+    let w = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
+    let a = textureLoad(tA, vec2<i32>(k, row), 0);
+    let lo = lo4(a);
+    let hi = hi4(a);
+    acc += vec4<f32>(weighted(w.x, lo, hi), weighted(w.y, lo, hi),
+                     weighted(w.z, lo, hi), weighted(w.w, lo, hi));
+  }
+  textureStore(out0, vec2<i32>(u.x0 + g, y), acc);
+}
+`;
+  const spec = {
+    code,
+    inputs: [
+      { name: "uA", kind: "u" },
+      { name: "uW", kind: "u" },
+      { name: "uS", kind: "f" },
+    ],
+    uniforms: [
+      { name: "uWidth", type: "int" },
+      { name: "uStride", type: "int" },
+      { name: "uX0", type: "int" },
+      { name: "uSlices", type: "int" },
+      { name: "uSpan", type: "int" },
+      ...Array.from({ length: parts }, (_, i) => ({ name: "uBound" + i, type: "int" })),
+    ],
+    groups: (rect) => [Math.ceil(rect.width / 64), rect.height, 1],
+  };
+  shaders.set(key, spec);
+  return spec;
+}
+
+function nativePairSpec(w) {
+  const quartet = w.group === 4;
+  const tableWidth = w.scales.width;
+  const parts = quartet ? w.bounds.length : 0;
+  const key = `native-pair/${quartet}/${tableWidth}/${parts}`;
+  if (shaders.has(key)) return shaders.get(key);
+  const perms = packedPermutations.map(v => `${v}u`).join(", ");
+  const boundFields = Array.from({ length: parts }, (_, i) => `, b${i}: i32`).join("");
+  const partExpr = parts
+    ? Array.from({ length: parts }, (_, i) => `select(0, 1, g0 >= u.b${i})`).join(" + ")
+    : "0";
+  const code = `
+struct U { rect: vec4<u32>, width: i32, stride: i32${boundFields} }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var tA: texture_2d<u32>;
+@group(0) @binding(2) var tW: texture_2d<u32>;
+@group(0) @binding(3) var tS: texture_2d<f32>;
+@group(0) @binding(4) var out0: texture_storage_2d<rgba32uint, write>;
+var<workgroup> pal: array<vec4<f32>, ${tableWidth}>;
+${quartet ? `const PERMS = array<u32, 6>(${perms});` : ""}
+fn lo4(v: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(v.x), unpack2x16float(v.y)); }
+fn hi4(v: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(v.z), unpack2x16float(v.w)); }
+fn packH2(a: vec4<f32>, b: vec4<f32>) -> vec4<u32> {
+  let x = clamp(a, vec4<f32>(-65504.0), vec4<f32>(65504.0));
+  let z = clamp(b, vec4<f32>(-65504.0), vec4<f32>(65504.0));
+  return vec4<u32>(pack2x16float(x.xy), pack2x16float(x.zw), pack2x16float(z.xy), pack2x16float(z.zw));
+}
+fn four(p: vec4<f32>, c: u32) -> vec4<f32> {
+  return vec4<f32>(p[c & 3u], p[(c >> 2u) & 3u], p[(c >> 4u) & 3u], p[(c >> 6u) & 3u]);
+}
+${quartet ? `fn quartet(w: u32) -> vec4<f32> {
+  let index = w & 31u;
+  let bytes = PERMS[index >> 2u];
+  let p = pal[(w >> 5u) & 2047u];
+  return four(p, bytes >> ((index & 3u) * 8u));
+}` : ""}
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec3<u32>) {
+  let g0 = i32(wid.x) * 64;
+  let part = ${partExpr};
+  for (var i = l; i < ${tableWidth}u; i += 64u) {
+    pal[i] = textureLoad(tS, vec2<i32>(i32(i), part), 0);
+  }
+  workgroupBarrier();
+  let g = g0 + i32(l);
+  if (g >= i32(u.rect.z)) { return; }
+  let y = i32(wid.y);
+  let row0 = y * 2;
+  let row1 = row0 + 1;
+  let rowBase = g * u.stride;
+  let wx0 = rowBase % u.width;
+  let wy = rowBase / u.width;
+  var acc0 = vec4<f32>(0.0);
+  var acc1 = vec4<f32>(0.0);
+  for (var k = 0; k < u.stride; k++) {
+    let w = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
+    let a0 = textureLoad(tA, vec2<i32>(k, row0), 0);
+    let a1 = textureLoad(tA, vec2<i32>(k, row1), 0);
+    let lo0 = lo4(a0); let hi0 = hi4(a0);
+    let lo1 = lo4(a1); let hi1 = hi4(a1);
+    ${quartet ? `let q0l = quartet(w.x); let q0h = quartet(w.x >> 16u);
+    let q1l = quartet(w.y); let q1h = quartet(w.y >> 16u);
+    let q2l = quartet(w.z); let q2h = quartet(w.z >> 16u);
+    let q3l = quartet(w.w); let q3h = quartet(w.w >> 16u);` :
+      `let p0 = pal[w.x >> 16u]; let q0l = four(p0, w.x); let q0h = four(p0, w.x >> 8u);
+    let p1 = pal[w.y >> 16u]; let q1l = four(p1, w.y); let q1h = four(p1, w.y >> 8u);
+    let p2 = pal[w.z >> 16u]; let q2l = four(p2, w.z); let q2h = four(p2, w.z >> 8u);
+    let p3 = pal[w.w >> 16u]; let q3l = four(p3, w.w); let q3h = four(p3, w.w >> 8u);`}
+    acc0 += vec4<f32>(dot(lo0, q0l) + dot(hi0, q0h), dot(lo0, q1l) + dot(hi0, q1h),
+                      dot(lo0, q2l) + dot(hi0, q2h), dot(lo0, q3l) + dot(hi0, q3h));
+    acc1 += vec4<f32>(dot(lo1, q0l) + dot(hi1, q0h), dot(lo1, q1l) + dot(hi1, q1h),
+                      dot(lo1, q2l) + dot(hi1, q2h), dot(lo1, q3l) + dot(hi1, q3h));
+  }
+  textureStore(out0, vec2<i32>(g, y), packH2(acc0, acc1));
+}
+`;
+  const spec = {
+    code,
+    inputs: [
+      { name: "uA", kind: "u" },
+      { name: "uW", kind: "u" },
+      { name: "uS", kind: "f" },
+    ],
+    uniforms: [
+      { name: "uWidth", type: "int" },
+      { name: "uStride", type: "int" },
+      ...Array.from({ length: parts }, (_, i) => ({ name: "uBound" + i, type: "int" })),
+    ],
+    groups: (rect) => [Math.ceil(rect.width / 64), rect.height, 1],
+  };
+  shaders.set(key, spec);
+  return spec;
+}
+
 export function draw(engine, header, mode, w, a, out, rows, x = 0, maxSlices = 1) {
   const slices = Math.min(maxSlices, Math.ceil(w.K / 128));
   const stride = w.K / 8;
   const head = mode === "head", pair = mode === "pair";
   const maxShared = engine.gpu.device?.limits?.maxComputeWorkgroupStorageSize ?? 0;
-  if (head && typeof engine.gpu.nativeProgram === "function" && w.scales.height === 1 && w.scales.width * 16 <= maxShared) {
-    engine.gpu.run({
-      name: "head",
-      program: engine.gpu.nativeProgram(nativeHeadSpec(w, engine.logitRows)),
-      inputs: { uA: a, uW: w.quants, uS: w.scales },
-      uniforms: {
-        uWidth: { int: w.quants.width }, uStride: { int: stride }, uGroups: { int: w.groups },
-        uLogitRows: { int: engine.logitRows }, uOutWidth: { int: out.width },
-      },
-      output: out,
-      rect: { x: 0, y: 0, width: out.width, height: engine.logitRows * rows },
-    });
-    return 1;
+  const boundsAligned = w.group !== 4 || w.bounds.every(b => (b & 63) === 0);
+  if (typeof engine.gpu.nativeProgram === "function" && w.scales.width * 16 <= maxShared) {
+    if (head && w.scales.height === 1) {
+      engine.gpu.run({
+        name: "head",
+        program: engine.gpu.nativeProgram(nativeHeadSpec(w, engine.logitRows)),
+        inputs: { uA: a, uW: w.quants, uS: w.scales },
+        uniforms: {
+          uWidth: { int: w.quants.width }, uStride: { int: stride }, uGroups: { int: w.groups },
+          uLogitRows: { int: engine.logitRows }, uOutWidth: { int: out.width },
+        },
+        output: out,
+        rect: { x: 0, y: 0, width: out.width, height: engine.logitRows * rows },
+      });
+      return 1;
+    }
+    if (boundsAligned) {
+      const boundUniforms = Object.fromEntries((w.group === 4 ? w.bounds : []).map((end, i) => ["uBound" + i, { int: end }]));
+      if (pair) {
+        engine.slicing.set(out.id, { split: 1, stride: 0 });
+        return engine.gpu.runAsync({
+          name: "matmul",
+          program: engine.gpu.nativeProgram(nativePairSpec(w)),
+          inputs: { uA: a, uW: w.quants, uS: w.scales },
+          uniforms: { ...boundUniforms, uWidth: { int: w.quants.width }, uStride: { int: stride } },
+          output: out,
+          rect: { x: 0, y: 0, width: w.groups, height: Math.ceil(rows / 2) },
+        });
+      }
+      engine.gpu.run({
+        name: "matmul",
+        program: engine.gpu.nativeProgram(nativeSplitSpec(w)),
+        inputs: { uA: a, uW: w.quants, uS: w.scales },
+        uniforms: {
+          ...boundUniforms, uWidth: { int: w.quants.width }, uStride: { int: stride }, uX0: { int: x },
+          uSlices: { int: slices }, uSpan: { int: Math.ceil(stride / slices) },
+        },
+        output: out,
+        rect: { x, y: 0, width: w.groups, height: rows * slices },
+      });
+      return slices;
+    }
   }
   const pass = {
     name: head ? "head" : "matmul",

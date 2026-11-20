@@ -27,6 +27,9 @@ V2_DIGESTS = {
     "potion.mci": "01616f16c2c9cbb1546023bb90ed18285de59a4c7af2d8e4198405ad30451d26",
     "tinybert.mci": "78e8ab25744a8e3d4cefe6d8ded0f00b810c53dfa8599204ee6381a813dc2bd8",
 }
+V2_GPU_DIGESTS = {
+    "qwen.gguf": "fc97398bab2deea3fc013f2ac8aee8e135eddb44a4fd112773019e17b06f99d9",
+}
 
 
 
@@ -52,8 +55,10 @@ def stage(version, from_source=False):
         if version == "v2":
             digest = V2_DIGESTS[name]
         dest = folder / name
-        if dest.exists() and checksum(dest) == digest:
-            continue
+        if dest.exists():
+            actual = checksum(dest)
+            if actual == digest or (version == "v2" and actual == V2_GPU_DIGESTS.get(name)):
+                continue
         with TemporaryDirectory(dir=folder) as tmp:
             candidate = Path(tmp) / name
             if from_source:

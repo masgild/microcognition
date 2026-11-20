@@ -69,9 +69,17 @@ def compact_chat_context(
             next_user_text,
         ]
     )
-    tokens_before = _token_count(runtime, combined_text)
     truncated = bool(prev_result and prev_result.get("prompt_truncated"))
     reported_tokens = int((prev_result or {}).get("prompt_tokens") or 0)
+    # Skip expensive tokenizer round-trips when clearly below both token and turn triggers.
+    if (
+        not truncated
+        and reported_tokens < token_threshold
+        and len(uncompacted) <= CHAT_RAW_TRIGGER_MESSAGES
+        and len(combined_text) < token_threshold * 2
+    ):
+        return None
+    tokens_before = _token_count(runtime, combined_text)
     effective_tokens = max(tokens_before, reported_tokens)
 
     reason = None

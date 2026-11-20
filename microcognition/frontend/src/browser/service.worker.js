@@ -4,6 +4,8 @@ import { canSuspendPython, requireInferenceBridge } from "./bridge";
 let python;
 let database;
 let lastDbStamp = "";
+let sharedBridge;
+let pypdfReady = false;
 let cancellation;
 let activeId;
 // Tracks cancellation even while a request is waiting for another tab's lock.
@@ -25,11 +27,13 @@ self.model_call = (json) => {
     });
   }
   requireInferenceBridge();
-  const shared = new SharedArrayBuffer(8 + 1024 * 1024);
-  const state = new Int32Array(shared, 0, 2);
-  self.postMessage({ type: "model", id: activeId, json, shared });
+  sharedBridge ??= new SharedArrayBuffer(8 + 1024 * 1024);
+  const state = new Int32Array(sharedBridge, 0, 2);
+  state[0] = 0;
+  state[1] = 0;
+  self.postMessage({ type: "model", id: activeId, json, shared: sharedBridge });
   Atomics.wait(state, 0, 0);
-  const result = decoder.decode(new Uint8Array(shared, 8, state[1]).slice());
+  const result = decoder.decode(new Uint8Array(sharedBridge, 8, state[1]).slice());
   if (state[0] === 2) throw new Error(result);
   return result;
 };
@@ -38,13 +42,11 @@ async function initialize(base) {
   const indexURL = new URL("browser/", base).href;
   const { loadPyodide } = await import(/* @vite-ignore */ indexURL + "pyodide.mjs");
   const py = await loadPyodide({ indexURL });
-  await py.loadPackage(["fastapi", "numpy", "pyyaml", "sqlite3", "tzdata", "httpx", "httpcore", "ssl", "certifi"]);
-  for (const [file, extractDir] of [["app.zip", "/app"], ["pypdf.whl", "/app"]]) {
-    // A previous release can have a fresh HTTP cache entry for this unversioned archive.
-    const response = await fetch(indexURL + file, file === "app.zip" ? {cache: "no-cache"} : undefined);
-    if (!response.ok) throw new Error(`Unable to load ${file} (HTTP ${response.status}).`);
-    py.unpackArchive(await response.arrayBuffer(), "zip", { extractDir });
-  }
+  await py.loadPackage(["fastapi", "numpy", "pyyaml", "sqlite3", "tzdata"]);
+  // Unpack only the core app archive at startup; pypdf.whl unpacks lazily on first PDF/dataset call.
+  const response = await fetch(indexURL + "app.zip", { cache: "no-cache" });
+  if (!response.ok) throw new Error(`Unable to load app.zip (HTTP ${response.status}).`);
+  py.unpackArchive(await response.arrayBuffer(), "zip", { extractDir: "/app" });
   const root = await navigator.storage.getDirectory();
   const folder = await root.getDirectoryHandle(encodeURIComponent(new URL(base).pathname), { create: true });
   database = await folder.getFileHandle("workspace.sqlite", { create: true });
@@ -70,6 +72,12 @@ async function handle({ id, base, packedWeights, packedVersion, method, path, he
   self.use_int2 = packedWeights === true;
   if (!python) python = await initialize(base);
   else await restore(python);
+  if (!pypdfReady && (path.startsWith("/api/extract-pdf") || path.startsWith("/api/dataset"))) {
+    const response = await fetch(new URL("browser/pypdf.whl", base).href);
+    if (!response.ok) throw new Error(`Unable to load pypdf.whl (HTTP ${response.status}).`);
+    python.unpackArchive(await response.arrayBuffer(), "zip", { extractDir: "/app" });
+    pypdfReady = true;
+  }
   // SQLite increments the header change counter after a committed write.
   const changeCounter = () => {
     const file = python.FS.open("/workspace.sqlite", "r");

@@ -19,25 +19,53 @@ let enginePromise: Promise<WebGLLM> | undefined;
 async function getEngine(): Promise<WebGLLM> {
   return enginePromise ??= (async () => {
     let useWebGPU = preferWebGPU;
+    let contextLength = 4096;
     if (useWebGPU && typeof navigator !== "undefined" && navigator.gpu) {
       try {
         const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
         const fallback = (adapter as (GPUAdapter & { isFallbackAdapter?: boolean }) | null)?.isFallbackAdapter === true;
-        if (!adapter || fallback) useWebGPU = false;
+        if (!adapter || fallback) {
+          useWebGPU = false;
+        } else {
+          const limits = adapter.limits;
+          if (limits.maxBufferSize < 512 * 1024 * 1024 || limits.maxComputeWorkgroupStorageSize < 32768) {
+            contextLength = 2048;
+          }
+        }
       } catch {
         useWebGPU = false;
       }
     } else {
       useWebGPU = false;
     }
-    return new WebGLLM({ worker, webgpu: useWebGPU ? "auto" : false, contextLength: 4096 });
+    if (!useWebGPU && typeof OffscreenCanvas !== "undefined") {
+      try {
+        const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
+        if (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE) <= 8192) {
+          contextLength = 2048;
+        }
+      } catch { /* Keep default context length. */ }
+    }
+    return new WebGLLM({ worker, webgpu: useWebGPU ? "auto" : false, contextLength });
   })();
 }
 let tokenizer: Promise<Tokenizer> | undefined;
 
 export function vocabulary() {
   async function file(name: string) {
-    const r = await fetch("https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/main/" + name);
+    const url = "https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/main/" + name;
+    let r: Response | undefined;
+    if (typeof caches !== "undefined") {
+      try {
+        const cache = await caches.open("mc-tokenizers-v1");
+        r = await cache.match(url);
+        if (!r) {
+          r = await fetch(url);
+          if (r.ok) void cache.put(url, r.clone()).catch(() => undefined);
+        }
+      } catch { r = undefined; }
+    }
+    r ??= await fetch(url);
     if (!r.ok) throw new Error("Unable to load the Qwen tokenizer.");
     return r.json();
   }
@@ -47,8 +75,8 @@ export function vocabulary() {
 }
 
 export type ModelCall = {
-  op: "devices" | "count" | "rank" | "embed" | "generate" | "checkPython";
-  text: string; query: string; passage: string;
+  op: "devices" | "count" | "rank" | "embed" | "embed_many" | "generate" | "checkPython";
+  text: string; texts?: string[]; query: string; passage: string;
   messages: { role: "system" | "assistant" | "user"; content: string }[];
   max_tokens: number; timeout_ms: number; temperature: number; seed: number;
   think: boolean; actions?: string[]; schema?: Record<string, unknown>;
@@ -79,6 +107,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "devices") return (await import("./encoders")).encoderDevice();
   if (call.op === "checkPython") return (await import("./codeCheck")).checkPython(call.text, call.timeout_ms, signal);
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
+  if (call.op === "embed_many") return (await import("./encoders")).embedMany(call.texts ?? []);
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
 
@@ -135,9 +164,20 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     let decodeTps = 0;
     let inferenceMs = 0;
     if (!schema) {
-      const emitStream = (detail: string) =>
+      let pendingFrame = 0;
+      let latestText = "";
+      const dispatchStream = (detail: string) =>
         window.dispatchEvent(new CustomEvent("mc-browser-stream", { detail }));
-      emitStream("");
+      const emitStream = (detail: string) => {
+        latestText = detail;
+        if (!pendingFrame) {
+          pendingFrame = requestAnimationFrame(() => {
+            pendingFrame = 0;
+            dispatchStream(latestText);
+          });
+        }
+      };
+      dispatchStream("");
       try {
         const stream = await engine.chat.completions.create(
           { ...params, stream: true, stream_options: { include_usage: true } },
@@ -161,7 +201,8 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
           }
         }
       } finally {
-        emitStream("");
+        if (pendingFrame) cancelAnimationFrame(pendingFrame);
+        dispatchStream("");
       }
       text = text.trim();
     } else {

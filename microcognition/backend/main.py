@@ -14,14 +14,7 @@ from fastapi import FastAPI, HTTPException, Request as HttpRequest
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend.components.dataset_runner import (
-    create_generation_plan,
-    export_dataset,
-    recommend_datasets,
-    run_dataset_step,
-)
 from backend.components.orchestrator import DEFAULTS, POLICIES, Orchestrator
-from backend.components.pdf_pipeline import ingest_pdf
 from backend.components.tool_registry import TOOL_REGISTRY
 from backend.goals.api import router as goal_router
 from backend.goals.reminders import ReminderWorker, configured_bot
@@ -108,6 +101,7 @@ async def extract_pdf(request: HttpRequest):
         filename = unquote(raw_name)[:255] or "document.pdf"
         pdf_bytes = await request.body()
     try:
+        from backend.components.pdf_pipeline import ingest_pdf
         result = await asyncio.to_thread(ingest_pdf, pdf_bytes, filename, app.state.memory)
     except ValueError as err:
         raise HTTPException(422, str(err)) from err
@@ -141,6 +135,7 @@ async def dataset_recommend(request: HttpRequest):
         remaining_tokens=total_tokens,
     )
     try:
+        from backend.components.dataset_runner import recommend_datasets
         recs, updated_budget, cached = await asyncio.to_thread(
             recommend_datasets,
             doc_hash,
@@ -198,6 +193,7 @@ async def create_dataset_job(body: DatasetJobCreate):
         "edges": kg_edges,
     }
     job.resources["tokens_remaining"] = job.budget.remaining_tokens
+    from backend.components.dataset_runner import create_generation_plan
     job.plan = create_generation_plan(job)
     async with app.state.lock:
         app.state.memory.save_job(job)
@@ -223,6 +219,7 @@ async def step_dataset_job(job_id: str, body: DatasetJobStepRequest):
         job = app.state.memory.get_job(job_id)
         if not job:
             raise HTTPException(404, "Dataset job not found.")
+        from backend.components.dataset_runner import run_dataset_step
         max_out = body.settings.generator_max_tokens or 640
         updated = await asyncio.to_thread(
             run_dataset_step,
@@ -240,6 +237,7 @@ def export_dataset_job(job_id: str):
     job = app.state.memory.get_job(job_id)
     if not job:
         raise HTTPException(404, "Dataset job not found.")
+    from backend.components.dataset_runner import export_dataset
     return export_dataset(job)
 
 
