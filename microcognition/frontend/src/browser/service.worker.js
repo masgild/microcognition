@@ -59,10 +59,11 @@ async function restore(py) {
   if (snapshot.size) py.FS.writeFile("/workspace.sqlite", new Uint8Array(await snapshot.arrayBuffer()));
 }
 
-async function handle({ id, base, method, path, headers, body, cancelled }) {
+async function handle({ id, base, packedWeights, method, path, headers, body, cancelled }) {
   cancellation = cancelled ? new Int32Array(cancelled) : undefined;
   activeId = id;
   if (self.request_cancelled()) throw new Error("Stopped.");
+  self.use_int2 = packedWeights === true;
   if (!python) python = await initialize(base);
   else await restore(python);
   // SQLite increments the header change counter after a committed write.

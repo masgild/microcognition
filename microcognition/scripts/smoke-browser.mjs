@@ -49,7 +49,7 @@ async function checkBrowserWorkspace(browser, url) {
   await local.goto(url);
   const button = name => local.getByRole("button", {name, exact: true});
   await button("Chat").click();
-  await local.getByText("WebGL 2 · on device", {exact: true}).waitFor();
+  await local.getByText("GPU · on device", {exact: true}).waitFor();
   await button("Back").click();
   await button("Help Me Set Goals").click();
   await button("Add goal").click();

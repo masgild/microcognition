@@ -318,7 +318,7 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
         </button>
         <h1><ModeIcon mode={mode} size={16} pixel /> {MODE_LABELS[mode]}</h1>
         <div className="tool-header-actions">
-          <span role="status">{browserProgress || (meta ? endpoint ? "Models ready" : "WebGL 2 · on device" : error ? "Backend unavailable" : endpoint ? "Connecting…" : "Opening browser workspace…")}</span>
+          <span role="status">{browserProgress || (meta ? endpoint ? "Models ready" : "GPU · on device" : error ? "Backend unavailable" : endpoint ? "Connecting…" : "Opening browser workspace…")}</span>
           <button type="button" className="settings-button" aria-label="Settings" title="Settings" onClick={() => openUtility("settings")}>
             <SettingsIcon size={16} aria-hidden="true" />
           </button>

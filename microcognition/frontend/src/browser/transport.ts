@@ -1,3 +1,4 @@
+import { packedWeights } from "./profile";
 import type { ModelCall } from "./models";
 
 const base = new URL("./", document.baseURI).href;
@@ -83,15 +84,15 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
       || (path.endsWith("/step") && ["generate_batch", "preview"].includes(JSON.parse(new TextDecoder().decode(body)).action));
     if (needsModel) {
       const { loadGenerator } = await import("./models");
-      await loadGenerator(request.signal, progress);
-      progress("Running on WebGL 2");
+      const device = await loadGenerator(request.signal, progress);
+      progress("Running on " + device);
     }
     const headers: Record<string, string> = {};
     request.headers.forEach((v, k) => { headers[k] = v; });
     request.signal.throwIfAborted();
     return await new Promise<Response>((resolve, reject) => {
       pending.set(id, {resolve, reject, signal: request.signal});
-      active.postMessage({id, base, path, method: request.method, headers, body, cancelled: cancel?.buffer}, [body.buffer]);
+      active.postMessage({id, base, path, packedWeights, method: request.method, headers, body, cancelled: cancel?.buffer}, [body.buffer]);
     });
   } finally {
     request.signal.removeEventListener("abort", abort);

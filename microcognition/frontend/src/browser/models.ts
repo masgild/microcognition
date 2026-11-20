@@ -2,8 +2,20 @@ import { WebGLLM, type ChatCompletionMessageParam } from "webgllm";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
-const model = "unsloth/Qwen3.5-0.8B-GGUF";
-const engine = new WebGLLM({ webgpu: false, contextLength: 4096 });
+import { packedModel, originalModel, registerPackedModel } from "./modelProfile";
+import { packedWeights, preferWebGPU, int2Root } from "./profile";
+
+const model = packedWeights ? packedModel : originalModel;
+const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), {type: "module"});
+if (packedWeights) {
+  registerPackedModel(int2Root);
+  worker.postMessage({type: "int2-assets", root: int2Root});
+}
+let device = "Browser GPU";
+worker.addEventListener("message", ({data}) => {
+  if (data?.type === "ready" && data.backend) device = data.backend;
+});
+const engine = new WebGLLM({worker, webgpu: preferWebGPU ? "auto" : false, contextLength: 4096});
 let tokenizer: Promise<Tokenizer> | undefined;
 
 function vocabulary() {
@@ -18,7 +30,7 @@ function vocabulary() {
 }
 
 export type ModelCall = {
-  op: "count" | "rank" | "embed" | "generate" | "checkPython";
+  op: "devices" | "count" | "rank" | "embed" | "generate" | "checkPython";
   text: string; query: string; passage: string;
   messages: {role: "system" | "assistant" | "user"; content: string}[];
   max_tokens: number; timeout_ms: number; temperature: number; seed: number;
@@ -26,13 +38,14 @@ export type ModelCall = {
 };
 
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
-  if (!WebGLLM.isSupported()) throw new Error("Enable WebGL 2 with floating-point textures to run the browser model.");
   await engine.loadModel(model, { signal, onProgress(p) {
-    progress(`${p.phase === "download" ? "Downloading Qwen (507 MB)" : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
+    progress(`${p.phase === "download" ? (packedWeights ? "Downloading INT2 Qwen (294 MB)" : "Downloading Qwen (507 MB)") : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
   } });
+  return device;
 }
 
 export async function infer(call: ModelCall, signal: AbortSignal) {
+  if (call.op === "devices") return (await import("./encoders")).encoderDevice();
   if (call.op === "checkPython") return (await import("./codeCheck")).checkPython(call.text, call.timeout_ms, signal);
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
@@ -90,7 +103,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     if (call.think && result.choices[0].message.reasoning_content)
       text = "<think>" + result.choices[0].message.reasoning_content + "</think>\n" + text;
     const timing = result.timings;
-    return {text, model, device: "WebGL 2", prompt_tokens: result.usage.prompt_tokens,
+    return {text, model, device, prompt_tokens: result.usage.prompt_tokens,
       token_count: result.usage.completion_tokens, ttft_ms: timing.first_token_ms,
       tokens_per_second: timing.decode_tokens_per_second, inference_ms: timing.prompt_ms + timing.decode_ms,
       processing_ms: performance.now() - start, generation_wall_ms: performance.now() - start,

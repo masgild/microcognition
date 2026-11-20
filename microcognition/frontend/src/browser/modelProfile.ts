@@ -1,0 +1,14 @@
+import { WEBGL_MODEL_META, type WebGlModelMeta } from "webgllm";
+
+export const packedModel = "microcognition/Qwen3.5-0.8B-MCI2-v1";
+export const originalModel = "unsloth/Qwen3.5-0.8B-GGUF";
+export function registerPackedModel(assetRoot: string) {
+  const catalog: Record<string, WebGlModelMeta> = WEBGL_MODEL_META;
+  const repo = "https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/2fc06364715b967f1860aea9cf38778875588b17";
+  const template = catalog["unsloth/Qwen3.5-2B-GGUF"];
+  catalog[packedModel] = {...template, name: packedModel, size: "0.8b",
+    supports: {...template.supports, input: ["text"]},
+    files: {kind: "gguf", model: {repo: assetRoot, path: "qwen.gguf"}},
+    tokenizer: {tokenizer: {repo, path:"tokenizer.json"}, config: {repo, path:"tokenizer_config.json"},
+      chatTemplate: {repo, path:"chat_template.jinja"}}};
+}

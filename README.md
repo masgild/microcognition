@@ -1,6 +1,6 @@
 # MicroCognition
 
-MicroCognition runs Chat, Write emails, Analyze, Create dataset and Help Me Set Goals in a browser. Localhost and GitHub Pages serve the same static build. Both run the Python workflows and SQLite in a worker and perform inference on the device using WebGL 2.
+MicroCognition runs Chat, Write emails, Analyze, Create dataset and Help Me Set Goals in a browser. Localhost and GitHub Pages serve the same static build. Both run the Python workflows and SQLite in a worker and perform inference on the device using WebGPU where available, with WebGL 2 as the fallback.
 
 ## Run the local application
 
@@ -65,9 +65,11 @@ Analyze can match questions to a small offline reference collection. The bundled
 
 ## Run the same app on GitHub Pages
 
-Choose **GitHub Actions** in the repository’s Pages settings and run the [Pages workflow](.github/workflows/deploy-pages.yml). With the backend address empty, Chat, Write emails, Analyze, Create dataset, and Help Me Set Goals run on the visitor’s device. The first generation downloads the 507 MB Qwen3.5-0.8B Q4_0 checkpoint. Later visits reuse the browser’s model cache. The browser needs WebGL 2 with floating-point render targets, an 8192-pixel maximum texture size, and writable browser storage. Browsers with WebAssembly JavaScript promise integration can run Chat with service workers disabled. Older browsers use the isolated-worker compatibility path.
+Choose **GitHub Actions** in the repository’s Pages settings and run the [Pages workflow](.github/workflows/deploy-pages.yml). With the backend address empty, Chat, Write emails, Analyze, Create dataset, and Help Me Set Goals run on the visitor’s device. The first generation downloads the 507 MB Qwen3.5-0.8B Q4_0 checkpoint. Later visits reuse the browser’s model cache. The runtime needs writable browser storage and a compatible WebGPU adapter or WebGL 2 with floating-point render targets and an 8192-pixel maximum texture size. Browsers with WebAssembly JavaScript promise integration can run Chat with service workers disabled. Older browsers use the isolated-worker compatibility path.
 
-The Pages build runs the existing Python controllers, validation, and FastAPI routes in a Pyodide worker. Qwen generation, POTION embeddings, and TinyBERT ranking use WebGL. Browser SQLite stores conversations, goals, and dataset jobs on the site’s origin. An open tab can process workspace reminders. Telegram delivery and reminders while the site is closed require the native service. The local launcher serves this same bundle at the root path.
+Append `?weights=int2` to the local or Pages URL to select the experimental packed weights for all three models. The Qwen weight download is 293,976,736 bytes, POTION is 712,816 bytes and TinyBERT is 1,709,894 bytes. Backend selection is automatic. Adding `&gpu=webgl` forces WebGL 2 for testing. The original weights remain the default because the current two-bit Qwen checkpoint made basic factual errors during testing.
+
+The Pages build runs the existing Python controllers, validation, and FastAPI routes in a Pyodide worker. Qwen generation, POTION embeddings, and TinyBERT ranking select WebGPU first and fall back to WebGL 2. Browser SQLite stores conversations, goals, and dataset jobs on the site’s origin. An open tab can process workspace reminders. Telegram delivery and reminders while the site is closed require the native service. The local launcher serves this same bundle at the root path.
 
 To test a Pages build, run `npm run build:pages` and `npm run test:browser` from `microcognition/frontend` using Node 22 and Python 3. On a WebGL-capable machine, set `MICROCOGNITION_TEST_URL` to the published site or a locally served build and run `node ../scripts/smoke-webgl.mjs` for real inference across all five workspaces. Set `MICROCOGNITION_BROWSER=firefox` to run that check in Firefox.
 

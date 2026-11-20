@@ -28,6 +28,20 @@ jobs:
           cache: "npm"
           cache-dependency-path: microcognition/frontend/package-lock.json
 
+      - name: Restore packed model assets
+        id: weights
+        uses: actions/cache@v4
+        with:
+          path: microcognition/frontend/public/int2-v1
+          key: microcognition-int2-v1-${{ hashFiles('microcognition/scripts/int2/stage.py') }}
+
+      - name: Fetch the tested weight files
+        if: steps.weights.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download int2-weights-v1 --pattern '*.gguf' --pattern '*.mci' --dir microcognition/frontend/public/int2-v1
+
       - name: Install dependencies and build static bundle
         working-directory: microcognition/frontend
         env:

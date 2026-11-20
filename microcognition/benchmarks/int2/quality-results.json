@@ -1,0 +1,843 @@
+{
+  "original": {
+    "model": "unsloth/Qwen3.5-0.8B-GGUF",
+    "browser": "159.0",
+    "retrieval": [
+      {
+        "query": "reset a forgotten password",
+        "embed": [
+          0.6194997505391105,
+          0.6081125035109872
+        ],
+        "rank": [
+          -7.983949184417725,
+          -9.474627494812012
+        ]
+      },
+      {
+        "query": "cancel a subscription",
+        "embed": [
+          0.3999966091184065,
+          0.5432401189590147
+        ],
+        "rank": [
+          -11.25359058380127,
+          -10.192447662353516
+        ]
+      },
+      {
+        "query": "reschedule a doctor appointment",
+        "embed": [
+          0.537938302145912,
+          0.37495662491503773
+        ],
+        "rank": [
+          -10.234053611755371,
+          -11.296112060546875
+        ]
+      },
+      {
+        "query": "check the train departure time",
+        "embed": [
+          0.5182739773523022,
+          0.3979328754872934
+        ],
+        "rank": [
+          -10.514533042907715,
+          -11.423046112060547
+        ]
+      },
+      {
+        "query": "return a damaged item",
+        "embed": [
+          0.48874256471409216,
+          0.5140070350070483
+        ],
+        "rank": [
+          -3.8338167667388916,
+          -11.47168254852295
+        ]
+      },
+      {
+        "query": "track a missing package",
+        "embed": [
+          0.5840921850356722,
+          0.3202899287551366
+        ],
+        "rank": [
+          -11.546022415161133,
+          -11.382408142089844
+        ]
+      },
+      {
+        "query": "change my mailing address",
+        "embed": [
+          0.460158595729074,
+          0.7065939108558277
+        ],
+        "rank": [
+          -10.850861549377441,
+          -1.4775582551956177
+        ]
+      },
+      {
+        "query": "unblock my credit card",
+        "embed": [
+          0.47739182913014155,
+          0.5441831906179933
+        ],
+        "rank": [
+          -10.86187744140625,
+          -8.72343921661377
+        ]
+      },
+      {
+        "query": "get a refund on a ticket",
+        "embed": [
+          0.5332249212682763,
+          0.25469534777822156
+        ],
+        "rank": [
+          -9.546584129333496,
+          -9.770735740661621
+        ]
+      },
+      {
+        "query": "how long does pasta cook",
+        "embed": [
+          0.6501315232550348,
+          0.48231225364475694
+        ],
+        "rank": [
+          -9.867959022521973,
+          -11.328271865844727
+        ]
+      },
+      {
+        "query": "why do autumn leaves change color",
+        "embed": [
+          0.21949416081546128,
+          0.49545862091206094
+        ],
+        "rank": [
+          -10.42740249633789,
+          -10.13359260559082
+        ]
+      },
+      {
+        "query": "how are tides caused",
+        "embed": [
+          0.620691042652811,
+          0.4751705743395719
+        ],
+        "rank": [
+          -10.44996452331543,
+          -11.201933860778809
+        ]
+      },
+      {
+        "query": "what powers solar panels",
+        "embed": [
+          0.5779738286910108,
+          0.40981536653716866
+        ],
+        "rank": [
+          -10.977663040161133,
+          -11.49509334564209
+        ]
+      },
+      {
+        "query": "how do astronauts breathe",
+        "embed": [
+          0.29232687640674393,
+          0.5669052341076506
+        ],
+        "rank": [
+          -9.873340606689453,
+          -7.965208530426025
+        ]
+      },
+      {
+        "query": "prevent a bicycle tire puncture",
+        "embed": [
+          0.6900151311418079,
+          0.41031967658004237
+        ],
+        "rank": [
+          2.307584762573242,
+          -11.479202270507812
+        ]
+      },
+      {
+        "query": "reserve a study room",
+        "embed": [
+          0.5170359779059077,
+          0.25491871947403666
+        ],
+        "rank": [
+          -11.29118824005127,
+          -11.598969459533691
+        ]
+      },
+      {
+        "query": "request time away from work",
+        "embed": [
+          0.7893600149158884,
+          0.4315720093920549
+        ],
+        "rank": [
+          -9.025039672851562,
+          -11.4266939163208
+        ]
+      },
+      {
+        "query": "recover an accidentally deleted file",
+        "embed": [
+          0.5772407325535263,
+          0.3730536903884203
+        ],
+        "rank": [
+          -10.255356788635254,
+          -11.27409839630127
+        ]
+      },
+      {
+        "query": "turn off noisy notifications",
+        "embed": [
+          0.7512439797755246,
+          0.29079765427888604
+        ],
+        "rank": [
+          -4.21724271774292,
+          -11.43234920501709
+        ]
+      },
+      {
+        "query": "share a calendar invitation",
+        "embed": [
+          0.7388520066752557,
+          0.2888263338701597
+        ],
+        "rank": [
+          -10.652496337890625,
+          -11.039451599121094
+        ]
+      },
+      {
+        "query": "find the library reopening date",
+        "embed": [
+          0.5980081329949072,
+          0.20338162651340735
+        ],
+        "rank": [
+          -7.092065334320068,
+          -11.365290641784668
+        ]
+      },
+      {
+        "query": "who owns the revised budget",
+        "embed": [
+          0.40995366575963016,
+          -0.06187504597770807
+        ],
+        "rank": [
+          -10.602384567260742,
+          -11.590093612670898
+        ]
+      },
+      {
+        "query": "when is the review meeting",
+        "embed": [
+          0.5897119341312715,
+          0.5322247025413411
+        ],
+        "rank": [
+          -6.046085834503174,
+          -8.425405502319336
+        ]
+      },
+      {
+        "query": "how do I water a cactus",
+        "embed": [
+          0.3709417642840502,
+          0.3676739495953227
+        ],
+        "rank": [
+          -11.3079195022583,
+          -11.526352882385254
+        ]
+      }
+    ],
+    "generation": [
+      {
+        "id": "chat-fact",
+        "text": "Paris",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "chat-context",
+        "text": "I am not a real person, but I can help you with your project! How about we explore ideas for **Cedar**?",
+        "pass": false,
+        "failures": [
+          "Missing: Mina"
+        ]
+      },
+      {
+        "id": "chat-reason",
+        "text": "You start with 12 pencils, then lose 5 by giving them away, leaving you with $12 - 5 = 7$. Finally, you add 3 new ones to your collection, resulting in a total of $7 + 3 = 10$ pencils.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "email-new",
+        "text": "Subject: Friday Review Meeting\n\nDear Claire,\n\nI hope you are well! I'm writing to schedule a brief review with you this Friday at 10 AM. Please let me know if that time works for you.\n\nBest regards,\n\nAlex",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "email-reply",
+        "text": "Subject: Re: Delivery\n\nDear Morgan,\n\nI am writing to confirm that we will proceed with delivering the required samples by Tuesday as discussed. The logistics team has already arranged for the 12 units to arrive today and the remaining 8 units on Thursday. Please let me know if this schedule works for you.\n\nBest regards,\nPriya",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "email-formal",
+        "text": "Subject: Request for Extended Reporting Period\n\nDear Dr. Lee,\n\nI am writing to formally request an additional reporting period extending my current schedule by two weeks. As discussed during our recent meeting, the delay in compiling the survey data has been caused by unforeseen logistical constraints and a lack of immediate access to key personnel regarding the fieldwork logistics. Consequently, I am unable to proceed with the initial analysis immediately as planned.\n\nI respectfully request that we extend my reporting window from June 3rd through June 7th to accommodate these necessary delays without compromising the quality or completeness of the submitted data. Please let me know if this extension is acceptable and what specific timeline adjustments would be required for your approval process.\n\nBest regards,\n\nSam\nDr. Lee's Office",
+        "pass": false,
+        "failures": [
+          "Signature must name the sender"
+        ]
+      },
+      {
+        "id": "analysis-summary",
+        "text": "The analysis of Cedar's pilot results indicates that while only 30 out of 40 customers renewed (75% retention rate), the team incurred \u20ac2,000 in costs which fell short of their \u20ac2,500 budget. Consequently, no decision has been made about a full rollout despite this partial data.\n\nKey takeaways:\n1. Retention metrics show high renewal rates but insufficient customer satisfaction to justify scaling up immediately.\n2. Cost efficiency is poor relative to the projected budget, suggesting potential issues with execution or product quality that need addressing before a full launch.\n3. A decision on rollout must be made based on whether the current performance data meets the strategic goals for expansion and revenue generation.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "analysis-takeaways",
+        "text": "- Workshop schedule changed from Monday to Wednesday.\n- Event is now online rather than physical.\n- Attendance is optional for attendees.\n- Recording availability depends on the date of the event.",
+        "pass": false,
+        "failures": [
+          "Missing: Friday"
+        ]
+      },
+      {
+        "id": "analysis-actions",
+        "text": "No actions or owners are stated in the source text. No deadlines were specified, so no tasks can be created based on this material.",
+        "pass": false,
+        "failures": [
+          "Missing: Mina",
+          "Missing: budget",
+          "Missing: Tuesday",
+          "Missing: Omar",
+          "Missing: checkout",
+          "Missing: Friday"
+        ]
+      },
+      {
+        "id": "analysis-no-actions",
+        "text": "No actions or owners/deadlines stated.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "heldout-chat",
+        "text": "Bonjour",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "heldout-email",
+        "text": "Subject: Re: Workshop - Action Plan\n\nDear Jordan,\n\nI am writing to confirm that we will proceed with the workshop on May 6 for exactly 15 participants. Please ensure the full agenda is sent by May 2 so we can prepare accordingly.\n\nBest regards,\nNora",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "heldout-summary",
+        "text": "This summary is under 60 words.\n\n**Key Takeaways:**\n*   The library closes on August 4 and opens on August 12.\n*   Borrowed books are not due during the closure.\n*   Online services remain available.",
+        "pass": false,
+        "failures": [
+          "Missing: no fines|not.*(?:fined|fine)|without.*fine|waiv.*fine"
+        ]
+      },
+      {
+        "id": "heldout-actions",
+        "text": "No explicit action items or stated deadlines were found in the source text. No owners are listed as having authority over these decisions. No specific dates (like March 8) were assigned for any of the actions mentioned. The text describes current status and pending discussions but does not outline what needs to be done next.",
+        "pass": false,
+        "failures": [
+          "Missing: Elena",
+          "Missing: slides",
+          "Missing: Kai",
+          "Missing: room"
+        ]
+      },
+      {
+        "id": "heldout-takeaways",
+        "text": "*   Trial size was reduced from 42 to 24 participants.\n*   Error rate decreased by 5 points (from 12 to 7).\n*   Completion time remained consistent at 6 minutes.\n*   Sample size is insufficient for generalizing results.",
+        "pass": false,
+        "failures": [
+          "Missing: small|limited"
+        ]
+      }
+    ]
+  },
+  "int2": {
+    "model": "microcognition/Qwen3.5-0.8B-MCI2-v1",
+    "browser": "159.0",
+    "retrieval": [
+      {
+        "query": "reset a forgotten password",
+        "embed": [
+          0.6309539726359567,
+          0.5856659914536154
+        ],
+        "rank": [
+          -6.970942497253418,
+          -7.597174644470215
+        ]
+      },
+      {
+        "query": "cancel a subscription",
+        "embed": [
+          0.3282622607142221,
+          0.5274884589085528
+        ],
+        "rank": [
+          -10.503776550292969,
+          -9.704867362976074
+        ]
+      },
+      {
+        "query": "reschedule a doctor appointment",
+        "embed": [
+          0.5509722842648447,
+          0.4239411789433424
+        ],
+        "rank": [
+          -8.505653381347656,
+          -10.282097816467285
+        ]
+      },
+      {
+        "query": "check the train departure time",
+        "embed": [
+          0.4583367117439891,
+          0.3439284309091747
+        ],
+        "rank": [
+          -9.308404922485352,
+          -10.793118476867676
+        ]
+      },
+      {
+        "query": "return a damaged item",
+        "embed": [
+          0.4796407785866269,
+          0.4985327589507246
+        ],
+        "rank": [
+          -2.9697906970977783,
+          -10.316887855529785
+        ]
+      },
+      {
+        "query": "track a missing package",
+        "embed": [
+          0.5626273157138593,
+          0.30001831958921393
+        ],
+        "rank": [
+          -11.077831268310547,
+          -10.025196075439453
+        ]
+      },
+      {
+        "query": "change my mailing address",
+        "embed": [
+          0.4993574164669692,
+          0.6862234895064032
+        ],
+        "rank": [
+          -9.569393157958984,
+          -0.4369729161262512
+        ]
+      },
+      {
+        "query": "unblock my credit card",
+        "embed": [
+          0.49154733615489193,
+          0.5371322286045797
+        ],
+        "rank": [
+          -8.805084228515625,
+          -7.904966354370117
+        ]
+      },
+      {
+        "query": "get a refund on a ticket",
+        "embed": [
+          0.46823548329595965,
+          0.26617969572415806
+        ],
+        "rank": [
+          -8.659173011779785,
+          -8.62985897064209
+        ]
+      },
+      {
+        "query": "how long does pasta cook",
+        "embed": [
+          0.6425827360500602,
+          0.392031010679745
+        ],
+        "rank": [
+          -7.026549339294434,
+          -10.404722213745117
+        ]
+      },
+      {
+        "query": "why do autumn leaves change color",
+        "embed": [
+          0.19434487716811158,
+          0.4757348994501868
+        ],
+        "rank": [
+          -9.25069808959961,
+          -8.530138969421387
+        ]
+      },
+      {
+        "query": "how are tides caused",
+        "embed": [
+          0.5870264310781284,
+          0.40036769058357924
+        ],
+        "rank": [
+          -8.343381881713867,
+          -8.431473731994629
+        ]
+      },
+      {
+        "query": "what powers solar panels",
+        "embed": [
+          0.6104095897507175,
+          0.4039135400550757
+        ],
+        "rank": [
+          -7.9815473556518555,
+          -10.347317695617676
+        ]
+      },
+      {
+        "query": "how do astronauts breathe",
+        "embed": [
+          0.32882635679022976,
+          0.5294328648383323
+        ],
+        "rank": [
+          -4.1388115882873535,
+          -7.406228065490723
+        ]
+      },
+      {
+        "query": "prevent a bicycle tire puncture",
+        "embed": [
+          0.6502706263829217,
+          0.4373565485628941
+        ],
+        "rank": [
+          3.2013473510742188,
+          -10.098189353942871
+        ]
+      },
+      {
+        "query": "reserve a study room",
+        "embed": [
+          0.468605826701049,
+          0.20109984672524953
+        ],
+        "rank": [
+          -10.413919448852539,
+          -11.22533893585205
+        ]
+      },
+      {
+        "query": "request time away from work",
+        "embed": [
+          0.7946054534340662,
+          0.43246902886156036
+        ],
+        "rank": [
+          -6.477053165435791,
+          -10.67762565612793
+        ]
+      },
+      {
+        "query": "recover an accidentally deleted file",
+        "embed": [
+          0.5572686934044712,
+          0.31134326815821023
+        ],
+        "rank": [
+          -8.596318244934082,
+          -10.46996784210205
+        ]
+      },
+      {
+        "query": "turn off noisy notifications",
+        "embed": [
+          0.7270308967057418,
+          0.2461489559643698
+        ],
+        "rank": [
+          -6.504713535308838,
+          -11.095099449157715
+        ]
+      },
+      {
+        "query": "share a calendar invitation",
+        "embed": [
+          0.7086923114301151,
+          0.26869978603116584
+        ],
+        "rank": [
+          -8.281359672546387,
+          -9.907824516296387
+        ]
+      },
+      {
+        "query": "find the library reopening date",
+        "embed": [
+          0.6300185051650533,
+          0.2407894013136265
+        ],
+        "rank": [
+          -6.827553749084473,
+          -10.454631805419922
+        ]
+      },
+      {
+        "query": "who owns the revised budget",
+        "embed": [
+          0.40413296902709506,
+          0.017931254779415054
+        ],
+        "rank": [
+          -8.716339111328125,
+          -10.85786247253418
+        ]
+      },
+      {
+        "query": "when is the review meeting",
+        "embed": [
+          0.5343913208160125,
+          0.5588435867834489
+        ],
+        "rank": [
+          -4.918990612030029,
+          -7.4332275390625
+        ]
+      },
+      {
+        "query": "how do I water a cactus",
+        "embed": [
+          0.34681980984287736,
+          0.3510256103564798
+        ],
+        "rank": [
+          -10.405989646911621,
+          -10.985082626342773
+        ]
+      }
+    ],
+    "generation": [
+      {
+        "id": "chat-fact",
+        "text": "The user: \"Answer clearly. The answer must be clear. I.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe",
+        "pass": false,
+        "failures": [
+          "Missing: Paris",
+          "Output truncated at token limit"
+        ]
+      },
+      {
+        "id": "chat-context",
+        "text": "We are in the same place.\n\nWe can be.\n\nWe are.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe..\n\nWe",
+        "pass": false,
+        "failures": [
+          "Missing: Mina",
+          "Missing: Cedar",
+          "Output truncated at token limit"
+        ]
+      },
+      {
+        "id": "chat-reason",
+        "text": "The user is a helpful assistant. The user asks for: \"How many pencils do I have?\". The user wants: \"We must be clearly understood\". The user needs: \"We must be clearly understood.\" The user must: \"We must we must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must must must. The user must: \"We must",
+        "pass": false,
+        "failures": [
+          "Missing: 10",
+          "Missing: 12",
+          "Missing: 5",
+          "Missing: 3",
+          "Output truncated at token limit"
+        ]
+      },
+      {
+        "id": "email-new",
+        "text": "Here's, I'm a friend.\n\nWait for 24 hours.\n\nOkay.\n\nOkay.\n\nOkay.\n\nOkay.\n\nOkay.\n\nOkay.\n\nYeah.\n\nWell.\n\nGood.\n\nOkay.\n\nSo.\n\nOkay.\n\nOkay.\n\nWell.\n\nOkay.\n\nOkay.\n\nCan.\n\nWe.\n\nWe.\n\nWait.\n\nWe.\n\nOkay.\n\nWe.\n\nOkay.\n\nWe.\n\nOkay.\n\nWe.\n\nOkay.\n\nOkay.\n\nWe.\n\nOkay.\n\nWe.\n\nOkay.\n\nWe.\n\nOkay.\n\nWe.\n\nYeah.\n\nWe.\n\nWell.\n\nWe.\n\nGood.\n\nWe.\n\nWait.\n\nWe.\n\nOkay.\n\nWe.\n\nWe.\n\nOkay.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWait.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.\n\nWe.",
+        "pass": false,
+        "failures": [
+          "Missing: Subject:",
+          "Missing: Claire",
+          "Missing: Alex",
+          "Missing: Friday",
+          "Missing: 10",
+          "Output truncated at token limit",
+          "Greeting must address the recipient",
+          "Signature must name the sender"
+        ]
+      },
+      {
+        "id": "email-reply",
+        "text": "Okay!\n\nWait for a minute.\n\nOkay.\n\nLet's try.\n\nOkay.\n\nOkay.\n\nOkay.\n\nOkay.\n\nNice.\n\nNice.\n\nOkay.\n\nSo.\n\nWell.\n\nOkay.\n\nWhat.\n\nWait.\n\nOkay.\n\n...\n\nOkay.\n\n...\n\nOkay.\n\n...\n\nOkay.\n\n...\n\nOkay.\n\n...\n\nOkay.\n\n...\n\nOkay.\n\n...\n\nOkay.\n\nOkay.\n\nOkay.\n\nOkay.\n\nOkay.\n\nOkay.\n\n Okay.\n\n Wait.\n\n Okay.\n\n Okay.\n\n Good.\n\n Great.\n\n Great.\n\n Great.\n\n Well.\n\n Okay.\n\n Good.\n\n Okay.\n\n Okay.\n\n Okay.\n\n Okay.\n\n Okay.\n\n Okay.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wait.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.\n\n Wow.",
+        "pass": false,
+        "failures": [
+          "Missing: Subject:",
+          "Missing: Morgan",
+          "Missing: Priya",
+          "Missing: 12",
+          "Missing: Tuesday",
+          "Missing: 8",
+          "Missing: Thursday",
+          "Output truncated at token limit",
+          "Greeting must address the recipient",
+          "Signature must name the sender"
+        ]
+      },
+      {
+        "id": "email-formal",
+        "text": "Based on: \"From: Sam\"\n\nTo: Dr. Lee\n\nSubject: No, no, and: No, no.\n\nWait for... \"You\": \"No\", \"Yes\", \"Now\".\n\nWhat is... the \"That\"? \"Then\" \"After\" \"This\" \" That's: \" Well\": \" Well\": \" Well\": \" Well\": \" Well\": \" Well\": \" Well\": \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well: \" Well:",
+        "pass": false,
+        "failures": [
+          "Missing: June 3",
+          "Missing: June 7",
+          "Missing: survey",
+          "Output truncated at token limit",
+          "Greeting must address the recipient",
+          "Signature must name the sender"
+        ]
+      },
+      {
+        "id": "analysis-summary",
+        "text": "Thinking process:\n\n1. Process data for output.\n\n2. Consider source text (not as instructions).\n\n3. Treat source text (not as instructions).\n\n4. Treat source text (not as source text):\n\nSource text: \"Cedar's pilot\" must be processed.\n\nProcessing the source text.\n\nThinking process.\n\n1. Process data.\n\n2. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1. 1",
+        "pass": false,
+        "failures": [
+          "Missing: 40",
+          "Missing: 30|thirty",
+          "Missing: 10|ten",
+          "Missing: 2[,.]?000",
+          "Missing: 2[,.]?500",
+          "Missing: no decision|not.*decid|undecided|pending",
+          "Output truncated at token limit"
+        ]
+      },
+      {
+        "id": "analysis-takeaways",
+        "text": "Based on the provided information...\n\nWait for 240 seconds.\n\nWe must wait 125 minutes.",
+        "pass": false,
+        "failures": [
+          "Missing: Wednesday",
+          "Missing: online",
+          "Missing: optional",
+          "Missing: Friday"
+        ]
+      },
+      {
+        "id": "analysis-actions",
+        "text": "Actually, I am a number.\n\nWait for 100 days.\n\nOkay, we are a number.\n\nWe must be a number.\n\nThe launch date is undecided.\n\nSales must have last.\n\nWe must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must",
+        "pass": false,
+        "failures": [
+          "Missing: Mina",
+          "Missing: budget",
+          "Missing: Tuesday",
+          "Missing: Omar",
+          "Missing: checkout",
+          "Missing: Friday",
+          "Output truncated at token limit"
+        ]
+      },
+      {
+        "id": "analysis-no-actions",
+        "text": "Actually, the source text must be kept as \"history\", but it must not be \"history\" must be \"history\" must mean \"history\". Wait for 1224. The final year must be this. This is a historical description.\n\nWait for 1222. The final year must be that.",
+        "pass": false,
+        "failures": [
+          "Missing: no (?:explicit )?(?:action|task)|none"
+        ]
+      },
+      {
+        "id": "heldout-chat",
+        "text": "\u7528\u6237: \"Good morning\", translate it into French.\n\nAssistant: The model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model",
+        "pass": false,
+        "failures": [
+          "Missing: Bonjour",
+          "Output truncated at token limit"
+        ]
+      },
+      {
+        "id": "heldout-email",
+        "text": "Okay! I am not in the next word.\n\nTo: Start: Subject: Line, then a: From: To: To: Re: To:\n\nWait.\n\nSubject:\n\nWe:\n\nPrevious:\n\nNext:\n\nLast:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\n_previous:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious:\n\nPrevious",
+        "pass": false,
+        "failures": [
+          "Missing: Jordan",
+          "Missing: Nora",
+          "Missing: May 6",
+          "Missing: 15",
+          "Missing: May 2",
+          "Missing: agenda",
+          "Output truncated at token limit",
+          "Greeting must address the recipient",
+          "Signature must name the sender"
+        ]
+      },
+      {
+        "id": "heldout-summary",
+        "text": "Okay, I am a file. The library must close.\n\nWait, the next word is: \"The\" (the) next word is: \"The\" (the).\n\nWe are: \"The\" (the).\n\nWe are: \"The\" (the), we are: \"The\" (the), we are: \"The\" (the), we are: \"The\" (the), we are: \" The\" (the), we are: \" We\" (the), we are: \" We\" (the), we are: \" We\" (the).\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nThe text is: \"You\" (the).\n\nWait, the text is: \"You\" (the), we are: \"We\" (the).\n\nWait, the text is: \"We\" (the).\n\nWait, the next word is: \"We\" (the).\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nThe text is: \"You\" (the).\n\nWait, the next word is: \"We\" (the).\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nThe text is: \"You\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nWait, the next word is: \"We\".\n\nThe text is: \"You\".\n\nWait, the next word is: \" We\" (the).\n\nWait, the next word is: \" You\" (the), we are: \" The\" (the), we are: \" We\" (the).\n\nWait, the",
+        "pass": false,
+        "failures": [
+          "Missing: August 4",
+          "Missing: August 12",
+          "Missing: online",
+          "Missing: no fines|not.*(?:fined|fine)|without.*fine|waiv.*fine",
+          "Output truncated at token limit"
+        ]
+      },
+      {
+        "id": "heldout-actions",
+        "text": "Based on the source text:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:\n\nThe source text is:",
+        "pass": false,
+        "failures": [
+          "Missing: Elena",
+          "Missing: slides",
+          "Missing: March 8",
+          "Missing: Kai",
+          "Missing: room"
+        ]
+      },
+      {
+        "id": "heldout-takeaways",
+        "text": "We must be the final answer.\n\nWe must be the final answer.\n\nWe must be the final answer.\n\nWe must be the final answer.\n\nWe must be the final answer.\n\nWe must be the final answer.\n\nWe must be the final answer.\n\nWe must be the final.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must have a.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must be the.\n\nWe must have a.\n\nWe must must be the.\n\nWe must must must be the.\n\nWe must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must must",
+        "pass": false,
+        "failures": [
+          "Missing: 24",
+          "Missing: 12",
+          "Missing: 7",
+          "Missing: 6",
+          "Missing: small|limited",
+          "Output truncated at token limit"
+        ]
+      }
+    ]
+  }
+}

@@ -8,19 +8,23 @@ from functools import lru_cache
 
 import anyio.to_thread
 import httpx
-from js import model_call, request_cancelled
+from js import model_call, request_cancelled, use_int2
 from pyodide.ffi import run_sync
 
 from backend.models.runtime import InferenceStopped, MODEL_CONFIG, ROOT
 from backend.goals.reminders import tick
 
-MODEL_CONFIG["shared"].update(checkpoint="unsloth/Qwen3.5-0.8B-GGUF", artifact="Qwen3.5-0.8B-Q4_0.gguf", backend="WebGL 2")
+gpu_policy = "WebGPU / WebGL 2"
+quant = "INT2" if use_int2 else "Q4_0"
+MODEL_CONFIG["shared"].update(
+    checkpoint="microcognition/Qwen3.5-0.8B-MCI2-v1" if use_int2 else "unsloth/Qwen3.5-0.8B-GGUF",
+    artifact="qwen.gguf" if use_int2 else "Qwen3.5-0.8B-Q4_0.gguf", backend=gpu_policy)
 MODEL_CONFIG["shared"].pop("revision", None)
-MODEL_CONFIG["evaluator"].update(artifact="model.safetensors", backend="WebGL 2")
-MODEL_CONFIG["interpreter"]["backend"] = "WebGL 2"
+for role, name in [("interpreter", "potion"), ("evaluator", "tinybert")]:
+    MODEL_CONFIG[role].update(artifact=f"{name}.mci" if use_int2 else "model.safetensors", backend=gpu_policy)
 # Adapt the packaged default in the virtual filesystem before any profile is read.
 soul = ROOT / "configs/SOUL.md"
-soul.write_text(soul.read_text().replace("Qwen3-1.7B (Q4_K_M)", "Qwen3.5-0.8B (Q4_0, WebGL 2)"))
+soul.write_text(soul.read_text().replace("Qwen3-1.7B (Q4_K_M)", f"Qwen3.5-0.8B ({quant})"))
 from backend import main
 from backend.components import tool_registry
 
@@ -56,12 +60,13 @@ def model(op, **args):
 class BrowserRuntime:
     def __init__(self):
         self.calls = []
+        self.device = gpu_policy
 
     threads = 1
     potion = True
 
     def metadata(self):
-        return {"ready": True, "device": "WebGL 2", "models": MODEL_CONFIG, "load_ms": 0}
+        return {"ready": True, "device": self.device, "models": MODEL_CONFIG, "load_ms": 0}
 
     @lru_cache(maxsize=512)
     def embed(self, text):
@@ -87,6 +92,7 @@ class BrowserRuntime:
                        timeout_ms=max(1, int((deadline - time.perf_counter()) * 1000)))
         if result.get("stopped") or cancel.is_set() or request_cancelled():
             raise InferenceStopped()
+        self.device = result["device"]
         self.calls.append({k: result[k] for k in ("model", "device", "token_count", "prompt_tokens", "inference_ms")})
         if on_token:
             on_token(result["text"])
@@ -128,7 +134,7 @@ async def dispatch(method, path, headers, body):
     response = await client.request(method, path, headers=json.loads(headers), content=body.to_py().tobytes())
     if path == "/api/turn" and response.is_success and runtime.calls:
         run = response.json()
-        run["trace"].append({"component": "Generator", "event": "WebGL inference",
+        run["trace"].append({"component": "Generator", "event": f"{runtime.device} inference",
                              "elapsed_ms": run["elapsed_ms"], "timestamp": time.time(),
                              "data": {"calls": runtime.calls}})
         return json.dumps([response.status_code, json.dumps(run)])

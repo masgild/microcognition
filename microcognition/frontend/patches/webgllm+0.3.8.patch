@@ -1,0 +1,193 @@
+diff --git a/node_modules/webgllm/dist/engine.js b/node_modules/webgllm/dist/engine.js
+index 10d35c6..59a6400 100644
+--- a/node_modules/webgllm/dist/engine.js
++++ b/node_modules/webgllm/dist/engine.js
+@@ -19,6 +19,8 @@ import * as K from "./gpu/kernels.js";
+ import { panelLayout } from "./panels.js";
+ import { MAX_SEEN_ROWS } from "./penalty-window.js";
+ import { weightHeadRegions, weightPanelSource } from "./weight-panels.js";
++import { allocate as allocateInt2, upload as uploadInt2, sampleRow } from "@microcognition/int2/qwen-weights.js";
++import { kernel as int2Kernel, draw as drawInt2 } from "@microcognition/int2/qwen-kernels.js";
+ import { matrixRow, q4Repacker, q6SplitRows, q6Splitter, quantsFromRaw, rawRgba4, q4WordsToRgba4 } from "./repack.js";
+ /**
+  * Knobs for A/B timing on the bench page (bench/check.html?ab=...); the
+@@ -812,7 +814,8 @@ export class Engine {
+                 }
+                 if (row0 === 0)
+                     this.resizeScoreBuffers();
+-                if (row0 === 0) {
++                if (row0 === 0 && value.bits === 2) this.embedding = allocateInt2(this.gpu, GL, value, totalRows);
++                else if (row0 === 0) {
+                     // On WebGPU, word texels for the native head (TUNING.wordEmbedding).
+                     const words = value.bits === 4 && TUNING.wordEmbedding > 0 && this.nativeHeadOn;
+                     this.embedding = this.allocateMatrix(totalRows, value.K, value.bits, !!value.zeros, 
+@@ -824,7 +827,7 @@ export class Engine {
+                 // zero-fills it on the first chunk's write, far more slowly (430 ms
+                 // for Qwen3.5 2B's on an iPhone 16 Pro Max, against a 60 ms clear).
+                 if (row0 === 0 && value.N < totalRows)
+-                    for (const t of this.matrixTextures(this.embedding))
++                    for (const t of value.bits === 2 ? [this.embedding.quants] : this.matrixTextures(this.embedding))
+                         this.gpu.zero(t);
+                 this.writeMatrix(this.embedding, value, row0);
+                 // The self-check's tokens' rows, as the loader gave them (headError).
+@@ -832,7 +835,7 @@ export class Engine {
+                     this.embeddingSamples.clear();
+                 for (let i = 0; i < HEAD_CHECK_TOKENS; i++) {
+                     const id = checkToken(i, this.config.vocabSize);
+-                    const row = id >= row0 && id < row0 + value.N ? matrixRow(value, id - row0) : null;
++                    const row = id >= row0 && id < row0 + value.N ? (value.bits === 2 ? sampleRow : matrixRow)(value, id - row0) : null;
+                     if (row)
+                         this.embeddingSamples.set(id, row);
+                 }
+@@ -1862,6 +1865,11 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(uPrev,p,0)*0.5;for(
+         return w.packed ? K.withPackedScales(source) : source;
+     }
+     matrix(m) {
++        if (m.bits === 2) {
++            const w = allocateInt2(this.gpu, GL, m, m.N);
++            uploadInt2(this.gpu, GL, w, m, 0);
++            return w;
++        }
+         const gm = this.allocateMatrix(m.N, m.K, m.bits, !!m.zeros, m.bits === 4 && this.rgba4Layers, true);
+         this.writeMatrix(gm, m, 0);
+         this.storeQuants(gm);
+@@ -2708,6 +2716,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+     q6SplitWasm = undefined;
+     /** Writes `m`'s rows into rows [row0, row0 + m.N) of `gm` (row0 a multiple of 4). */
+     writeMatrix(gm, m, row0) {
++        if (m.bits === 2) return uploadInt2(this.gpu, GL, gm, m, row0);
+         if (gm.q6Split)
+             return this.writeQ6Split(gm, m, row0);
+         // Raw MatMulNBits rows go into RGBA4 as they are (16-byte runs moved
+@@ -4168,6 +4177,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+     }
+     /** out (a pair tensor) = a · wᵀ for `rows` tokens of h2 activations. */
+     async matmul(a, w, out, rows) {
++        if (w.bits === 2) return drawInt2(this, K.HEADER, "pair", w, a, out, rows);
+         const bits = w.bits;
+         if (bits === 6)
+             throw new GpuError("Q6_K weights are only read as the output head.");
+@@ -4428,6 +4438,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+     splitPartials(a, w, rows, norm, 
+     /** The output's first texel column (another matmul's slices beside it: see linearAttend). */
+     x0 = 0) {
++        if (w.bits === 2) return drawInt2(this, K.HEADER, "split", w, a, this.buffers.partial, rows, x0, TUNING.maxSplit);
+         // RGBA4 and 4-bit byte texels have the split kernel that folds norms;
+         // the generic one folds the add's prescaled input (see foldEach).
+         const own = w.rgba4 || (w.bits === 4 && w.bytes) || !!w.stored;
+@@ -6587,6 +6598,10 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+                     : this.headQ6K(e, rows, sum, row0);
+         }
+         this.normToH2(b.residual[0], this.finalNorm, b.lastNormed, rows, row0);
++        if (e.bits === 2) {
++            drawInt2(this, K.HEADER, "head", e, b.lastNormed, b.logits, rows);
++            return {logits: b.logits, split: 1, stride: 0};
++        }
+         if (e.rgba4)
+             return this.headRgba4(e, rows, undefined, sum);
+         if (e.q6Split)
+@@ -6989,7 +7004,12 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+             prescaled &&
+                 (e.rgba4 || this.q4WordsHead(e) || (e.bits === 6 && !e.bytes && !e.q6Split && TUNING.q6FoldNorm > 0)) &&
+                 foldFfn(this.layers.length - 1);
+-        if (embedFolded) {
++        if (e.bits === 2) {
++            this.gpu.run({program: this.gpu.program(int2Kernel(K.HEADER, "embed")),
++                inputs: {uIds: b.ids, uW: e.quants, uS: e.scales},
++                uniforms: {uStride: {int: e.K / 8}, uWidth: {int: e.quants.width}},
++                output: b.residual[0], rect: {x: 0, y: 0, width: c.hiddenSize / 4, height: rows}});
++        } else if (embedFolded) {
+             const texels = c.hiddenSize / 4;
+             const embedInputs = {
+                 uIds: b.ids,
+diff --git a/node_modules/webgllm/dist/handler.js b/node_modules/webgllm/dist/handler.js
+index 559ae8e..5a7b812 100644
+--- a/node_modules/webgllm/dist/handler.js
++++ b/node_modules/webgllm/dist/handler.js
+@@ -570,8 +570,10 @@ webgl = false) {
+         if (reusedTuning && !signal.aborted && error instanceof GpuError)
+             return load(model, signal, contextLength, plain, false, webgl);
+         // Whatever WebGPU couldn't do, WebGL 2 may.
+-        if (webgpu && !signal.aborted && !(error instanceof Superseded))
++        if (webgpu && !signal.aborted && !(error instanceof Superseded)) {
++            console.warn("WebGPU model initialization failed, trying WebGL 2:", error);
+             return load(model, signal, contextLength, plain, reuseTuning, true);
++        }
+         throw error;
+     }
+ }
+@@ -1792,6 +1794,7 @@ function receive(data) {
+                     model,
+                     loadId,
+                     contextLength: loaded.engine.contextLength,
++                    backend: loaded.engine.gpu.limits.renderer.startsWith("WebGPU ") ? "WebGPU" : "WebGL 2",
+                     ...(loaded !== before && { timings: loaded.timings })
+                 });
+             }, (error) => {
+diff --git a/node_modules/webgllm/dist/load-gguf.js b/node_modules/webgllm/dist/load-gguf.js
+index 0b4cde7..c336a52 100644
+--- a/node_modules/webgllm/dist/load-gguf.js
++++ b/node_modules/webgllm/dist/load-gguf.js
+@@ -22,6 +22,8 @@
+  *   no reordering. Q4_1 and Q5_K matrices (unsloth's quant has a few) are
+  *   dequantized and stored as 8-bit.
+  */
++import { readLayout, loadMatrix, embeddingChunks } from "@microcognition/int2/qwen-weights.js";
++import { decodeVector } from "@microcognition/int2/format.js";
+ import { halfTable, bytesToFloats, halvesToFloats } from "./half.js";
+ import { GgmlType, readGgufHeader, tensorByteLength } from "./gguf.js";
+ import { ReadPlan } from "./read-plan.js";
+@@ -36,6 +38,7 @@ import { dequantizeQ4_1, dequantizeQ5_K, dequantizeQ6_K, newQuantMatrix, packQ4_
+ export async function* loadGguf(source, options = {}) {
+     const header = options.header ?? (await readGgufHeader(source));
+     // Q5_K and Q4_1 matrices converted through WebAssembly SIMD where it runs (its memory goes with the load).
++    const packed = readLayout(header);
+     const q8 = [...header.tensors.values()].some((t) => t.type === GgmlType.Q5_K || t.type === GgmlType.Q4_1) ? q8Converter() : null;
+     const tensor = (name) => {
+         const info = header.tensors.get(name);
+@@ -101,7 +104,7 @@ export async function* loadGguf(source, options = {}) {
+     const nativeEmbedding = embedding.type === GgmlType.Q6_K || embedding.type === GgmlType.Q4_0 || embedding.type === GgmlType.Q8_0;
+     const chunkRows = options.embeddingChunkRows ??
+         defaultEmbeddingRows(embRowBytes, largestTensorBytes, nativeEmbedding);
+-    for (let r = 0; r < vocab; r += chunkRows) {
++    for (let r = 0; !packed && r < vocab; r += chunkRows) {
+         const rows = Math.min(chunkRows, vocab - r);
+         plan.add({
+             key: `token_embd.weight@${r}`,
+@@ -146,6 +149,7 @@ export async function* loadGguf(source, options = {}) {
+     };
+     /** Rows of a matrix: tensors with [K, rows] dims, in order, into one QuantMatrix. */
+     const matrix = async (K, parts) => {
++        if (packed) return loadMatrix(K, parts, tensor, plan);
+         const infos = parts.map((p) => tensor(p.name));
+         const bits = bitsOf(infos[0]);
+         for (const info of infos) {
+@@ -319,6 +323,7 @@ export async function* loadGguf(source, options = {}) {
+     // The embedding (also the output head) in chunks of rows, so it's never
+     // all in JavaScript memory at once: Q6_K as it is (the shader reads it
+     // natively), Q4_0 and Q8_0 repacked, floats quantized to 8 bits.
++    if (packed) { yield* embeddingChunks(source, embedding); return; }
+     const q6 = embedding.type === GgmlType.Q6_K;
+     const native = embedding.type === GgmlType.Q4_0 || embedding.type === GgmlType.Q8_0;
+     const bits = q6 ? 6 : embedding.type === GgmlType.Q4_0 ? 4 : 8;
+@@ -429,6 +434,7 @@ function rowsToFloats(info, bytes, rows, out) {
+     throw new Error(`GGUF: can't convert ${info.name} (type ${info.type}) to floats`);
+ }
+ function toFloats(info, bytes) {
++    if (info.int2) return decodeVector(bytes, info.int2);
+     if (info.type === GgmlType.F32)
+         return bytesToFloats(bytes);
+     if (info.type === GgmlType.F16)
+diff --git a/node_modules/webgllm/dist/webgllm.js b/node_modules/webgllm/dist/webgllm.js
+index 484e58c..6359f9b 100644
+--- a/node_modules/webgllm/dist/webgllm.js
++++ b/node_modules/webgllm/dist/webgllm.js
+@@ -229,7 +229,7 @@ export class WebGLLM {
+     checkSupport() {
+         if (this.checked)
+             return;
+-        if (!internals.hasWebGl2()) {
++        if (!(this.options.webgpu !== false && globalThis.navigator?.gpu) && !internals.hasWebGl2()) {
+             throw new WebGLLMError("webgl2-unavailable", "This browser can't run webgllm: it needs WebGL 2 with float render targets in a worker.");
+         }
+         this.checked = true;
