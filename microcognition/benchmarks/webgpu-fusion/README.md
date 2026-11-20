@@ -1,6 +1,6 @@
 # Residual addition and RMSNorm in Qwen3.5-2B
 
-**Decision.** Keep the shipped WebGPU fusion policy. It reduced median end-to-end request latency by **16.4%** on the tested RTX A4000 Laptop GPU. Every pair cleared the 5% threshold, with reductions from 15.8% to 17.2%. The WebGPU path already enables this kernel by default. The public app continues to use its requested WebGL backend.
+**Decision.** Keep the shipped WebGPU fusion policy. It reduced median end-to-end request latency by **16.4%** on the tested RTX A4000 Laptop GPU. Every pair cleared the 5% threshold, with reductions from 15.8% to 17.2%. The WebGPU path already enables this kernel by default. This benchmark predates the current INT2 browser profile.
 
 ## Measurements
 
@@ -26,7 +26,7 @@ The seeded samples were repeatable within each mode but produced different conti
 
 ## What runs
 
-The [Pages model provider](../../frontend/src/browser/models.ts) selects WebGL 2 explicitly. Its locked dependency, `webgllm@0.3.8`, also provides a WebGPU engine. In that engine, the two `Engine.addNormed` calls per transformer block update the residual after the operator and after the feed-forward network. For this pre-norm Qwen model the next layer needs both the residual and its normalization.
+At the time of this experiment the Pages model provider selected WebGL 2 explicitly. Its locked dependency, `webgllm@0.3.8`, also provides a WebGPU engine. In that engine, the two `Engine.addNormed` calls per transformer block update the residual after the operator and after the feed-forward network. For this pre-norm Qwen model the next layer needs both the residual and its normalization.
 
 The original path calculates the residual, partial sums of its squares and, where needed, a packed copy multiplied by the next norm's learned weights. The existing native WGSL shader calculates these outputs with one workgroup reduction per row. The next projection consumes the reciprocal RMS, so neither path needs to materialize a standalone normalized vector. Both represent the same mathematical operation. Floating-point reduction order can change. The original path can also coalesce multiple output regions into a dispatch.
 

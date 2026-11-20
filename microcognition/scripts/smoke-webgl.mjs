@@ -8,6 +8,9 @@ import { join } from "node:path";
 const { chromium, firefox } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
 const url = process.env.MICROCOGNITION_TEST_URL;
 assert.ok(url, "Set MICROCOGNITION_TEST_URL to the Pages build.");
+const weights = new URL(url).searchParams.get("weights");
+const expectedModel = weights === "original" ? "unsloth/Qwen3.5-0.8B-GGUF" :
+  "microcognition/Qwen3.5-0.8B-MCI2-" + (weights === "int2-v1" ? "v1" : "v2");
 const useFirefox = process.env.MICROCOGNITION_BROWSER === "firefox";
 const browser = useFirefox ? firefox : chromium;
 const context = await browser.launchPersistentContext(await mkdtemp(join(tmpdir(), "mc-webgl-")), {
@@ -43,7 +46,7 @@ try {
   await check(page.getByRole("article").last().getByText(/Paris/i), 600_000);
   await button("Settings").click();
   await button("Developer inspection").click();
-  await check(page.locator("dialog pre").filter({hasText: /"device": "WebGL 2"/}).filter({hasText: "unsloth/Qwen3.5-0.8B-GGUF"}));
+  await check(page.locator("dialog pre").filter({hasText: /"device": "WebGL 2"/}).filter({hasText: expectedModel}));
   await button("Close").click();
   console.log("Chat generated Paris and reported WebGL token counts in Developer inspection.");
   await button("Back").click();

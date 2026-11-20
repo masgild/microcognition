@@ -8,6 +8,7 @@ from functools import lru_cache
 
 import anyio.to_thread
 import httpx
+import js
 from js import model_call, request_cancelled, use_int2
 from pyodide.ffi import run_sync
 
@@ -15,9 +16,10 @@ from backend.models.runtime import InferenceStopped, MODEL_CONFIG, ROOT
 from backend.goals.reminders import tick
 
 gpu_policy = "WebGPU / WebGL 2"
+packed_version = getattr(js, "packed_version", "v1")
 quant = "INT2" if use_int2 else "Q4_0"
 MODEL_CONFIG["shared"].update(
-    checkpoint="microcognition/Qwen3.5-0.8B-MCI2-v1" if use_int2 else "unsloth/Qwen3.5-0.8B-GGUF",
+    checkpoint=f"microcognition/Qwen3.5-0.8B-MCI2-{packed_version}" if use_int2 else "unsloth/Qwen3.5-0.8B-GGUF",
     artifact="qwen.gguf" if use_int2 else "Qwen3.5-0.8B-Q4_0.gguf", backend=gpu_policy)
 MODEL_CONFIG["shared"].pop("revision", None)
 for role, name in [("interpreter", "potion"), ("evaluator", "tinybert")]:

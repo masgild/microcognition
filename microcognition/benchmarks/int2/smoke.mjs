@@ -4,7 +4,7 @@ import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
 import {readdir} from "node:fs/promises";
 
-const [url, expected] = process.argv.slice(2);
+const [url, expected, timing] = process.argv.slice(2);
 if (!url || !["WebGPU", "WebGL 2"].includes(expected)) throw Error("Usage: smoke.mjs APP_URL 'WebGPU'|'WebGL 2'");
 const require = createRequire(new URL("../../frontend/package.json", import.meta.url));
 const {chromium, firefox} = require("playwright");
@@ -25,7 +25,6 @@ try {
   page.on("console", m => {if (["error","warning"].includes(m.type())) console.log(m.type(), m.text().slice(0, 800));});
   page.on("pageerror", e => console.error(e));
   const target = new URL(url);
-  target.searchParams.set("weights", "int2");
   await page.goto(target.href);
   const error = await page.evaluate(async ({code, expected}) => {
     const url = URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
@@ -40,14 +39,34 @@ try {
       max_tokens:16,temperature:0,seed:42,think:false,timeout_ms:120000});
     const embedding = await call({op:"embed",text:"The sky is blue."});
     const rank = await call({op:"rank",query:"What color is the sky?",passage:"The sky is blue."});
-    return {reply, rank, embeddingNorm:Math.hypot(...embedding), dimensions:embedding.length,
+    return {reply, rank, first:embedding.slice(0, 4), embeddingNorm:Math.hypot(...embedding), dimensions:embedding.length,
       encoders:await call({op:"devices"})};
   }, chunk);
   console.log(JSON.stringify(results));
   assert.equal(results.reply.device, expected);
   assert.match(results.reply.model, /MCI2/);
-  assert.ok(results.reply.text?.trim() && results.reply.token_count > 0);
+  const legacy = target.searchParams.get("weights") === "int2-v1";
+  assert.match(results.reply.model, legacy ? /MCI2-v1$/ : /MCI2-v2$/);
+  if (!legacy) assert.match(results.reply.text, /\b4\b|\bfour\b/i);
+  assert.ok(results.reply.token_count > 0);
   assert.equal(results.dimensions, 64);
-  assert.ok(Math.abs(results.rank - 5.65646) < 0.002 && Math.abs(results.embeddingNorm - 1) < 1e-4);
+  assert.ok(Math.abs(results.rank - (legacy ? 5.65646 : 9.393195)) < 0.002 && Math.abs(results.embeddingNorm - 1) < 1e-4);
+  if (!legacy) [0.01645183, -0.03110627, -0.10590007, -0.14565736].forEach((x, i) => assert.ok(Math.abs(results.first[i] - x) < 1e-5));
   assert.equal(results.encoders, expected);
+  if (timing === "--time") {
+    const samples = await page.evaluate(async chunk => {
+      const module = await import(new URL("assets/" + chunk, document.baseURI));
+      const api = Object.values(module).find(v => v?.infer);
+      const trials = [];
+      for (let i = 0; i < 6; i++) {
+        const request = {op:"generate", messages:[{role:"user", content:"List 150 common English nouns, one on each line. Start with apple."}],
+          max_tokens:128, temperature:0, seed:42, think:false, timeout_ms:120000};
+        const reply = await api.infer(request, new AbortController().signal);
+        if (reply.token_count !== 128) throw Error("Timing prompt ended before 128 tokens");
+        if (i) trials.push({ttftMs:reply.ttft_ms, tokensPerSecond:reply.tokens_per_second, wallMs:reply.generation_wall_ms});
+      }
+      return trials;
+    }, chunk);
+    console.log("Warm 128-token trials", JSON.stringify(samples));
+  }
 } finally { await browser.close(); }

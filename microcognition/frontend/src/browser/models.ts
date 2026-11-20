@@ -2,14 +2,14 @@ import { WebGLLM, type ChatCompletionMessageParam } from "webgllm";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
-import { packedModel, originalModel, registerPackedModel } from "./modelProfile";
-import { packedWeights, preferWebGPU, int2Root } from "./profile";
+import { packedProfiles, originalModel, registerPackedModel } from "./modelProfile";
+import { packedWeights, packedVersion, preferWebGPU, int2Root } from "./profile";
 
-const model = packedWeights ? packedModel : originalModel;
+const model = packedWeights ? packedProfiles[packedVersion].model : originalModel;
 const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), {type: "module"});
 if (packedWeights) {
-  registerPackedModel(int2Root);
-  worker.postMessage({type: "int2-assets", root: int2Root});
+  registerPackedModel(int2Root, packedVersion);
+  worker.postMessage({type: "int2-assets", root: int2Root, version: packedVersion});
 }
 let device = "Browser GPU";
 worker.addEventListener("message", ({data}) => {
@@ -39,7 +39,7 @@ export type ModelCall = {
 
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
   await engine.loadModel(model, { signal, onProgress(p) {
-    progress(`${p.phase === "download" ? (packedWeights ? "Downloading INT2 Qwen (294 MB)" : "Downloading Qwen (507 MB)") : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
+    progress(`${p.phase === "download" ? (packedWeights ? `Downloading INT2 Qwen (${Math.round(packedProfiles[packedVersion].bytes / 1e6)} MB)` : "Downloading Qwen (507 MB)") : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
   } });
   return device;
 }
@@ -74,7 +74,19 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       seed: call.seed, reasoning: call.think ? {effort: "low" as const, max_tokens: Math.min(96, Math.floor(call.max_tokens / 2))} : {effort: "none" as const}};
     // Validate a direct answer first. Masking the entire Qwen vocabulary at every
     // token is costly on WebGL, especially for a union of planning schemas.
-    if (schema) messages.push({role: "user", content: "Return only JSON matching this schema: " + JSON.stringify(schema)});
+    if (schema) {
+      const fields = schema.properties;
+      if (packedWeights && packedVersion === "v2" && messages[0]?.role === "system" &&
+          fields && typeof fields === "object" && "answer" in fields && "suggestions" in fields) {
+        // Keep the actual planning request last. A second user turn containing only
+        // the schema caused the small model to copy schema keywords into proposals.
+        const instruction = "Return a JSON object with a short answer, and suggested changes. Here is the schema: " +
+          JSON.stringify(schema) + "\nWrite literal values for the user. Do not repeat schema keywords. Output JSON only.";
+        messages[0] = {...messages[0], content: messages[0].content + "\n\n" + instruction};
+      } else {
+        messages.push({role: "user", content: "Return only JSON matching this schema: " + JSON.stringify(schema)});
+      }
+    }
     let result = await engine.chat.completions.create(params, {signal: controller.signal});
     let text = result.choices[0].message.content?.trim() || "";
     if (schema) {

@@ -6,25 +6,42 @@ import {allocate, loadMatrix, upload} from "../../frontend/int2/qwen-weights.js"
 import {draw} from "../../frontend/int2/qwen-kernels.js";
 
 export async function verify(backend) {
+  const eight = await checkGroup(backend, 8);
+  const four = await checkGroup(backend, 4);
+  return {eight, four};
+}
+async function checkGroup(backend, groupSize) {
   const gpu = backend === "WebGPU" ? await WebGpu.create() : new Gpu(new OffscreenCanvas(1, 1));
   if (!gpu) throw Error("Requested test GPU unavailable");
   try {
-    const K = 256, rows = 3, N = 12, tables = 2;
+    const K = 256, rows = 3, N = 12, tables = groupSize === 4 ? 2048 : 2;
+    const permutations = [];
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++)
+      for (let c = 0; c < 4; c++) for (let d = 0; d < 4; d++)
+        if (new Set([a, b, c, d]).size === 4) permutations.push([a, b, c, d]);
     const bytes = new Map(), expected = [];
     const parts = [{name: "a", rows: 4, perm: [2, 0, 3, 1]}, {name: "b", rows: 8}];
     for (const [partIndex, part] of parts.entries()) {
-      const centers = [-2,-1,0,1, 0,1,2,3].map(x => x * (partIndex + 1));
-      const raw = new Uint8Array(32 + part.rows * K / 8 * 3);
-      new Float32Array(raw.buffer, 0, 8).set(centers);
+      const centers = Array.from({length: 4 * tables}, (_, i) => ((i % 7) - 3) * (partIndex + 1));
+      const raw = new Uint8Array(tables * 16 + part.rows * K / groupSize * (1 + groupSize / 4));
+      new Float32Array(raw.buffer, 0, tables * 4).set(centers);
       const matrix = [];
       for (let row = 0; row < part.rows; row++) {
         const values = [];
         for (let k = 0; k < K; k++) {
-          const group = Math.floor(k / 8), table = (row + group) % 2;
-          const code = (Math.floor(k / 3) + row + partIndex) % 4;
-          const offset = 32 + 3 * (row * K / 8 + group);
-          raw[offset] = table;
-          raw[offset + 1 + ((k >> 2) & 1)] |= code << (2 * (k % 4));
+          const group = Math.floor(k / groupSize), table = ((row + group) * 1031) % tables;
+          const perm = (group + row) % permutations.length;
+          const code = groupSize === 4 ? permutations[perm][k % 4] :
+            (Math.floor(k / 3) + row + partIndex) % 4;
+          const offset = 16 * tables + (1 + groupSize / 4) * (row * K / groupSize + group);
+          if (groupSize === 4) {
+            const word = (table << 5) | perm;
+            raw[offset] = word & 255;
+            raw[offset + 1] = word >>> 8;
+          } else {
+            raw[offset] = table;
+            raw[offset + 1 + ((k % groupSize) >> 2)] |= code << (2 * (k % 4));
+          }
           values.push(centers[table * 4 + code]);
         }
         matrix.push(values);
@@ -32,7 +49,7 @@ export async function verify(backend) {
       expected.push(...(part.perm ?? matrix.map((_, i) => i)).map(i => matrix[i]));
       bytes.set(part.name, raw);
     }
-    const m = await loadMatrix(K, parts, name => ({dims: [K, parts.find(p => p.name === name).rows], int2:{tables}}),
+    const m = await loadMatrix(K, parts, name => ({dims: [K, parts.find(p => p.name === name).rows], int2:{tables, group:groupSize}}),
       {take: name => bytes.get(name), release() {}});
     const w = allocate(gpu, GL, m, N);
     upload(gpu, GL, w, m, 0);

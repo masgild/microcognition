@@ -1,4 +1,4 @@
-import {describe, palette, readWord} from "./format.js";
+import {describe, palette, permutationCodes, readWord} from "./format.js";
 
 export function readLayout(header) {
   const json = header.metadata.get("microcognition.int2.v1");
@@ -20,23 +20,39 @@ function matrix(K, parts) {
   const N = parts.reduce((n, p) => n + p.rows, 0);
   if (K % 8 || parts.some(p => p.rows % 4)) throw Error("Unaligned Qwen matrix");
   const stride = K / 8;
+  const group = parts[0].group ?? 8;
+  if (parts.some(p => (p.group ?? 8) !== group) || parts.length > 4) throw Error("Incompatible INT2 projection parts");
+  const bounds = [];
   const quants = new Uint32Array(N * stride);
-  const scales = new Float32Array(parts.reduce((n, p) => n + p.centers.length, 0));
+  const scales = new Float32Array(group === 4 && parts.length > 1 ? 8192 * parts.length : parts.reduce((n, p) => n + p.centers.length, 0));
+  const tableWidth = group === 4 && parts.length > 1 ? 2048 : scales.length / 4;
   let row0 = 0, base = 0;
   for (const {rows, perm, bytes, centers} of parts) {
     const tables = centers.length / 4;
     scales.set(centers, base * 4);
     for (let r = 0; r < rows; r++) {
       const out = r + row0;
-      let offset = (perm ? perm[r] : r) * stride * 3;
+      let offset = (perm ? perm[r] : r) * stride * (group === 4 ? 4 : 3);
       let dest = (out >>> 2) * stride * 4 + (out & 3);
-      for (let k = 0; k < stride; k++, dest += 4, offset += 3)
-        quants[dest] = readWord(bytes, offset, tables, base);
+      for (let k = 0; k < stride; k++, dest += 4) {
+        if (group === 4) {
+          const lo = bytes[offset] | (bytes[offset + 1] << 8);
+          const hi = bytes[offset + 2] | (bytes[offset + 3] << 8);
+          if ((lo >>> 5) >= tables || (hi >>> 5) >= tables || (lo & 31) >= 24 || (hi & 31) >= 24)
+            throw Error("Invalid INT2 quartet");
+          quants[dest] = lo | (hi << 16);
+          offset += 4;
+        } else {
+          quants[dest] = readWord(bytes, offset, tables, base);
+          offset += 3;
+        }
+      }
     }
-    base += tables;
+    base += group === 4 ? tableWidth : tables;
     row0 += rows;
+    if (row0 < N) bounds.push(row0 / 4);
   }
-  return {N, K, bits: 2, quants, scales, zeros: null};
+  return {N, K, bits: 2, group, bounds, tableWidth, quants, scales, zeros: null};
 }
 
 export async function loadMatrix(K, parts, tensor, plan) {
@@ -48,7 +64,7 @@ export async function loadMatrix(K, parts, tensor, plan) {
         throw Error("Unexpected dimensions for " + name);
       if (!loaded.has(name)) {
         const raw = await plan.take(name);
-        loaded.set(name, {raw, centers: palette(raw, t.int2.tables), bytes: raw.subarray(t.int2.tables * 16)});
+        loaded.set(name, {raw, group:t.int2.group, centers: palette(raw, t.int2.tables), bytes: raw.subarray(t.int2.tables * 16)});
       }
     }
     return matrix(K, parts.map(p => ({...p, ...loaded.get(p.name)})));
@@ -61,16 +77,22 @@ export async function* embeddingChunks(source, info) {
   const [K, N] = info.dims;
   const prefix = info.int2.tables * 16;
   const centers = palette(await source.read(info.offset, prefix), info.int2.tables);
+  const bytesPerRow = K / info.int2.group * (1 + info.int2.group / 4);
   for (let row0 = 0; row0 < N; row0 += 512) {
     const rows = Math.min(512, N - row0);
-    const bytes = await source.read(info.offset + prefix + row0 * K / 8 * 3, rows * K / 8 * 3);
-    yield {kind: "embedding", row0, totalRows: N, value: matrix(K, [{rows, bytes, centers}])};
+    const bytes = await source.read(info.offset + prefix + row0 * bytesPerRow, rows * bytesPerRow);
+    yield {kind: "embedding", row0, totalRows: N, value: matrix(K, [{rows, bytes, centers, group:info.int2.group}])};
   }
 }
 
 export function sampleRow(m, row) {
+  const base = m.group === 4 ? m.tableWidth * m.bounds.filter(end => (row >>> 2) >= end).length : 0;
   return Float32Array.from({length: m.K}, (_, i) => {
     const word = m.quants[((row >>> 2) * (m.K / 8) + (i >>> 3)) * 4 + (row & 3)];
+    if (m.group === 4) {
+      const half = (word >>> ((i & 4) ? 16 : 0)) & 65535;
+      return m.scales[(base + (half >>> 5)) * 4 + ((permutationCodes[half & 31] >>> ((i & 3) * 2)) & 3)];
+    }
     return m.scales[(word >>> 16) * 4 + ((word >>> ((i & 7) * 2)) & 3)];
   });
 }
@@ -84,8 +106,8 @@ export function allocate(gpu, gl, m, N) {
   if (height > gpu.limits.maxTextureSize || width > gpu.limits.maxTextureSize)
     throw Error("INT2 matrix exceeds the device texture limit");
   const quants = gpu.texture(gl.RGBA32UI, width, height);
-  const scales = gpu.texture(gl.RGBA32F, m.scales.length / 4, 1, {format: gl.RGBA, type: gl.FLOAT, pixels: m.scales});
-  return {N, K: m.K, bits: 2, groups: N / 4, blocks: m.K / 32, quants, scales};
+  const scales = gpu.texture(gl.RGBA32F, m.tableWidth, m.scales.length / (4 * m.tableWidth), {format: gl.RGBA, type: gl.FLOAT, pixels: m.scales});
+  return {N, K: m.K, bits: 2, group:m.group, bounds:m.bounds, groups: N / 4, blocks: m.K / 32, quants, scales};
 }
 
 export function upload(gpu, gl, w, m, row0) {

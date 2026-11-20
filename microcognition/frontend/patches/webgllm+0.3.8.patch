@@ -92,7 +92,7 @@ index 10d35c6..59a6400 100644
                  foldFfn(this.layers.length - 1);
 -        if (embedFolded) {
 +        if (e.bits === 2) {
-+            this.gpu.run({program: this.gpu.program(int2Kernel(K.HEADER, "embed")),
++            this.gpu.run({program: this.gpu.program(int2Kernel(K.HEADER, "embed", e)),
 +                inputs: {uIds: b.ids, uW: e.quants, uS: e.scales},
 +                uniforms: {uStride: {int: e.K / 8}, uWidth: {int: e.quants.width}},
 +                output: b.residual[0], rect: {x: 0, y: 0, width: c.hiddenSize / 4, height: rows}});

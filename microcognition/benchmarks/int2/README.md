@@ -1,32 +1,57 @@
 # Packed INT2 browser inference
 
-The regular app selects WebGPU first and can fall back to WebGL 2. The experimental `?weights=int2` profile uses the same three packed artifacts on both backends. Model downloads are lazy. No server performs inference.
+The default browser profile runs Qwen3.5-0.8B, POTION-base-2M and MS MARCO TinyBERT-L2-v2 using the same weights on WebGPU and WebGL 2. Each model loads on first use. WebGPU has priority. Use `?gpu=webgl` to force the fallback, `?weights=original` for the original Q4/FP32 models, and `?weights=int2-v1` for the first packed release.
 
-Qwen's WebGLLM loader repacks eight two-bit codes and their palette index into one GPU word. Each RGBA32UI texel serves four output channels. The projection shader fetches an activation group once and decodes the weights inside the dot product. The loader combines projection matrices in the order required by the original architecture, including Qwen's attention gates. The token embedding and tied output projection share their weight textures. WebGLLM translates these kernels into WGSL compute for WebGPU and executes them as GLSL fragment shaders on WebGL 2. Its original self-checks run on the packed pipeline.
+## Weights and pruning
 
-POTION and TinyBERT use TensorFlow.js with WGSL or GLSL gather and dense kernels. A 24-bit group word fits exactly in a 32-bit float. Small learned vectors and Qwen's short-convolution coefficients are decoded once for the existing operators. The large matrices remain packed throughout inference. Each file uses three bits per weight for the two-bit codes plus the group palette ID, before codebooks and container metadata. The GPU layout uses four bits per matrix weight plus palettes.
+| Model | Learned weights | Previously nonzero weights pruned | Packed download, bytes |
+| --- | ---: | ---: | ---: |
+| Qwen | 752,393,024 | 27,478,649 | 394,070,704 |
+| POTION | 1,889,792 | 68,550 | 977,537 |
+| TinyBERT | 4,386,049 | 151,943 | 2,701,528 |
 
-## Verification
+The offline packer zeros weights with absolute value at or below 4% of the tensor's sampled RMS. It fits up to 2,048 four-value palettes per tensor. Groups with pruned weights use palettes with exact zeros in the corresponding positions. The packer verifies every pruned value. These remain dense tensors with zero-valued connections.
 
-On an NVIDIA RTX A4000 Laptop GPU, hardware WebGPU and Firefox WebGL 2 both loaded the real three-model profile, generated text, returned a normalized 64-dimensional embedding and scored a query/passage pair. The rank scores were 5.656456 and 5.656460. The independent projection test gave zero maximum absolute error for split decode, paired prefill and the tied output head on both APIs, including rows reordered across two input matrices. WebGLLM also compares sampled embedding rows and head logits against its CPU reference during model initialization.
+Each quartet has four two-bit indices into one shared palette. Sorted palette order lets the file encode their arrangement as one of 24 permutations. The five-bit permutation and eleven-bit palette selector fit in two bytes per quartet, **four storage bits per weight** before codebooks and headers. The complete three-model download is 397,749,769 bytes. Tokenizers and the browser runtime are additional downloads.
 
-| Quality check, Firefox 159 with WebGL 2 | Original | INT2 |
-| --- | ---: | ---: |
-| Generation cases passing all checks | 8/15 | 0/15 |
-| Embedding ranked the relevant passage first | 18/24 | 16/24 |
-| Reranker ranked the relevant passage first | 18/24 | 18/24 |
+Qwen keeps pairs of packed quartets in 32-bit GPU words. Its embedding and output head share weights, and its projection kernels decode palettes inside the dot product. The same kernel source runs as WGSL compute or GLSL ES 3. POTION and TinyBERT expand each quartet to one exactly representable packed word during upload and use backend-specific gather and dense kernels. Small vectors and Qwen's short convolutions decode once for the existing operators.
 
-The original weights are the default. The packed generator failed all 15 existing quality checks. Timing from the short execution smoke test is insufficient for a comparative latency claim. [Prompts, outputs and scores](quality-results.json)
+## Quality
+
+| Check | Original | First INT2 release | 256-palette quartet trial | Default INT2 |
+| --- | ---: | ---: | ---: | ---: |
+| Generation cases passing every check | 8/15 | 0/15 | 6/15 | 8/15 |
+| Embedding ranked the relevant passage first | 18/24 | 16/24 | 17/24 | 17/24 |
+| Reranker ranked the relevant passage first | 18/24 | 18/24 | 17/24 | 19/24 |
+| WikiText-2 perplexity, lower is better | 37.33 | — | — | 43.93 |
+
+For INT2 goal planning, the browser puts the output schema in the system message and leaves the actual user request last. It validates the returned proposal against the same schema before offering it for approval.
+
+The task checks ran on Firefox 159 with WebGL 2, using the existing prompts, settings and seed. The default INT2 model recovered both names in the context task and answered the pencil arithmetic correctly. It missed some formal email requirements and omitted assigned action items. The aggregate generation score matches Q4, although the passing cases differ. Perplexity increased 17.7% on a separate 1,024-token sample. These small suites do not establish general quality equivalence. [Prompts, output text and individual scores](quality-results.json)
+
+On an NVIDIA RTX A4000 Laptop GPU the projection checks compare split decode, paired prefill and the tied output head to explicit CPU dot products. They cover all 24 quartet permutations, high palette indices and projections with reordered rows. Both GPU APIs also run a real generation, embedding and ranking request. The independent CPU reference for the sky-color example gives a reranker logit of 9.393195.
 
 ## Reproduction
 
-Build the frontend with Node 22 and serve its production directory. The normal build stages checksum-verified packed artifacts from Pages. To reproduce the assets from the pinned upstream checkpoints, use Python with NumPy 2.2.6 and run `python3 microcognition/scripts/int2/stage.py --from-source` in a checkout without staged weights.
+Build the frontend with Node 22 and serve its production directory. The normal build stages checksum-verified assets from Pages. To regenerate the weights in a fresh checkout, install NumPy 2.2.6 and SciPy 1.15.3 and run:
 
-Run the following from the repository root against the served URL. Both smoke tests execute the deployed model provider. The WebGL test disables WebGPU in Firefox to exercise the automatic fallback. The WebGPU test accepts the same hardware browser environment as the [fusion benchmark](../webgpu-fusion/README.md).
+```sh
+python3 microcognition/scripts/int2/stage.py --from-source --version v2
+```
+
+Run the browser checks from the repository root. The WebGL smoke test disables WebGPU in Firefox. The WebGPU test accepts the hardware browser environment used in the [fusion benchmark](../webgpu-fusion/README.md).
 
 ```sh
 node microcognition/benchmarks/int2/smoke.mjs http://localhost:8100/ WebGPU
 node microcognition/benchmarks/int2/smoke.mjs http://localhost:8100/ 'WebGL 2'
-node microcognition/benchmarks/int2/evaluate.mjs 'http://localhost:8100/?gpu=webgl' original.json
-node microcognition/benchmarks/int2/evaluate.mjs 'http://localhost:8100/?weights=int2&gpu=webgl' int2.json
+node microcognition/benchmarks/int2/evaluate.mjs 'http://localhost:8100/?weights=original&gpu=webgl' original.json
+node microcognition/benchmarks/int2/evaluate.mjs 'http://localhost:8100/?gpu=webgl' int2.json
+```
+
+The independent perplexity check uses llama-cpp-python 0.3.37. Download the WikiText-2 raw test Parquet file and write its text column to UTF-8 with `"\n".join(rows)` and no additional trailing newline. The expected text SHA-256 is recorded in the results. The scorer evaluates the last 64 tokens of 16 evenly spaced 128-token windows. For INT2, the reference decoder writes the reconstructed coefficients into a copy of the upstream GGUF using its original BF16/FP32 tensor types. [Pinned WikiText-2 test data](https://huggingface.co/datasets/Salesforce/wikitext/blob/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/test-00000-of-00001.parquet)
+
+```sh
+python3 microcognition/benchmarks/int2/reference_weights.py qwen-bf16.gguf microcognition/frontend/public/int2-v2/qwen.gguf reference.gguf
+python3 microcognition/benchmarks/int2/perplexity.py reference.gguf wikitext-test.txt
+python3 microcognition/benchmarks/int2/perplexity.py Qwen3.5-0.8B-Q4_0.gguf wikitext-test.txt
 ```

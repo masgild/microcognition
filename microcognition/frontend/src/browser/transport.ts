@@ -1,4 +1,4 @@
-import { packedWeights } from "./profile";
+import { packedWeights, packedVersion } from "./profile";
 import type { ModelCall } from "./models";
 
 const base = new URL("./", document.baseURI).href;
@@ -92,7 +92,7 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
     request.signal.throwIfAborted();
     return await new Promise<Response>((resolve, reject) => {
       pending.set(id, {resolve, reject, signal: request.signal});
-      active.postMessage({id, base, path, packedWeights, method: request.method, headers, body, cancelled: cancel?.buffer}, [body.buffer]);
+      active.postMessage({id, base, path, packedWeights, packedVersion, method: request.method, headers, body, cancelled: cancel?.buffer}, [body.buffer]);
     });
   } finally {
     request.signal.removeEventListener("abort", abort);

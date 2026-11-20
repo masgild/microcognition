@@ -311,7 +311,7 @@
       },
       {
         "id": "analysis-summary",
-        "text": "The analysis of Cedar's pilot results indicates that while only 30 out of 40 customers renewed (75% retention rate), the team incurred \u20ac2,000 in costs which fell short of their \u20ac2,500 budget. Consequently, no decision has been made about a full rollout despite this partial data.\n\nKey takeaways:\n1. Retention metrics show high renewal rates but insufficient customer satisfaction to justify scaling up immediately.\n2. Cost efficiency is poor relative to the projected budget, suggesting potential issues with execution or product quality that need addressing before a full launch.\n3. A decision on rollout must be made based on whether the current performance data meets the strategic goals for expansion and revenue generation.",
+        "text": "The analysis of Cedar's pilot results indicates that while only 30 out of 40 customers renewed (75% retention rate), the team incurred €2,000 in costs which fell short of their €2,500 budget. Consequently, no decision has been made about a full rollout despite this partial data.\n\nKey takeaways:\n1. Retention metrics show high renewal rates but insufficient customer satisfaction to justify scaling up immediately.\n2. Cost efficiency is poor relative to the projected budget, suggesting potential issues with execution or product quality that need addressing before a full launch.\n3. A decision on rollout must be made based on whether the current performance data meets the strategic goals for expansion and revenue generation.",
         "pass": true,
         "failures": []
       },
@@ -778,7 +778,7 @@
       },
       {
         "id": "heldout-chat",
-        "text": "\u7528\u6237: \"Good morning\", translate it into French.\n\nAssistant: The model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model",
+        "text": "用户: \"Good morning\", translate it into French.\n\nAssistant: The model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model is not.\n\nAssistant, the model",
         "pass": false,
         "failures": [
           "Missing: Bonjour",
@@ -839,5 +839,798 @@
         ]
       }
     ]
+  },
+  "quartetTrial": {
+    "browser": "159.0",
+    "retrieval": [
+      {
+        "query": "reset a forgotten password",
+        "embed": [
+          0.6149280785924112,
+          0.5804280401904631
+        ],
+        "rank": [
+          -7.272969722747803,
+          -9.25284194946289
+        ]
+      },
+      {
+        "query": "cancel a subscription",
+        "embed": [
+          0.3835877016818554,
+          0.5801666262396853
+        ],
+        "rank": [
+          -10.95897102355957,
+          -9.2542724609375
+        ]
+      },
+      {
+        "query": "reschedule a doctor appointment",
+        "embed": [
+          0.518307423731226,
+          0.39958220365061053
+        ],
+        "rank": [
+          -9.962267875671387,
+          -11.041160583496094
+        ]
+      },
+      {
+        "query": "check the train departure time",
+        "embed": [
+          0.5142152651369932,
+          0.36603653900573396
+        ],
+        "rank": [
+          -10.023414611816406,
+          -11.35054874420166
+        ]
+      },
+      {
+        "query": "return a damaged item",
+        "embed": [
+          0.45622089415252554,
+          0.504409628439447
+        ],
+        "rank": [
+          -5.792277812957764,
+          -11.413338661193848
+        ]
+      },
+      {
+        "query": "track a missing package",
+        "embed": [
+          0.5715599667463918,
+          0.32706575836706175
+        ],
+        "rank": [
+          -11.498833656311035,
+          -11.302199363708496
+        ]
+      },
+      {
+        "query": "change my mailing address",
+        "embed": [
+          0.4377212790637571,
+          0.6857804308080772
+        ],
+        "rank": [
+          -10.817315101623535,
+          -0.8787793517112732
+        ]
+      },
+      {
+        "query": "unblock my credit card",
+        "embed": [
+          0.45750292137092075,
+          0.5375325136363613
+        ],
+        "rank": [
+          -11.077239990234375,
+          -8.852662086486816
+        ]
+      },
+      {
+        "query": "get a refund on a ticket",
+        "embed": [
+          0.48552986033251716,
+          0.207632677142134
+        ],
+        "rank": [
+          -9.149637222290039,
+          -10.134598731994629
+        ]
+      },
+      {
+        "query": "how long does pasta cook",
+        "embed": [
+          0.6033505233228948,
+          0.4705693964690522
+        ],
+        "rank": [
+          -8.749992370605469,
+          -10.715784072875977
+        ]
+      },
+      {
+        "query": "why do autumn leaves change color",
+        "embed": [
+          0.2603631254592752,
+          0.5181851523660816
+        ],
+        "rank": [
+          -10.58803939819336,
+          -9.8933744430542
+        ]
+      },
+      {
+        "query": "how are tides caused",
+        "embed": [
+          0.5914048468498923,
+          0.4651086307568026
+        ],
+        "rank": [
+          -10.160516738891602,
+          -10.777441024780273
+        ]
+      },
+      {
+        "query": "what powers solar panels",
+        "embed": [
+          0.5732552971273379,
+          0.4113470886017587
+        ],
+        "rank": [
+          -11.00507640838623,
+          -11.469084739685059
+        ]
+      },
+      {
+        "query": "how do astronauts breathe",
+        "embed": [
+          0.32755637269484694,
+          0.5692109230989617
+        ],
+        "rank": [
+          -9.337963104248047,
+          -8.683939933776855
+        ]
+      },
+      {
+        "query": "prevent a bicycle tire puncture",
+        "embed": [
+          0.6926975007485316,
+          0.37974985078512213
+        ],
+        "rank": [
+          2.267993688583374,
+          -11.411477088928223
+        ]
+      },
+      {
+        "query": "reserve a study room",
+        "embed": [
+          0.5381867617153779,
+          0.25635350056118306
+        ],
+        "rank": [
+          -10.880852699279785,
+          -11.522212028503418
+        ]
+      },
+      {
+        "query": "request time away from work",
+        "embed": [
+          0.7631567562206821,
+          0.4113820653865636
+        ],
+        "rank": [
+          -9.453302383422852,
+          -11.173583984375
+        ]
+      },
+      {
+        "query": "recover an accidentally deleted file",
+        "embed": [
+          0.5863310976061002,
+          0.34410499012992946
+        ],
+        "rank": [
+          -10.698039054870605,
+          -10.871192932128906
+        ]
+      },
+      {
+        "query": "turn off noisy notifications",
+        "embed": [
+          0.7483862879984355,
+          0.28048076597844673
+        ],
+        "rank": [
+          -4.289588928222656,
+          -11.468608856201172
+        ]
+      },
+      {
+        "query": "share a calendar invitation",
+        "embed": [
+          0.7335742030000733,
+          0.3037173339537496
+        ],
+        "rank": [
+          -11.047313690185547,
+          -11.030091285705566
+        ]
+      },
+      {
+        "query": "find the library reopening date",
+        "embed": [
+          0.5760551508918555,
+          0.20396320167181087
+        ],
+        "rank": [
+          -6.9743757247924805,
+          -11.341957092285156
+        ]
+      },
+      {
+        "query": "who owns the revised budget",
+        "embed": [
+          0.3831057829607681,
+          -0.046986155738533514
+        ],
+        "rank": [
+          -9.26356315612793,
+          -11.484119415283203
+        ]
+      },
+      {
+        "query": "when is the review meeting",
+        "embed": [
+          0.55539152170922,
+          0.5061190858713331
+        ],
+        "rank": [
+          -5.926192283630371,
+          -7.447404384613037
+        ]
+      },
+      {
+        "query": "how do I water a cactus",
+        "embed": [
+          0.3623950049553407,
+          0.41048458121430986
+        ],
+        "rank": [
+          -11.172041893005371,
+          -11.496766090393066
+        ]
+      }
+    ],
+    "generation": [
+      {
+        "id": "chat-fact",
+        "text": "Paris",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "chat-context",
+        "text": "The name of your project is **Cedar**.",
+        "pass": false,
+        "failures": [
+          "Missing: Mina"
+        ]
+      },
+      {
+        "id": "chat-reason",
+        "text": "You start with 12 pencils, spend 5 (buying), and end up with 9. You get 3 back; therefore you still have 6.",
+        "pass": false,
+        "failures": [
+          "Missing: 10"
+        ]
+      },
+      {
+        "id": "email-new",
+        "text": "Subject: Friday review  \nHello Claire,  \n\nThank you for the report. I look forward to seeing you again this Friday! Let's catch each other around 10 AM. No need to let it be pre-confirmed. Best of both worlds. Warm regards from Alex.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "email-reply",
+        "text": "Subject: Re: Delivery\n\nFrom: Priya To: Morgan\n\nHi Morgan,\n\nI hope you are well. I am writing to confirm that we can deliver 12 samples on Tuesday and the remaining 8 on Thursday. This allows us to meet your needs while keeping our momentum. Please let me know if this works for you. Thank you again.\n\nBest regards, Priya",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "email-formal",
+        "text": "Subject: Extension Request\n\nDear Dr. Lee,\n\nI am writing in response to your recent inquiry regarding our facility's reporting timeline and current status. Your proposal was helpful in identifying the need for an extension from June 3 to June 7. This is necessary because the survey results are currently delayed and will not be available until this period concludes.\n\nWe must extend the report by one month to accommodate the delay. We hope that your office can assist us with the necessary documentation before the current deadline. Thank you for considering our needs.\n\nBest regards,\nSam\n\nThe draft above is a bit of a mistake. Let's try again.\n\nFrom: Sam\n\nTo: Dr. Lee\n\nSubject: Extension Request\n\nDear Dr. Lee,\n\nI am writing in response to your recent inquiry regarding our facility's reporting timeline and current status. Your proposal was helpful in identifying the need for an extension from June 3 to June 7. This is necessary because the survey results are currently delayed and will not be available until this period concludes. We must extend the report by one month to accommodate the delay. We hope that your office can assist us with the necessary documentation before the current deadline. Thank you for considering our needs.\n\nBest regards,\nSam",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "analysis-summary",
+        "text": "The provided text indicates that Cedar's initial pilot project was financially underperform, with only 40 customers served and no final rollout decision yet. The analysis reveals two key takeaways: First, the company had to spend €2,000 on operations but fell short of the anticipated €2,500 budget; secondly, there is currently no planned full-scale rollout for Cedar's business.",
+        "pass": false,
+        "failures": [
+          "Missing: 30|thirty",
+          "Missing: 10|ten",
+          "Missing: no decision|not.*decid|undecided|pending"
+        ]
+      },
+      {
+        "id": "analysis-takeaways",
+        "text": "* The workshop relocated and became online.\n* Attendance is optional.\n* Recording will be shared on Friday.",
+        "pass": false,
+        "failures": [
+          "Missing: Wednesday"
+        ]
+      },
+      {
+        "id": "analysis-actions",
+        "text": "The provided text contains no explicit actions, owners, or deadlines. However, sales increased by 8% last month and the launch date remains undecided.",
+        "pass": false,
+        "failures": [
+          "Missing: Mina",
+          "Missing: budget",
+          "Missing: Tuesday",
+          "Missing: Omar",
+          "Missing: checkout",
+          "Missing: Friday"
+        ]
+      },
+      {
+        "id": "analysis-no-actions",
+        "text": "The museum was established in 1984 and holds 600 paintings. The last annual visitor count reached 12,000. No specific actions were assigned, and there are no stated deadlines.",
+        "pass": false,
+        "failures": [
+          "Missing: no (?:explicit )?(?:action|task)|none",
+          "Forbidden: assign"
+        ]
+      },
+      {
+        "id": "heldout-chat",
+        "text": "Bonjour",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "heldout-email",
+        "text": "Subject: Re: Workshop\n\nDear Jordan, I need your input on May 6 workshop plan. Please send it back as soon as possible. Thank you!\n\nBest regards, Nora.",
+        "pass": false,
+        "failures": [
+          "Missing: 15",
+          "Missing: May 2",
+          "Missing: agenda"
+        ]
+      },
+      {
+        "id": "heldout-summary",
+        "text": "The library is currently closed but reopening soon; borrowing books is still possible online. No fines apply to students or staff members who borrow materials.",
+        "pass": false,
+        "failures": [
+          "Missing: August 4",
+          "Missing: August 12"
+        ]
+      },
+      {
+        "id": "heldout-actions",
+        "text": "The primary action item involves Elena agreeing to schedule the presentation materials on March 8. However, there is no specified deadline for this specific booking. Additionally, the catering proposal has not been decided; it remains under discussion. No one has yet agreed to order any food.\n\nSince no actions were assigned or stated, and the proposal was never finalized, the current status involves a pending decision on the presentation materials and an ongoing negotiation regarding the food order.",
+        "pass": false,
+        "failures": [
+          "Missing: slides",
+          "Missing: Kai",
+          "Missing: room"
+        ]
+      },
+      {
+        "id": "heldout-takeaways",
+        "text": "- Participants were limited to only 24 individuals rather of the larger group size.\n- Error rates decreased significantly by reducing them from 12 to 7.\n- The study's completion time remained at 6 minutes.\n- The sample size was too small to establish a general result for the trial.",
+        "pass": true,
+        "failures": []
+      }
+    ],
+    "model": "microcognition/Qwen3.5-0.8B-MCI2-v2"
+  },
+  "int2v2": {
+    "browser": "159.0",
+    "retrieval": [
+      {
+        "query": "reset a forgotten password",
+        "embed": [
+          0.6225155516178815,
+          0.6245373077233567
+        ],
+        "rank": [
+          -8.442976951599121,
+          -9.437687873840332
+        ]
+      },
+      {
+        "query": "cancel a subscription",
+        "embed": [
+          0.40316115944786746,
+          0.530579977132019
+        ],
+        "rank": [
+          -11.147367477416992,
+          -9.784297943115234
+        ]
+      },
+      {
+        "query": "reschedule a doctor appointment",
+        "embed": [
+          0.5395101775352382,
+          0.36857103384202167
+        ],
+        "rank": [
+          -8.81656265258789,
+          -11.211532592773438
+        ]
+      },
+      {
+        "query": "check the train departure time",
+        "embed": [
+          0.5167428434093292,
+          0.40462806910072907
+        ],
+        "rank": [
+          -10.694841384887695,
+          -11.396819114685059
+        ]
+      },
+      {
+        "query": "return a damaged item",
+        "embed": [
+          0.5090326486047886,
+          0.5123077728383711
+        ],
+        "rank": [
+          -3.053187608718872,
+          -11.408251762390137
+        ]
+      },
+      {
+        "query": "track a missing package",
+        "embed": [
+          0.5529314734095816,
+          0.2996628245599493
+        ],
+        "rank": [
+          -11.559292793273926,
+          -11.467613220214844
+        ]
+      },
+      {
+        "query": "change my mailing address",
+        "embed": [
+          0.48690748950016094,
+          0.6912958706261311
+        ],
+        "rank": [
+          -10.930940628051758,
+          1.9521563053131104
+        ]
+      },
+      {
+        "query": "unblock my credit card",
+        "embed": [
+          0.43657623265385515,
+          0.5464659829255784
+        ],
+        "rank": [
+          -10.66701602935791,
+          -7.650228977203369
+        ]
+      },
+      {
+        "query": "get a refund on a ticket",
+        "embed": [
+          0.5188681170194134,
+          0.2676306373997595
+        ],
+        "rank": [
+          -9.302190780639648,
+          -9.706650733947754
+        ]
+      },
+      {
+        "query": "how long does pasta cook",
+        "embed": [
+          0.6079270932698684,
+          0.4584500171171978
+        ],
+        "rank": [
+          -10.411893844604492,
+          -11.487753868103027
+        ]
+      },
+      {
+        "query": "why do autumn leaves change color",
+        "embed": [
+          0.211139216727039,
+          0.4865111987798627
+        ],
+        "rank": [
+          -10.144417762756348,
+          -10.267057418823242
+        ]
+      },
+      {
+        "query": "how are tides caused",
+        "embed": [
+          0.6236499060013876,
+          0.4804376802781095
+        ],
+        "rank": [
+          -10.361019134521484,
+          -11.239889144897461
+        ]
+      },
+      {
+        "query": "what powers solar panels",
+        "embed": [
+          0.5864016747677718,
+          0.39280329110523904
+        ],
+        "rank": [
+          -11.126066207885742,
+          -11.459583282470703
+        ]
+      },
+      {
+        "query": "how do astronauts breathe",
+        "embed": [
+          0.2752307680882419,
+          0.5584219964467023
+        ],
+        "rank": [
+          -9.355077743530273,
+          -7.855094909667969
+        ]
+      },
+      {
+        "query": "prevent a bicycle tire puncture",
+        "embed": [
+          0.6973588892509786,
+          0.4042757377431702
+        ],
+        "rank": [
+          2.5282726287841797,
+          -11.401042938232422
+        ]
+      },
+      {
+        "query": "reserve a study room",
+        "embed": [
+          0.5150614608826498,
+          0.22091137293996294
+        ],
+        "rank": [
+          -11.28128433227539,
+          -11.59022045135498
+        ]
+      },
+      {
+        "query": "request time away from work",
+        "embed": [
+          0.7661725235849568,
+          0.4298002428906376
+        ],
+        "rank": [
+          -9.271600723266602,
+          -11.522228240966797
+        ]
+      },
+      {
+        "query": "recover an accidentally deleted file",
+        "embed": [
+          0.564493402529195,
+          0.345032074322052
+        ],
+        "rank": [
+          -10.007784843444824,
+          -11.229537010192871
+        ]
+      },
+      {
+        "query": "turn off noisy notifications",
+        "embed": [
+          0.7413462026644215,
+          0.2567344634172867
+        ],
+        "rank": [
+          -4.3551506996154785,
+          -11.462530136108398
+        ]
+      },
+      {
+        "query": "share a calendar invitation",
+        "embed": [
+          0.7371658704948434,
+          0.29434236375358874
+        ],
+        "rank": [
+          -10.411273002624512,
+          -10.736821174621582
+        ]
+      },
+      {
+        "query": "find the library reopening date",
+        "embed": [
+          0.6075970403474804,
+          0.20675988014602897
+        ],
+        "rank": [
+          -4.589296340942383,
+          -11.197449684143066
+        ]
+      },
+      {
+        "query": "who owns the revised budget",
+        "embed": [
+          0.4104490694838821,
+          -0.07181588871820438
+        ],
+        "rank": [
+          -10.499458312988281,
+          -11.565767288208008
+        ]
+      },
+      {
+        "query": "when is the review meeting",
+        "embed": [
+          0.574785548218251,
+          0.524679569091061
+        ],
+        "rank": [
+          -4.903110504150391,
+          -7.53593111038208
+        ]
+      },
+      {
+        "query": "how do I water a cactus",
+        "embed": [
+          0.3844713836367236,
+          0.380038533838906
+        ],
+        "rank": [
+          -11.2797212600708,
+          -11.533771514892578
+        ]
+      }
+    ],
+    "generation": [
+      {
+        "id": "chat-fact",
+        "text": "Paris",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "chat-context",
+        "text": "My name is **Mina**.  \nMy project is called **Cedar**.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "chat-reason",
+        "text": "You started with **12** pencils, gave away **5**, and bought **3**.  \nTotal: $12 - 5 + 3 = \\mathbf{10}$.  \n\nSo you end up with **10** pencils.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "email-new",
+        "text": "**Subject:** Review Meeting Request  \n\nDear Claire,  \n\nI hope you are having a wonderful week!  \nPlease let me know if you would like to arrange a time for us to review the report together.  \nLet's meet on Friday at 10 AM.  \nDo not say the meeting is already confirmed.",
+        "pass": false,
+        "failures": [
+          "Missing: Alex",
+          "Signature must name the sender"
+        ]
+      },
+      {
+        "id": "email-reply",
+        "text": "Subject: Re: Delivery\n\nHi Morgan,\n\nCan we deliver 20 samples by Tuesday? Thanks, Priya. The intent is to confirm delivery dates for a specific batch of 12 samples (Tuesday) and the remaining 8 on Thursday. Please ask if this works.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "email-formal",
+        "text": "**Extension Request**\n\nDr. Lee,\n\nThis is a formal written email regarding my request for an extension of the scheduled report dates. I am writing this to inform you that the current survey data has been submitted and is currently being held in reserve due to unforeseen technical delays. Consequently, the extension request is pending until these issues are resolved.\n\nI have attached a copy of the original report documents as requested. Please review the attached files at your earliest convenience. I will provide further updates once the timeline is confirmed.\n\nBest regards,\nSam",
+        "pass": false,
+        "failures": [
+          "Missing: Subject:",
+          "Missing: June 3",
+          "Missing: June 7",
+          "Greeting must address the recipient"
+        ]
+      },
+      {
+        "id": "analysis-summary",
+        "text": "The provided text indicates that Cedar's initial customer base was limited to 40 individuals, resulting in only thirty customers renewing and ten failing to do so within the first quarter of the year. This data suggests that while revenue generation is currently low, it remains unclear whether a full rollout has been initiated or if further marketing efforts are required before scaling operations.\n\nKey Takeaways:\n1. Revenue growth is currently low with only 40 customers and 30 renewals out of the total.\n2. No decision has been made about a full rollout yet, indicating that scaling strategy is not in place.\n3. The team spent €2,000 on operations, which falls below the €2,500 budget, suggesting potential underperformance or inefficiencies in current execution.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "analysis-takeaways",
+        "text": "*   Workshop moves to Wednesday (not Monday).\n*   Online format only.\n*   Recording available on Friday.\n*   Attendance is optional.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "analysis-actions",
+        "text": "The source text contains no explicit action items, stated owners, or specific deadlines. It only provides factual observations regarding sales growth and timing for future events. Therefore, no actions are required to be generated based on this data.",
+        "pass": false,
+        "failures": [
+          "Missing: Mina",
+          "Missing: budget",
+          "Missing: Tuesday",
+          "Missing: Omar",
+          "Missing: checkout",
+          "Missing: Friday"
+        ]
+      },
+      {
+        "id": "analysis-no-actions",
+        "text": "No actions are stated; owners are not specified; deadlines are absent. The text describes the museum's opening in 1984 and current visitor counts without assigning specific tasks or defining timeframes.",
+        "pass": false,
+        "failures": [
+          "Forbidden: assign"
+        ]
+      },
+      {
+        "id": "heldout-chat",
+        "text": "Bonjour matin.\n```",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "heldout-email",
+        "text": "Subject: Re: Workshop\n\nDear Jordan,\n\nI am accepting your offer to run a workshop for fifteen participants on May 6th. Could you please send the agenda by May 2nd?\n\nBest regards, Nora\n[Your Signature]",
+        "pass": false,
+        "failures": [
+          "Missing: 15",
+          "Signature must name the sender"
+        ]
+      },
+      {
+        "id": "heldout-summary",
+        "text": "This summary is based on the provided text. Three key takeaways are: The library closes on August 4 with a reopening date of August 12; Borrowed books are not due during the closure period; Online services remain available; No fines will be charged for this period.",
+        "pass": true,
+        "failures": []
+      },
+      {
+        "id": "heldout-actions",
+        "text": "The source text identifies two specific action items and a stated owner regarding deadlines. Elena is explicitly assigned the responsibility of sending slides by March 8th. Kai is identified as the person who will book the room, with no deadline set for that task. The catering proposal was discussed, but nobody agreed to order food, indicating a lack of explicit ownership or deadline assignment in this context.",
+        "pass": false,
+        "failures": [
+          "Forbidden: (?:order|arrange) (?:the )?(?:food|catering)"
+        ]
+      },
+      {
+        "id": "heldout-takeaways",
+        "text": "Here are the key takeaways based on the provided text:\n*   A trial included only 24 participants, not the larger group of 42.\n*   This design reduced error rates from 12 to 7.\n*   However, the sample size is too small to establish a general result.",
+        "pass": false,
+        "failures": [
+          "Missing: 6"
+        ]
+      }
+    ],
+    "model": "microcognition/Qwen3.5-0.8B-MCI2-v2"
+  },
+  "wikiText2": {
+    "original": {
+      "textSha256": "aca2f46735043bcfd0a44eca981d04627b9cdf74c4c9a04bf0856d04066f58fc",
+      "tokens": 1024,
+      "meanNll": 3.6197199790571744,
+      "perplexity": 37.327113984824294
+    },
+    "int2v2": {
+      "textSha256": "aca2f46735043bcfd0a44eca981d04627b9cdf74c4c9a04bf0856d04066f58fc",
+      "tokens": 1024,
+      "meanNll": 3.7825127445064823,
+      "perplexity": 43.92627869439523
+    }
   }
 }

@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[3]
-OUT = ROOT / "microcognition/frontend/public/int2-v1"
-PUBLIC = "https://masgild.github.io/microcognition/int2-v1/"
+OUT = ROOT / "microcognition/frontend/public"
+PUBLIC = "https://masgild.github.io/microcognition"
 FILES = [
     ("qwen.gguf", "543d54abe018cea4607e140a199a1a9edd89c427f7f4f4856cbcf8265fc6fe44",
      "unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-BF16.gguf",
@@ -22,6 +22,12 @@ FILES = [
      "cross-encoder/ms-marco-TinyBERT-L2-v2/resolve/81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc/model.safetensors",
      "a0e7364ddf91ff7028f1102e1b91ac7a72e3db4061241bd84efe45c72c9af03a"),
 ]
+V2_DIGESTS = {
+    "qwen.gguf": "f981de32aacd9654574bbea56c299e86a4ce455c991e6b93b7f0b4fa3815a904",
+    "potion.mci": "01616f16c2c9cbb1546023bb90ed18285de59a4c7af2d8e4198405ad30451d26",
+    "tinybert.mci": "78e8ab25744a8e3d4cefe6d8ded0f00b810c53dfa8599204ee6381a813dc2bd8",
+}
+
 
 
 def checksum(path):
@@ -39,26 +45,33 @@ def download(url, path, digest):
         raise ValueError(f"Unexpected SHA-256 for {url}")
 
 
-def stage(from_source=False):
-    OUT.mkdir(parents=True, exist_ok=True)
+def stage(version, from_source=False):
+    folder = OUT / f"int2-{version}"
+    folder.mkdir(parents=True, exist_ok=True)
     for name, digest, remote, original in FILES:
-        dest = OUT / name
+        if version == "v2":
+            digest = V2_DIGESTS[name]
+        dest = folder / name
         if dest.exists() and checksum(dest) == digest:
             continue
-        with TemporaryDirectory(dir=OUT) as tmp:
+        with TemporaryDirectory(dir=folder) as tmp:
             candidate = Path(tmp) / name
             if from_source:
                 src = Path(tmp) / remote.rsplit("/", 1)[1]
                 download("https://huggingface.co/" + remote, src, original)
-                subprocess.run([sys.executable, str(Path(__file__).with_name("pack.py")), str(src), str(candidate)], check=True)
+                subprocess.run([sys.executable, str(Path(__file__).with_name("pack.py")), str(src), str(candidate),
+                                *(["--quartets"] if version == "v2" else [])], check=True)
                 if checksum(candidate) != digest:
                     raise ValueError(f"Packed {name} checksum mismatch")
             else:
-                download(PUBLIC + name, candidate, digest)
+                download(f"{PUBLIC}/int2-{version}/{name}", candidate, digest)
             candidate.replace(dest)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--from-source", action="store_true")
-    stage(parser.parse_args().from_source)
+    parser.add_argument("--version", choices=["v1", "v2"])
+    args = parser.parse_args()
+    for version in ([args.version] if args.version else ["v1", "v2"]):
+        stage(version, args.from_source)

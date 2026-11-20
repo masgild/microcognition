@@ -32,15 +32,19 @@ jobs:
         id: weights
         uses: actions/cache@v4
         with:
-          path: microcognition/frontend/public/int2-v1
-          key: microcognition-int2-v1-${{ hashFiles('microcognition/scripts/int2/stage.py') }}
+          path: |
+            microcognition/frontend/public/int2-v1
+            microcognition/frontend/public/int2-v2
+          key: microcognition-int2-v1-v2-${{ hashFiles('microcognition/scripts/int2/stage.py') }}
 
       - name: Fetch the tested weight files
         if: steps.weights.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download int2-weights-v1 --pattern '*.gguf' --pattern '*.mci' --dir microcognition/frontend/public/int2-v1
+          for version in v1 v2; do
+            gh release download "int2-weights-$version" --pattern '*.gguf' --pattern '*.mci' --dir "microcognition/frontend/public/int2-$version"
+          done
 
       - name: Install dependencies and build static bundle
         working-directory: microcognition/frontend
