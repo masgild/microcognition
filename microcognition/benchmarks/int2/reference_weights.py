@@ -17,13 +17,20 @@ from pack import gguf_entries, string
 PERMUTATIONS = np.array(list(permutations(range(4))), dtype=np.uint8)
 
 
-def chunks(blob, offset, size, group, tables):
+def chunks(blob, offset, size, group, tables, gpu_stride=None):
     width = 1 + group // 4
     centers = np.frombuffer(blob, "<f4", tables * 4, offset).reshape(-1, 4)
     words = np.frombuffer(blob, "u1", math.ceil(size / group) * width,
                           offset + tables * 16).reshape(-1, width)
-    for first in range(0, len(words), 65536):
-        block = words[first:first + 65536]
+    # GPU words hold two quartets, interleaved across four output rows.
+    chunk_size = 65536
+    if gpu_stride:
+        block_groups = 8 * gpu_stride
+        chunk_size = max(1, chunk_size // block_groups) * block_groups
+    for first in range(0, len(words), chunk_size):
+        block = words[first:first + chunk_size]
+        if gpu_stride:
+            block = block.reshape(-1, gpu_stride, 4, 2, width).swapaxes(1, 2).reshape(-1, width)
         if group == 4:
             word = block[:, 0].astype(np.uint16) | (block[:, 1].astype(np.uint16) << 8)
             indices, codes = word >> 5, PERMUTATIONS[word & 31]
@@ -45,12 +52,13 @@ def decode_gguf(original, packed, output):
         layout = json.loads(meta[hdr+8:hdr+8+length])
         for src, entry in zip(original_entries, entries, strict=True):
             name, dims, kind, off = src
-            shape, group, tables = layout[name]
+            shape, group, tables, *order = layout[name]
+            gpu_stride = shape[0] // 8 if order == ["gpu"] else None
             if name != entry[0] or shape != dims:
                 raise ValueError("Incompatible reference tensor " + name)
             dest = np.frombuffer(o, {0:"<f4", 1:"<f2", 30:"<u2"}[kind], math.prod(dims), base+off)
             i = 0
-            for values in chunks(p, start+entry[3], len(dest), group, tables):
+            for values in chunks(p, start+entry[3], len(dest), group, tables, gpu_stride):
                 if kind == 30:
                     bits = values.view(np.uint32)
                     values = (bits + 32767 + ((bits >> 16) & 1)) >> 16

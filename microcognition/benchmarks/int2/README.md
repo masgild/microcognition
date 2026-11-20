@@ -6,13 +6,13 @@ The default browser profile runs Qwen3.5-0.8B, POTION-base-2M and MS MARCO TinyB
 
 | Model | Learned weights | Previously nonzero weights pruned | Packed download, bytes |
 | --- | ---: | ---: | ---: |
-| Qwen | 752,393,024 | 27,478,649 | 394,070,704 |
+| Qwen | 752,393,024 | 27,478,649 | 394,071,760 |
 | POTION | 1,889,792 | 68,550 | 977,537 |
 | TinyBERT | 4,386,049 | 151,943 | 2,701,528 |
 
 The offline packer zeros weights with absolute value at or below 4% of the tensor's sampled RMS. It fits up to 2,048 four-value palettes per tensor. Groups with pruned weights use palettes with exact zeros in the corresponding positions. The packer verifies every pruned value. These remain dense tensors with zero-valued connections.
 
-Each quartet has four two-bit indices into one shared palette. Sorted palette order lets the file encode their arrangement as one of 24 permutations. The five-bit permutation and eleven-bit palette selector fit in two bytes per quartet, **four storage bits per weight** before codebooks and headers. The complete three-model download is 397,749,769 bytes. Tokenizers and the browser runtime are additional downloads.
+Each quartet has four two-bit indices into one shared palette. Sorted palette order lets the file encode their arrangement as one of 24 permutations. The five-bit permutation and eleven-bit palette selector fit in two bytes per quartet, **four storage bits per weight** before codebooks and headers. The complete three-model download is 397,750,825 bytes. Tokenizers and the browser runtime are additional downloads.
 
 Qwen keeps pairs of packed quartets in 32-bit GPU words. Its embedding and output head share weights, and its projection kernels decode palettes inside the dot product. The same kernel source runs as WGSL compute or GLSL ES 3. POTION and TinyBERT expand each quartet to one exactly representable packed word during upload and use backend-specific gather and dense kernels. Small vectors and Qwen's short convolutions decode once for the existing operators.
 
@@ -33,7 +33,7 @@ On an NVIDIA RTX A4000 Laptop GPU the projection checks compare split decode, pa
 
 ## Reproduction
 
-Build the frontend with Node 22 and serve its production directory. The normal build stages checksum-verified assets from Pages. To regenerate the weights in a fresh checkout, install NumPy 2.2.6 and SciPy 1.15.3 and run:
+Build the frontend with Node 22 and serve its production directory. The normal build stages checksum-verified assets from Pages. Staging an older INT2-v2 Qwen file requires NumPy to interleave its projection weights. To regenerate the weights in a fresh checkout, install NumPy 2.2.6 and SciPy 1.15.3 and run:
 
 ```sh
 python3 microcognition/scripts/int2/stage.py --from-source --version v2

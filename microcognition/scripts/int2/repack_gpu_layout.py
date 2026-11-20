@@ -16,8 +16,6 @@ SKIP_SUFFIXES = (
     ".attn_q.weight",
     ".attn_k.weight",
     ".ssm_in.weight",
-    ".ffn_gate.weight",
-    ".ffn_up.weight",
 )
 
 

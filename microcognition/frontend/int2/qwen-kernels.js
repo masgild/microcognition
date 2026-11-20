@@ -69,19 +69,29 @@ float weighted(uint w, vec4 lo, vec4 hi, int base) {
   ${quartet ? `return dot(lo, quartet(w, base)) + dot(hi, quartet(w >> 16u, base));` :
         "vec4 p = tableOf(w); return dot(lo, four(p, w)) + dot(hi, four(p, w >> 8u));"}
 }
+vec4 projectGroup(uvec4 w, uvec4 a, int base) {
+  vec4 lo = h2lo(a);
+  vec4 hi = h2hi(a);
+  return vec4(weighted(w.x, lo, hi, base), weighted(w.y, lo, hi, base),
+              weighted(w.z, lo, hi, base), weighted(w.w, lo, hi, base));
+}
 vec4 projectRow(int g, int row, int first, int last) {
   int base = ${base};
   int rowBase = g * uStride;
   int wx0 = rowBase % uWidth;
   int wy = rowBase / uWidth;
   vec4 acc = vec4(0.0);
-  for (int k = first; k < last; k++) {
-    uvec4 w = texelFetch(uW, ivec2(wx0 + k, wy), 0);
-    uvec4 a = texelFetch(uA, ivec2(k, row), 0);
-    vec4 lo = h2lo(a);
-    vec4 hi = h2hi(a);
-    acc += vec4(weighted(w.x, lo, hi, base), weighted(w.y, lo, hi, base),
-                weighted(w.z, lo, hi, base), weighted(w.w, lo, hi, base));
+  int k = first;
+  for (; k + 1 < last; k += 2) {
+    uvec4 w0 = texelFetch(uW, ivec2(wx0 + k, wy), 0);
+    uvec4 a0 = texelFetch(uA, ivec2(k, row), 0);
+    uvec4 w1 = texelFetch(uW, ivec2(wx0 + k + 1, wy), 0);
+    uvec4 a1 = texelFetch(uA, ivec2(k + 1, row), 0);
+    acc += projectGroup(w0, a0, base);
+    acc += projectGroup(w1, a1, base);
+  }
+  if (k < last) {
+    acc += projectGroup(texelFetch(uW, ivec2(wx0 + k, wy), 0), texelFetch(uA, ivec2(k, row), 0), base);
   }
   return acc;
 }
@@ -131,6 +141,33 @@ void main() {
   return shader;
 }
 
+const nativeProjectRow = `
+fn projectGroup(w: vec4<u32>, a: vec4<u32>) -> vec4<f32> {
+  let lo = lo4(a);
+  let hi = hi4(a);
+  return vec4<f32>(weighted(w.x, lo, hi), weighted(w.y, lo, hi),
+                   weighted(w.z, lo, hi), weighted(w.w, lo, hi));
+}
+fn projectRow(g: i32, row: i32, first: i32, last: i32) -> vec4<f32> {
+  let rowBase = g * u.stride;
+  let wx0 = rowBase % u.width;
+  let wy = rowBase / u.width;
+  var acc = vec4<f32>(0.0);
+  var k = first;
+  for (; k + 1 < last; k += 2) {
+    let w0 = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
+    let a0 = textureLoad(tA, vec2<i32>(k, row), 0);
+    let w1 = textureLoad(tW, vec2<i32>(wx0 + k + 1, wy), 0);
+    let a1 = textureLoad(tA, vec2<i32>(k + 1, row), 0);
+    acc += projectGroup(w0, a0);
+    acc += projectGroup(w1, a1);
+  }
+  if (k < last) {
+    acc += projectGroup(textureLoad(tW, vec2<i32>(wx0 + k, wy), 0), textureLoad(tA, vec2<i32>(k, row), 0));
+  }
+  return acc;
+}`;
+
 function nativeHeadSpec(w, logitRows) {
   const quartet = w.group === 4;
   const tableWidth = w.scales.width;
@@ -163,6 +200,7 @@ fn weighted(w: u32, lo: vec4<f32>, hi: vec4<f32>) -> f32 {
   let p = pal[w >> 16u];
   return dot(lo, four(p, w)) + dot(hi, four(p, w >> 8u));
 }`}
+${nativeProjectRow}
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec3<u32>) {
   for (var i = l; i < ${tableWidth}u; i += 64u) {
@@ -179,18 +217,7 @@ fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec
     textureStore(out0, vec2<i32>(ox, oy), vec4<f32>(0.0));
     return;
   }
-  let rowBase = g * u.stride;
-  let wx0 = rowBase % u.width;
-  let wy = rowBase / u.width;
-  var acc = vec4<f32>(0.0);
-  for (var k = 0; k < u.stride; k++) {
-    let w = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
-    let a = textureLoad(tA, vec2<i32>(k, row), 0);
-    let lo = lo4(a);
-    let hi = hi4(a);
-    acc += vec4<f32>(weighted(w.x, lo, hi), weighted(w.y, lo, hi),
-                     weighted(w.z, lo, hi), weighted(w.w, lo, hi));
-  }
+  let acc = projectRow(g, row, 0, u.stride);
   textureStore(out0, vec2<i32>(ox, oy), acc);
 }
 `;
@@ -251,6 +278,7 @@ fn weighted(w: u32, lo: vec4<f32>, hi: vec4<f32>) -> f32 {
   let p = pal[w >> 16u];
   return dot(lo, four(p, w)) + dot(hi, four(p, w >> 8u));
 }`}
+${nativeProjectRow}
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec3<u32>) {
   let g0 = i32(wid.x) * 64;
@@ -265,18 +293,7 @@ fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec
   let row = y / u.slices;
   let start = (y % u.slices) * u.span;
   let last = min(u.stride, start + u.span);
-  let rowBase = g * u.stride;
-  let wx0 = rowBase % u.width;
-  let wy = rowBase / u.width;
-  var acc = vec4<f32>(0.0);
-  for (var k = start; k < last; k++) {
-    let w = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
-    let a = textureLoad(tA, vec2<i32>(k, row), 0);
-    let lo = lo4(a);
-    let hi = hi4(a);
-    acc += vec4<f32>(weighted(w.x, lo, hi), weighted(w.y, lo, hi),
-                     weighted(w.z, lo, hi), weighted(w.w, lo, hi));
-  }
+  let acc = projectRow(g, row, start, last);
   textureStore(out0, vec2<i32>(u.x0 + g, y), acc);
 }
 `;

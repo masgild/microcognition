@@ -1,4 +1,5 @@
 import { WebGLLM, type ChatCompletionMessageParam } from "webgllm";
+import { FAST_CHAT_SYSTEM } from "./fastChat";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
@@ -51,7 +52,7 @@ async function getEngine(): Promise<WebGLLM> {
 }
 let tokenizer: Promise<Tokenizer> | undefined;
 
-export function vocabulary() {
+function vocabulary() {
   async function file(name: string) {
     const url = "https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/main/" + name;
     let r: Response | undefined;
@@ -79,7 +80,7 @@ export type ModelCall = {
   text: string; texts?: string[]; query: string; passage: string;
   messages: { role: "system" | "assistant" | "user"; content: string }[];
   max_tokens: number; timeout_ms: number; temperature: number; seed: number;
-  think: boolean; actions?: string[]; schema?: Record<string, unknown>;
+  think: boolean; fastChat?: boolean; actions?: string[]; schema?: Record<string, unknown>;
 };
 
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
@@ -101,6 +102,18 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
     }
   });
   return device;
+}
+
+let warmup: Promise<void> | undefined;
+export function warmFastChat(signal: AbortSignal) {
+  return warmup ??= (async () => {
+    const engine = await getEngine();
+    signal.throwIfAborted();
+    await engine.chat.completions.create({
+      model, messages: [{ role: "system", content: FAST_CHAT_SYSTEM }, { role: "user", content: "." }],
+      max_tokens: 1, temperature: 0, reasoning: { effort: "none" },
+    }, { signal });
+  })().catch(() => { warmup = undefined; });
 }
 
 export async function infer(call: ModelCall, signal: AbortSignal) {
@@ -137,7 +150,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     const maxTokens = isAction ? Math.min(call.max_tokens, 16) : call.max_tokens;
     // The Hub checkpoint has no generation_config.json. Carry over the WebGL Qwen sampling defaults.
     const params = {
-      top_k: 20, top_p: call.think ? 0.95 : 1, presence_penalty: call.think ? 1.5 : 2,
+      top_k: 20, top_p: call.think ? 0.95 : 1, presence_penalty: call.fastChat ? 0 : call.think ? 1.5 : 2,
       min_p: 0, repetition_penalty: 1, model, messages, max_tokens: maxTokens, temperature: call.temperature,
       seed: call.seed, reasoning: call.think ? { effort: "low" as const, max_tokens: Math.min(96, Math.floor(maxTokens / 2)) } : { effort: "none" as const }
     };

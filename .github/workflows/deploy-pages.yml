@@ -51,6 +51,7 @@ jobs:
         env:
           VITE_BACKEND_URL: ${{ vars.MICROCOGNITION_BACKEND_URL }}
         run: |
+          python3 -m pip install numpy
           npm ci
           npm test
           npm run build

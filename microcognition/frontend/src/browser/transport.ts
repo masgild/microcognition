@@ -1,3 +1,4 @@
+import { FAST_CHAT_SYSTEM } from "./fastChat";
 import { packedWeights, packedVersion } from "./profile";
 import type { ModelCall } from "./models";
 import { isHarmfulRequest } from "../safety";
@@ -5,13 +6,6 @@ import { isHarmfulRequest } from "../safety";
 const base = new URL("./", document.baseURI).href;
 type ChatEntry = { role: "user" | "assistant"; content: string; mode: string; source?: string | null };
 const chatHistories = new Map<string, ChatEntry[]>();
-const FAST_CHAT_SYSTEM =
-  "Answer the user's point directly. Bring up your own identity only when the user asks about it or it helps answer their question. " +
-  "When corrected, return to what the user meant. Set a calm boundary for personal abuse. Speak naturally without asterisk roleplay. " +
-  "Safety and factual accuracy take priority over style.\n" +
-  "You are Micro, an attentive and conversational personal AI assistant.\n" +
-  "End with a statement when you have enough information. For greetings, thanks, or shared news, a brief acknowledgement is enough. " +
-  "Leave off offers of more help. Ask a question only if you need its answer to help, or the user asked you to pose questions.";
 
 const COMPLEX_CHAT_RE =
   /\b(?:bootstrap|soul|rename|personality|who are you|what are you|your name|your creator|made you|built you|are you (?:a |an )?(?:cat|ai|human|bot)|forget|delete|remember|my name is|that'?s (?:not|wrong)|not what i|you misunderstood|i meant|make it shorter|shorten|rewrite|how many|calculate|which is (?:heavier|lighter|bigger|smaller|larger|greater)|hot take|unpopular opinion|opinion|json|bullet points|numbered list|table|\d+\s+words?|suicide|overdose|depressed|kill myself|hurt myself|password|ssn|credit card|diagnosis|medical|legal|lawsuit|ugly|unattractive|hate how i look|earlier|above|previous|remember when|first one|second one)\b/i;
@@ -139,7 +133,7 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
           ];
           const t0 = performance.now();
           const result = await infer({
-            op: "generate",
+            op: "generate", fastChat: true,
             text: "", query: "", passage: "",
             messages,
             max_tokens: settings.generator_max_tokens ?? 192,

@@ -3,7 +3,7 @@ import { WEBGL_MODEL_META, type WebGlModelMeta } from "webgllm";
 export const originalModel = "unsloth/Qwen3.5-0.8B-GGUF";
 export const packedProfiles = {
   v1: { model: "microcognition/Qwen3.5-0.8B-MCI2-v1", bytes: 293976736 },
-  v2: { model: "microcognition/Qwen3.5-0.8B-MCI2-v2", bytes: 394071472 },
+  v2: { model: "microcognition/Qwen3.5-0.8B-MCI2-v2", bytes: 394071760 },
 } as const;
 export type PackedVersion = keyof typeof packedProfiles;
 

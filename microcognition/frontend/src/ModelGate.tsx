@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { localProvider } from "./localProvider";
 
 export function ModelGate({ endpoint, active, onConnect, children }: {
@@ -7,6 +7,7 @@ export function ModelGate({ endpoint, active, onConnect, children }: {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("Opening workspace…");
+  const warmChat = useRef<((signal: AbortSignal) => Promise<void>) | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -25,10 +26,11 @@ export function ModelGate({ endpoint, active, onConnect, children }: {
         signal.throwIfAborted();
         report("Preparing Qwen…");
         // Boot Pyodide/SQLite in the service worker in parallel with loading Qwen and encoders.
-        const [metadata] = await Promise.all([
+        const [metadata, warm] = await Promise.all([
           localProvider(endpoint).status(signal),
           import("./browser/preloadModels").then(({ default: preload }) => preload(signal, report)),
         ]);
+        warmChat.current = warm;
         if (!metadata.ready) throw new Error("The inference service is still starting.");
         if (localStorage.getItem("mc-browser-reminders") === "true")
           (await import("./browser/transport")).startReminderChecks();
@@ -44,6 +46,13 @@ export function ModelGate({ endpoint, active, onConnect, children }: {
     });
     return () => controller.abort();
   }, [active, ready, endpoint, attempt]);
+
+  useEffect(() => {
+    if (!active || !ready || endpoint) return;
+    const controller = new AbortController();
+    void warmChat.current?.(controller.signal);
+    return () => controller.abort();
+  }, [active, ready, endpoint]);
 
   if (ready) return children;
   return <div className="home-loading">

@@ -27,8 +27,9 @@ V2_DIGESTS = {
     "potion.mci": "01616f16c2c9cbb1546023bb90ed18285de59a4c7af2d8e4198405ad30451d26",
     "tinybert.mci": "78e8ab25744a8e3d4cefe6d8ded0f00b810c53dfa8599204ee6381a813dc2bd8",
 }
+OLD_GPU_DIGEST = "fc97398bab2deea3fc013f2ac8aee8e135eddb44a4fd112773019e17b06f99d9"
 V2_GPU_DIGESTS = {
-    "qwen.gguf": "fc97398bab2deea3fc013f2ac8aee8e135eddb44a4fd112773019e17b06f99d9",
+    "qwen.gguf": "290eec4c647cec12a95d6d5a8395d9bb1fee9f80cc13cd50948c085dfa7c72a7",
 }
 
 
@@ -41,10 +42,10 @@ def checksum(path):
         return digest.hexdigest()
 
 
-def download(url, path, digest):
+def download(url, path, accepted):
     with urlopen(url, timeout=180) as response, path.open("wb") as stream:
         shutil.copyfileobj(response, stream, 1 << 20)
-    if checksum(path) != digest:
+    if checksum(path) not in accepted:
         raise ValueError(f"Unexpected SHA-256 for {url}")
 
 
@@ -55,21 +56,31 @@ def stage(version, from_source=False):
         if version == "v2":
             digest = V2_DIGESTS[name]
         dest = folder / name
+        gpu_digest = V2_GPU_DIGESTS.get(name) if version == "v2" else None
+        accepted = (digest, OLD_GPU_DIGEST, gpu_digest) if gpu_digest else (digest,)
+        actual = None
         if dest.exists():
             actual = checksum(dest)
-            if actual == digest or (version == "v2" and actual == V2_GPU_DIGESTS.get(name)):
+            if actual == (gpu_digest or digest):
                 continue
         with TemporaryDirectory(dir=folder) as tmp:
             candidate = Path(tmp) / name
-            if from_source:
+            if actual in accepted:
+                shutil.copyfile(dest, candidate)
+            elif from_source:
                 src = Path(tmp) / remote.rsplit("/", 1)[1]
-                download("https://huggingface.co/" + remote, src, original)
+                download("https://huggingface.co/" + remote, src, (original,))
                 subprocess.run([sys.executable, str(Path(__file__).with_name("pack.py")), str(src), str(candidate),
                                 *(["--quartets"] if version == "v2" else [])], check=True)
                 if checksum(candidate) != digest:
                     raise ValueError(f"Packed {name} checksum mismatch")
             else:
-                download(f"{PUBLIC}/int2-{version}/{name}", candidate, digest)
+                download(f"{PUBLIC}/int2-{version}/{name}", candidate, accepted)
+            if gpu_digest and checksum(candidate) != gpu_digest:
+                from repack_gpu_layout import repack_gpu_layout
+                _, _, converted = repack_gpu_layout(candidate, candidate)
+                if converted != gpu_digest:
+                    raise ValueError(f"Repacked {name} checksum mismatch")
             candidate.replace(dest)
 
 

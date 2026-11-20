@@ -14,7 +14,7 @@ async function checkGroup(backend, groupSize) {
   const gpu = backend === "WebGPU" ? await WebGpu.create() : new Gpu(new OffscreenCanvas(1, 1));
   if (!gpu) throw Error("Requested test GPU unavailable");
   try {
-    const K = 256, rows = 3, N = 12, tables = groupSize === 4 ? 2048 : 2;
+    const K = 264, rows = 3, N = 12, tables = groupSize === 4 ? 2048 : 2;
     const permutations = [];
     for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++)
       for (let c = 0; c < 4; c++) for (let d = 0; d < 4; d++)
@@ -47,9 +47,17 @@ async function checkGroup(backend, groupSize) {
         matrix.push(values);
       }
       expected.push(...(part.perm ?? matrix.map((_, i) => i)).map(i => matrix[i]));
+      if (groupSize === 4 && !part.perm) {
+        const stride = K / 8;
+        const words = new Uint32Array(raw.buffer, tables * 16);
+        const original = words.slice();
+        for (let row = 0; row < part.rows; row++) for (let k = 0; k < stride; k++) {
+          words[((row >>> 2) * stride + k) * 4 + (row & 3)] = original[row * stride + k];
+        }
+      }
       bytes.set(part.name, raw);
     }
-    const m = await loadMatrix(K, parts, name => ({dims: [K, parts.find(p => p.name === name).rows], int2:{tables, group:groupSize}}),
+    const m = await loadMatrix(K, parts, name => ({dims: [K, parts.find(p => p.name === name).rows], int2:{tables, group:groupSize, gpuReady: groupSize === 4 && name === "b"}}),
       {take: name => bytes.get(name), release() {}});
     const w = allocate(gpu, GL, m, N);
     upload(gpu, GL, w, m, 0);

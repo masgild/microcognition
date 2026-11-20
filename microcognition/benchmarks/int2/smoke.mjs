@@ -33,7 +33,7 @@ try {
   console.log("Maximum projection errors", JSON.stringify(error));
   const results = await page.evaluate(async chunk => {
     const module = await import(new URL("assets/" + chunk, document.baseURI));
-    const api = Object.values(module).find(v => v?.infer);
+    const api = module.infer ? module : Object.values(module).find(v => v?.infer);
     const call = req => api.infer(req, new AbortController().signal);
     const reply = await call({op:"generate",messages:[{role:"user",content:"What is 2 + 2? Answer with a number."}],
       max_tokens:16,temperature:0,seed:42,think:false,timeout_ms:120000});
@@ -56,7 +56,7 @@ try {
   if (timing === "--time") {
     const samples = await page.evaluate(async chunk => {
       const module = await import(new URL("assets/" + chunk, document.baseURI));
-      const api = Object.values(module).find(v => v?.infer);
+      const api = module.infer ? module : Object.values(module).find(v => v?.infer);
       const trials = [];
       for (let i = 0; i < 6; i++) {
         const request = {op:"generate", messages:[{role:"user", content:"List 150 common English nouns, one on each line. Start with apple."}],

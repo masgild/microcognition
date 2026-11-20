@@ -18,7 +18,7 @@ try {
   if (!provider) throw Error("Build the frontend first");
   await page.evaluate(async name => {
     const module = await import(new URL("assets/" + name, document.baseURI).href);
-    const api = Object.values(module).find(value => typeof value?.infer === "function");
+    const api = module.infer ? module : Object.values(module).find(value => typeof value?.infer === "function");
     window.callModel = call => api.infer(call, new AbortController().signal);
   }, provider);
   const call = args => page.evaluate(request => window.callModel(request), args);

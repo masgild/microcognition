@@ -35,10 +35,13 @@ function matrix(K, parts) {
   }
   const quants = new Uint32Array(N * stride);
   let row0 = 0, base = 0;
-  for (const { rows, perm, bytes, centers } of parts) {
+  for (const { rows, perm, bytes, centers, gpuReady } of parts) {
     const tables = centers.length / 4;
     scales.set(centers, base * 4);
-    if (group === 4) {
+    if (group === 4 && gpuReady) {
+      if (perm) throw Error("GPU-ready projection cannot have a row permutation");
+      new Uint8Array(quants.buffer, row0 * stride * 4, rows * stride * 4).set(bytes);
+    } else if (group === 4) {
       const aligned = (bytes.byteOffset & 1) === 0;
       const words16 = aligned ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >>> 1) : null;
       const rowWords = stride * 2;
