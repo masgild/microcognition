@@ -1,7 +1,7 @@
 // End-to-end hardware check against the actual Pages artifact. Model files are fetched normally.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -62,11 +62,7 @@ try {
   console.log("Analysis preserved the source date.");
   await button("Back").click();
 
-  // Make an actual searchable PDF with the browser's PDF writer.
-  const source = await context.newPage();
-  await source.setContent("<h1>Solar Energy</h1><p>Solar panels convert sunlight into electricity. Solar cells use silicon to release electrons when sunlight reaches the panel. A solar inverter converts direct current into alternating current. Batteries store energy for use after sunset. Shading reduces the energy produced by a panel.</p>");
-  const pdf = await source.pdf();
-  await source.close();
+  const pdf = await readFile(new URL("../tests/fixtures/solar.pdf", import.meta.url));
   await button("Create dataset").click();
   await page.locator('input[type="file"]').setInputFiles({name:"solar.pdf", mimeType:"application/pdf", buffer:pdf});
   await check(page.getByRole("list", {name:"Recommended dataset types"}));

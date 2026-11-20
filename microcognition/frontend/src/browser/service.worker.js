@@ -41,7 +41,8 @@ async function initialize(base) {
   const py = await loadPyodide({ indexURL });
   await py.loadPackage(["fastapi", "numpy", "pyyaml", "sqlite3", "tzdata", "httpx", "httpcore", "ssl", "certifi"]);
   for (const [file, extractDir] of [["app.zip", "/app"], ["pypdf.whl", "/app"]]) {
-    const response = await fetch(indexURL + file);
+    // A previous release can have a fresh HTTP cache entry for this unversioned archive.
+    const response = await fetch(indexURL + file, file === "app.zip" ? {cache: "no-cache"} : undefined);
     if (!response.ok) throw new Error(`Unable to load ${file} (HTTP ${response.status}).`);
     py.unpackArchive(await response.arrayBuffer(), "zip", { extractDir });
   }
