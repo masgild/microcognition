@@ -23,8 +23,9 @@ async function getEngine(): Promise<WebGLLM> {
     let contextLength = 4096;
     if (useWebGPU && typeof navigator !== "undefined" && navigator.gpu) {
       try {
-        const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-        const fallback = (adapter as (GPUAdapter & { isFallbackAdapter?: boolean }) | null)?.isFallbackAdapter === true;
+        type Adapter = GPUAdapter & { info?: { isFallbackAdapter?: boolean }; isFallbackAdapter?: boolean };
+        const adapter: Adapter | null = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+        const fallback = adapter?.info?.isFallbackAdapter === true || adapter?.isFallbackAdapter === true;
         if (!adapter || fallback) {
           useWebGPU = false;
         } else {
@@ -105,14 +106,24 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
 }
 
 let warmup: Promise<void> | undefined;
+let warmupAbort: AbortController | undefined;
 export function warmFastChat(signal: AbortSignal) {
   return warmup ??= (async () => {
     const engine = await getEngine();
     signal.throwIfAborted();
-    await engine.chat.completions.create({
-      model, messages: [{ role: "system", content: FAST_CHAT_SYSTEM }, { role: "user", content: "." }],
-      max_tokens: 1, temperature: 0, reasoning: { effort: "none" },
-    }, { signal });
+    const own = new AbortController();
+    warmupAbort = own;
+    const stop = () => own.abort();
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+      await engine.chat.completions.create({
+        model, messages: [{ role: "system", content: FAST_CHAT_SYSTEM }, { role: "user", content: "." }],
+        max_tokens: 1, temperature: 0, reasoning: { effort: "none" },
+      }, { signal: own.signal });
+    } finally {
+      signal.removeEventListener("abort", stop);
+      if (warmupAbort === own) warmupAbort = undefined;
+    }
   })().catch(() => { warmup = undefined; });
 }
 
@@ -123,6 +134,8 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "embed_many") return (await import("./encoders")).embedMany(call.texts ?? []);
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
+
+  warmupAbort?.abort();
 
   await loadGenerator(signal, text => window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })));
   const engine = await getEngine();
