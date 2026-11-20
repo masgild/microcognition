@@ -3,6 +3,7 @@ import { canSuspendPython, requireInferenceBridge } from "./bridge";
 // The web lock covers restore, execution and commit across every tab on this site.
 let python;
 let database;
+let lastDbStamp = "";
 let cancellation;
 let activeId;
 // Tracks cancellation even while a request is waiting for another tab's lock.
@@ -54,7 +55,11 @@ async function initialize(base) {
 
 async function restore(py) {
   const snapshot = await database.getFile();
-  if (snapshot.size) py.FS.writeFile("/workspace.sqlite", new Uint8Array(await snapshot.arrayBuffer()));
+  if (!snapshot.size) return;
+  const stamp = `${snapshot.size}:${snapshot.lastModified}`;
+  if (stamp === lastDbStamp) return;
+  py.FS.writeFile("/workspace.sqlite", new Uint8Array(await snapshot.arrayBuffer()));
+  lastDbStamp = stamp;
 }
 
 async function handle({ id, base, packedWeights, packedVersion, method, path, headers, body, cancelled }) {
@@ -85,6 +90,8 @@ async function handle({ id, base, packedWeights, packedVersion, method, path, he
       const stream = await database.createWritable();
       await stream.write(python.FS.readFile("/workspace.sqlite"));
       await stream.close();
+      const saved = await database.getFile();
+      lastDbStamp = `${saved.size}:${saved.lastModified}`;
     }
     self.postMessage({ type: "response", id, status, text });
   } finally {

@@ -241,6 +241,8 @@ class Generator:
                 "or shared news, a brief acknowledgement is enough. Leave off offers of more help. "
                 "Ask a question only if you need its answer to help, or the user asked you to pose questions."
             )
+        if state.active_mode == "chat" and policy.get("background"):
+            system += f"\n\n{policy['background']}"
         if profile_question:
             turns = []
         elif chat_context and state.active_mode == "chat" and not form:

@@ -71,9 +71,12 @@ float weighted(uint w, vec4 lo, vec4 hi, int base) {
 }
 vec4 projectRow(int g, int row, int first, int last) {
   int base = ${base};
+  int rowBase = g * uStride;
+  int wx0 = rowBase % uWidth;
+  int wy = rowBase / uWidth;
   vec4 acc = vec4(0.0);
   for (int k = first; k < last; k++) {
-    uvec4 w = codes(g, k);
+    uvec4 w = texelFetch(uW, ivec2(wx0 + k, wy), 0);
     uvec4 a = texelFetch(uA, ivec2(k, row), 0);
     vec4 lo = h2lo(a);
     vec4 hi = h2hi(a);
@@ -82,13 +85,43 @@ vec4 projectRow(int g, int row, int first, int last) {
   }
   return acc;
 }
+${pair ? `uvec4 projectPair(int g, int row0, int row1) {
+  int base = ${base};
+  int rowBase = g * uStride;
+  int wx0 = rowBase % uWidth;
+  int wy = rowBase / uWidth;
+  vec4 acc0 = vec4(0.0);
+  vec4 acc1 = vec4(0.0);
+  for (int k = 0; k < uStride; k++) {
+    uvec4 w = texelFetch(uW, ivec2(wx0 + k, wy), 0);
+    uvec4 a0 = texelFetch(uA, ivec2(k, row0), 0);
+    uvec4 a1 = texelFetch(uA, ivec2(k, row1), 0);
+    vec4 lo0 = h2lo(a0);
+    vec4 hi0 = h2hi(a0);
+    vec4 lo1 = h2lo(a1);
+    vec4 hi1 = h2hi(a1);
+    ${quartet ? `vec4 q0l = quartet(w.x, base); vec4 q0h = quartet(w.x >> 16u, base);
+    vec4 q1l = quartet(w.y, base); vec4 q1h = quartet(w.y >> 16u, base);
+    vec4 q2l = quartet(w.z, base); vec4 q2h = quartet(w.z >> 16u, base);
+    vec4 q3l = quartet(w.w, base); vec4 q3h = quartet(w.w >> 16u, base);` :
+      `vec4 p0 = tableOf(w.x); vec4 q0l = four(p0, w.x); vec4 q0h = four(p0, w.x >> 8u);
+    vec4 p1 = tableOf(w.y); vec4 q1l = four(p1, w.y); vec4 q1h = four(p1, w.y >> 8u);
+    vec4 p2 = tableOf(w.z); vec4 q2l = four(p2, w.z); vec4 q2h = four(p2, w.z >> 8u);
+    vec4 p3 = tableOf(w.w); vec4 q3l = four(p3, w.w); vec4 q3h = four(p3, w.w >> 8u);`}
+    acc0 += vec4(dot(lo0, q0l) + dot(hi0, q0h), dot(lo0, q1l) + dot(hi0, q1h),
+                 dot(lo0, q2l) + dot(hi0, q2h), dot(lo0, q3l) + dot(hi0, q3h));
+    acc1 += vec4(dot(lo1, q0l) + dot(hi1, q0h), dot(lo1, q1l) + dot(hi1, q1h),
+                 dot(lo1, q2l) + dot(hi1, q2h), dot(lo1, q3l) + dot(hi1, q3h));
+  }
+  return packH2(acc0, acc1);
+}` : ""}
 void main() {
   int x = int(gl_FragCoord.x);
   int y = int(gl_FragCoord.y);
   ${head ? `int g = (y % uLogitRows) * uOutWidth + x;
   if (g >= uGroups) { o = vec4(0.0); return; }
   o = projectRow(g, y / uLogitRows, 0, uStride);`
-        : pair ? `o = packH2(projectRow(x, y * 2, 0, uStride), projectRow(x, y * 2 + 1, 0, uStride));`
+        : pair ? `o = projectPair(x, y * 2, y * 2 + 1);`
           : `int start = (y % uSlices) * uSpan;
   o = projectRow(x - uX0, y / uSlices, start, min(uStride, start + uSpan));`}
 }`;
@@ -98,10 +131,108 @@ void main() {
   return shader;
 }
 
+function nativeHeadSpec(w, logitRows) {
+  const quartet = w.group === 4;
+  const tableWidth = w.scales.width;
+  const key = `native-head/${quartet}/${tableWidth}/${logitRows}`;
+  if (shaders.has(key)) return shaders.get(key);
+  const perms = packedPermutations.map(v => `${v}u`).join(", ");
+  const code = `
+struct U { rect: vec4<u32>, width: i32, stride: i32, groups: i32, logitRows: i32, outWidth: i32 }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var tA: texture_2d<u32>;
+@group(0) @binding(2) var tW: texture_2d<u32>;
+@group(0) @binding(3) var tS: texture_2d<f32>;
+@group(0) @binding(4) var out0: texture_storage_2d<rgba32float, write>;
+var<workgroup> pal: array<vec4<f32>, ${tableWidth}>;
+${quartet ? `const PERMS = array<u32, 6>(${perms});` : ""}
+fn lo4(v: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(v.x), unpack2x16float(v.y)); }
+fn hi4(v: vec4<u32>) -> vec4<f32> { return vec4<f32>(unpack2x16float(v.z), unpack2x16float(v.w)); }
+fn four(p: vec4<f32>, c: u32) -> vec4<f32> {
+  return vec4<f32>(p[c & 3u], p[(c >> 2u) & 3u], p[(c >> 4u) & 3u], p[(c >> 6u) & 3u]);
+}
+${quartet ? `fn quartet(w: u32) -> vec4<f32> {
+  let index = w & 31u;
+  let bytes = PERMS[index >> 2u];
+  let p = pal[(w >> 5u) & 2047u];
+  return four(p, bytes >> ((index & 3u) * 8u));
+}
+fn weighted(w: u32, lo: vec4<f32>, hi: vec4<f32>) -> f32 {
+  return dot(lo, quartet(w)) + dot(hi, quartet(w >> 16u));
+}` : `fn weighted(w: u32, lo: vec4<f32>, hi: vec4<f32>) -> f32 {
+  let p = pal[w >> 16u];
+  return dot(lo, four(p, w)) + dot(hi, four(p, w >> 8u));
+}`}
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec3<u32>) {
+  for (var i = l; i < ${tableWidth}u; i += 64u) {
+    pal[i] = textureLoad(tS, vec2<i32>(i32(i), 0), 0);
+  }
+  workgroupBarrier();
+  let g = i32(wid.x) * 64 + i32(l);
+  let row = i32(wid.y);
+  let maxG = u.logitRows * u.outWidth;
+  if (g >= maxG) { return; }
+  let ox = g % u.outWidth;
+  let oy = row * u.logitRows + g / u.outWidth;
+  if (g >= u.groups) {
+    textureStore(out0, vec2<i32>(ox, oy), vec4<f32>(0.0));
+    return;
+  }
+  let rowBase = g * u.stride;
+  let wx0 = rowBase % u.width;
+  let wy = rowBase / u.width;
+  var acc = vec4<f32>(0.0);
+  for (var k = 0; k < u.stride; k++) {
+    let w = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
+    let a = textureLoad(tA, vec2<i32>(k, row), 0);
+    let lo = lo4(a);
+    let hi = hi4(a);
+    acc += vec4<f32>(weighted(w.x, lo, hi), weighted(w.y, lo, hi),
+                     weighted(w.z, lo, hi), weighted(w.w, lo, hi));
+  }
+  textureStore(out0, vec2<i32>(ox, oy), acc);
+}
+`;
+  const spec = {
+    code,
+    inputs: [
+      { name: "uA", kind: "u" },
+      { name: "uW", kind: "u" },
+      { name: "uS", kind: "f" },
+    ],
+    uniforms: [
+      { name: "uWidth", type: "int" },
+      { name: "uStride", type: "int" },
+      { name: "uGroups", type: "int" },
+      { name: "uLogitRows", type: "int" },
+      { name: "uOutWidth", type: "int" },
+    ],
+    groups: (rect) => [Math.ceil((rect.width * logitRows) / 64), Math.max(1, Math.ceil(rect.height / logitRows)), 1],
+  };
+  shaders.set(key, spec);
+  return spec;
+}
+
 export function draw(engine, header, mode, w, a, out, rows, x = 0, maxSlices = 1) {
   const slices = Math.min(maxSlices, Math.ceil(w.K / 128));
   const stride = w.K / 8;
   const head = mode === "head", pair = mode === "pair";
+  const maxShared = engine.gpu.device?.limits?.maxComputeWorkgroupStorageSize ?? 0;
+  if (head && typeof engine.gpu.nativeProgram === "function" && w.scales.height === 1 && w.scales.width * 16 <= maxShared) {
+    engine.gpu.run({
+      name: "head",
+      program: engine.gpu.nativeProgram(nativeHeadSpec(w, engine.logitRows)),
+      inputs: { uA: a, uW: w.quants, uS: w.scales },
+      uniforms: {
+        uWidth: { int: w.quants.width }, uStride: { int: stride }, uGroups: { int: w.groups },
+        uLogitRows: { int: engine.logitRows }, uOutWidth: { int: out.width },
+      },
+      output: out,
+      rect: { x: 0, y: 0, width: out.width, height: engine.logitRows * rows },
+    });
+    return 1;
+  }
   const pass = {
     name: head ? "head" : "matmul",
     program: engine.gpu.program(kernel(header, mode, w)),

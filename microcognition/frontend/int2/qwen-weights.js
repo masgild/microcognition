@@ -7,8 +7,9 @@ export function readLayout(header) {
   for (const [name, info] of header.tensors) {
     const item = layout[name];
     if (!item || info.type !== 24) throw Error("Invalid packed GGUF tensor " + name);
-    const [dims, group, tables] = item;
+    const [dims, group, tables, order] = item;
     info.int2 = describe(dims, group, tables, info.byteLength);
+    info.int2.gpuReady = order === "gpu";
     info.dims = dims;
   }
   return true;
@@ -23,9 +24,16 @@ function matrix(K, parts) {
   const group = parts[0].group ?? 8;
   if (parts.some(p => (p.group ?? 8) !== group) || parts.length > 4) throw Error("Incompatible INT2 projection parts");
   const bounds = [];
-  const quants = new Uint32Array(N * stride);
   const scales = new Float32Array(group === 4 && parts.length > 1 ? 8192 * parts.length : parts.reduce((n, p) => n + p.centers.length, 0));
   const tableWidth = group === 4 && parts.length > 1 ? 2048 : scales.length / 4;
+  // Fast path for pre-interleaved GPU-ready RGBA32UI tensors (zero JS unpacking loop).
+  if (group === 4 && parts.length === 1 && parts[0].gpuReady && !parts[0].perm && (parts[0].bytes.byteOffset & 3) === 0) {
+    scales.set(parts[0].centers, 0);
+    const view = new Uint32Array(parts[0].bytes.buffer, parts[0].bytes.byteOffset, N * stride);
+    const quants = parts[0].pooled ? view.slice() : view;
+    return {N, K, bits: 2, group, bounds, tableWidth, quants, scales, zeros: null};
+  }
+  const quants = new Uint32Array(N * stride);
   let row0 = 0, base = 0;
   for (const { rows, perm, bytes, centers } of parts) {
     const tables = centers.length / 4;
@@ -84,7 +92,7 @@ export async function loadMatrix(K, parts, tensor, plan) {
         throw Error("Unexpected dimensions for " + name);
       if (!loaded.has(name)) {
         const raw = await plan.take(name);
-        loaded.set(name, { raw, group: t.int2.group, centers: palette(raw, t.int2.tables), bytes: raw.subarray(t.int2.tables * 16) });
+        loaded.set(name, { raw, pooled: true, group: t.int2.group, gpuReady: t.int2.gpuReady, centers: palette(raw, t.int2.tables), bytes: raw.subarray(t.int2.tables * 16) });
       }
     }
     return matrix(K, parts.map(p => ({ ...p, ...loaded.get(p.name) })));
@@ -107,7 +115,7 @@ export async function* embeddingChunks(source, info) {
     nextRead = nextRow < N
       ? source.read(info.offset + prefix + nextRow * bytesPerRow, Math.min(chunkRows, N - nextRow) * bytesPerRow)
       : null;
-    yield { kind: "embedding", row0, totalRows: N, value: matrix(K, [{ rows, bytes, centers, group: info.int2.group }]) };
+    yield { kind: "embedding", row0, totalRows: N, value: matrix(K, [{ rows, bytes, centers, group: info.int2.group, gpuReady: info.int2.gpuReady }]) };
   }
 }
 

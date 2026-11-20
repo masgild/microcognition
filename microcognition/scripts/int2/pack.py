@@ -170,7 +170,20 @@ def gguf_entries(blob):
     return kv, metadata, alignment, entries, base
 
 
-def pack_gguf(src, dest, work, encode=pack):
+def interleave_gpu_rgba32ui(path, dims, tables):
+    """Reorder a 2D group=4 tensor into 4-row RGBA32UI GPU upload layout in-place."""
+    K, N = dims
+    stride = K // 8
+    prefix = tables * 16
+    raw = path.read_bytes()
+    words = np.frombuffer(raw, dtype="<u4", offset=prefix).reshape(N // 4, 4, stride)
+    interleaved = np.ascontiguousarray(words.transpose(0, 2, 1))
+    with path.open("wb") as out:
+        out.write(raw[:prefix])
+        out.write(interleaved.tobytes())
+
+
+def pack_gguf(src, dest, work, encode=pack, gpu_layout=False):
     with src.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:
         kv, metadata, align, tensors, base = gguf_entries(blob)
         layout, stats, directory = {}, {}, bytearray()
@@ -181,7 +194,19 @@ def pack_gguf(src, dest, work, encode=pack):
             item = encode(data, work/str(i), kind == 30)
             del data
             stats[name] = item
-            layout[name] = [dims, item["group"], item["tables"]]
+            is_gpu = (
+                gpu_layout
+                and item["group"] == 4
+                and len(dims) == 2
+                and dims[0] % 8 == 0
+                and dims[1] % 4 == 0
+                and not name.endswith((".attn_q.weight", ".attn_k.weight", ".ssm_in.weight", ".ffn_gate.weight", ".ffn_up.weight"))
+            )
+            if is_gpu:
+                interleave_gpu_rgba32ui(work/str(i), dims, item["tables"])
+                layout[name] = [dims, item["group"], item["tables"], "gpu"]
+            else:
+                layout[name] = [dims, item["group"], item["tables"]]
             directory.extend(string(name) + struct.pack("<IQIQ", 1, item["bytes"], 24, offset))
             offset += (item["bytes"] + align-1) // align * align
             if i % 30 == 0: print(name, flush=True)
@@ -224,6 +249,7 @@ if __name__ == "__main__":
     parser.add_argument("source",type=Path)
     parser.add_argument("destination",type=Path)
     parser.add_argument("--quartets", action="store_true", help="Use one palette per four weights")
+    parser.add_argument("--gpu-layout", action="store_true", help="Pre-interleave 2D quartet tensors into GPU RGBA32UI upload order")
     args = parser.parse_args()
     encode = pack
     if args.quartets:
@@ -232,7 +258,9 @@ if __name__ == "__main__":
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
         work=Path(temp)
-        convert=pack_gguf if args.source.suffix==".gguf" else pack_encoder
-        stats=convert(args.source,work/"artifact",work,encode)
+        if args.source.suffix==".gguf":
+            stats=pack_gguf(args.source,work/"artifact",work,encode,gpu_layout=args.gpu_layout)
+        else:
+            stats=pack_encoder(args.source,work/"artifact",work,encode)
         (work/"artifact").replace(dest)
     dest.with_suffix(".stats.json").write_text(json.dumps(stats,indent=2)+"\n")

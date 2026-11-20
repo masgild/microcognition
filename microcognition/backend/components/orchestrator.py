@@ -255,7 +255,7 @@ class Orchestrator:
                 last_message = previous.history[-1] if previous.history else {}
                 embed = self.runtime.embed if self.runtime.potion is not None else None
                 background, policy["background_excerpts"] = assistant_background(text, last_message, embed)
-                policy["personality"] += f"\n\n{background}"
+                policy["background"] = background
         future = interpret() if (variant != "direct" and self.interpreter is not None) else None
         event(
             "Orchestrator",

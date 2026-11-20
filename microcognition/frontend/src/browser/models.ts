@@ -15,7 +15,24 @@ let device = "Browser GPU";
 worker.addEventListener("message", ({ data }) => {
   if (data?.type === "ready" && data.backend) device = data.backend;
 });
-const engine = new WebGLLM({ worker, webgpu: preferWebGPU ? "auto" : false, contextLength: 4096 });
+let enginePromise: Promise<WebGLLM> | undefined;
+async function getEngine(): Promise<WebGLLM> {
+  return enginePromise ??= (async () => {
+    let useWebGPU = preferWebGPU;
+    if (useWebGPU && typeof navigator !== "undefined" && navigator.gpu) {
+      try {
+        const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+        const fallback = (adapter as (GPUAdapter & { isFallbackAdapter?: boolean }) | null)?.isFallbackAdapter === true;
+        if (!adapter || fallback) useWebGPU = false;
+      } catch {
+        useWebGPU = false;
+      }
+    } else {
+      useWebGPU = false;
+    }
+    return new WebGLLM({ worker, webgpu: useWebGPU ? "auto" : false, contextLength: 4096 });
+  })();
+}
 let tokenizer: Promise<Tokenizer> | undefined;
 
 export function vocabulary() {
@@ -38,6 +55,7 @@ export type ModelCall = {
 };
 
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
+  const engine = await getEngine();
   await engine.loadModel(model, {
     signal, onProgress(p) {
       if (p.phase === "download") {
@@ -65,6 +83,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
 
   await loadGenerator(signal, text => window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })));
+  const engine = await getEngine();
   let schema = call.schema;
   const messages: ChatCompletionMessageParam[] = [...call.messages];
   if (call.actions?.length) {
