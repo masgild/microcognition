@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.components.chat_knowledge import background_followup
+
 Mode = Literal["chat", "email", "analyze", "dataset"]
 
 
@@ -294,8 +296,8 @@ class Conversation(BaseModel):
         """Keep SOUL exchanges in the transcript, outside task memory and compaction."""
         return [message for message in self.history if message.get("skill") not in ("bootstrap", "creator", "architecture")]
 
-    def last_background_exchange(self):
+    def last_background_exchange(self, text):
         """The immediately preceding identity exchange can ground a chat follow-up."""
-        if self.history and self.history[-1].get("skill") in ("creator", "architecture"):
+        if self.history and background_followup(text, self.history[-1]):
             return self.history[-2:]
         return []

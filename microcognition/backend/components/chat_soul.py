@@ -158,6 +158,18 @@ class SoulProfile(BaseModel):
         match = re.search(r"(?m)^- Language: Reply in (\w+)\.$", self.document)
         return match.group(1) if match else None
 
+    def prompt_profile(self, text: str) -> str:
+        """Include the species description only when the request concerns Micro's identity."""
+        if identity_question(text) or re.search(
+            r"\b(?:introduce yourself|describe yourself|(?:tell me|talk) about yourself|your (?:identity|species|breed)"
+            r"|your (?:whiskers|paws|fur|tail)|you(?:['’]re| are)(?: really)? (?:a |an )?(?:cat|feline|human|ai)"
+            r"|are you (?:really )?(?:a |an )?(?:cat|feline|human|ai)|what makes you a cat"
+            r"|what do you look like|do you (?:have (?:fur|paws|whiskers)|purr)|as a cat,? (?:what|how|do|would) you)\b",
+            text, re.I,
+        ):
+            return self.document
+        return re.sub(r"(?m)^- Identity: .*\n?", "", self.document)
+
     def addressed_request(self, text: str) -> str:
         """Remove an opening direct address while preserving names used as subjects."""
         match = re.match(

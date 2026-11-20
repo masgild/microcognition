@@ -1,7 +1,7 @@
 import json
 import re
 
-from backend.components.chat_knowledge import personal_background_excerpts
+from backend.components.chat_knowledge import is_bare_correction, personal_background_excerpts
 from backend.components.chat_soul import identity_question
 from backend.components.evaluator import requests_json
 from backend.models.runtime import MODEL_CONFIG, escape_special_tokens
@@ -142,11 +142,12 @@ class Generator:
             if state.current_interpretation
             else None
         )
+        bare_correction = state.active_mode == "chat" and is_bare_correction(text)
         if form:
             turns = []
         elif (
             state.active_mode == "chat"
-            and act == "correction"
+            and (act == "correction" or bare_correction)
             and state.intent != "opinion"
             and not cross_mode_ref
             and len(turns) >= 2
@@ -157,6 +158,15 @@ class Generator:
             prior_user = turns[-2][1]
             turns = turns[:-2]
             objective = f"{prior_user}\nFollow-up correction: {text}"
+            if bare_correction:
+                # The earlier replies are precisely what the user is disputing.
+                # Ground the repair in their words, including in older saved chats.
+                turns = [turn for turn in turns if turn[0] == "user"]
+                chat_context = None
+                system += (
+                    "\nAcknowledge the misunderstanding briefly. Use the user's words to recover their point. "
+                    "If the missing detail is unclear, ask one focused question."
+                )
         elif (
             state.active_mode == "email"
             and state.last_email
@@ -246,6 +256,7 @@ class Generator:
         elif (
             state.active_mode == "chat"
             and getattr(state, "chat_summary", None)
+            and not bare_correction
             and not form
             and not cross_mode_ref
             and not state.pending_clarification
@@ -257,7 +268,7 @@ class Generator:
                 *turns,
             ]
         if state.active_mode == "chat" and not profile_question and not form:
-            turns.extend((m["role"], m["content"]) for m in state.last_background_exchange())
+            turns.extend((m["role"], m["content"]) for m in state.last_background_exchange(text))
         turns.append(("user", objective))
         if feedback and previous_candidate:
             turns.append(("assistant", previous_candidate))

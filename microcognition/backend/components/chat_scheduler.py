@@ -288,7 +288,7 @@ class ChatResourceScheduler:
             {
                 "text": text,
                 "store": prior_store.model_dump() if prior_store else None,
-                "recent_history": (previous.dialogue_history() + previous.last_background_exchange())[-history_window:],
+                "recent_history": (previous.dialogue_history() + previous.last_background_exchange(text))[-history_window:],
             },
         )
         resolution = dict(ref_res.data)

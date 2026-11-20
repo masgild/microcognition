@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
-from backend.components.chat_knowledge import appearance_disclosure, assistant_background
+from backend.components.chat_knowledge import appearance_disclosure, assistant_background, is_bare_correction
 from backend.components.chat_soul import identity_question
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
@@ -198,9 +198,8 @@ class Orchestrator:
             chat_request = request.model_copy(update={"text": text})
             policy = {
                 **policy,
-                "personality": profile.document,
+                "personality": profile.prompt_profile(text),
                 "language": profile.language,
-                "instruction": f"Your name is {profile.name}. {policy['instruction']}",
             }
             if question is None and not cancel.is_set():
                 step = self.chat_scheduler.soul_turn(chat_request, previous, profile)
@@ -229,15 +228,29 @@ class Orchestrator:
                         email_workflow=None, generation=None,
                         _soul_update=turn.profile.model_dump(mode="json") if turn.profile else None,
                     )
-            disclosure = appearance_disclosure(text)
+            subject_text = text
+            if is_bare_correction(text) and len(previous.history) >= 2:
+                prior = previous.history[-2]
+                if prior.get("role") == "user" and prior.get("mode") == "chat":
+                    subject_text = profile.addressed_request(prior["content"])
+            disclosure = appearance_disclosure(subject_text)
             if disclosure:
                 policy["instruction"] = (
                     "The speaker is describing their own appearance. Respond to how they feel in the second person. "
                     "Take the feeling seriously and be kind. You have no visual evidence to judge their looks. "
                     "Keep the focus on the speaker and address any specific request they make."
                 )
-                if disclosure == "correction":
+                repairing = subject_text != text
+                if disclosure == "correction" or repairing:
                     policy["instruction"] += " Briefly acknowledge that you misunderstood who they meant."
+                if appearance_disclosure(subject_text, standalone_statement=True):
+                    if repairing:
+                        reply = "I missed your point. You were telling me how you feel about your own looks. I take that seriously."
+                    elif disclosure == "correction":
+                        reply = "You meant how you see yourself. I hear you. It hurts to feel that way about your looks."
+                    else:
+                        reply = "It hurts to feel that way about how you look. You deserve kindness on the days you feel unattractive, too."
+                    policy["background_excerpts"] = [reply]
             elif identity_answer is None:
                 last_message = previous.history[-1] if previous.history else {}
                 embed = self.runtime.embed if self.runtime.potion is not None else None
@@ -278,8 +291,8 @@ class Orchestrator:
                 if cross_mode_ref
                 else (previous.mode_topics.get(mode) or previous.topic)
             )
-            if mode == "chat" and continuing and previous.last_background_exchange():
-                prev_obj = previous.last_background_exchange()[0]["content"]
+            if mode == "chat" and continuing and previous.last_background_exchange(text):
+                prev_obj = previous.last_background_exchange(text)[0]["content"]
                 prev_intent, prev_topic = "question", None
             state.current_interpretation = hypothesis
             state.current_objective = prev_obj if continuing else text

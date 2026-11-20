@@ -1,0 +1,1692 @@
+{
+  "backend": "webgpu",
+  "started": "2026-11-19T19:31:18.574Z",
+  "webgllm": "0.3.8",
+  "flags": [
+    "--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE",
+    "--use-angle=vulkan",
+    "--enable-unsafe-webgpu",
+    "--ignore-gpu-blocklist",
+    "--disable-gpu-watchdog",
+    "--enable-gpu"
+  ],
+  "headless": false,
+  "contextLength": 4096,
+  "promptCacheBytes": 0,
+  "promptCacheDiskBytes": 0,
+  "warmups": [
+    {
+      "mode": "baseline",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 39336,
+      "gpuBytes": 1630047408,
+      "fusionMode": 0,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1506.2000000029802,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 145.20000000298023,
+        "prompt_ms": 107.80000000447035,
+        "decode_ms": 1354.6999999955297,
+        "prompt_tokens_per_second": 556.5862708489042,
+        "decode_tokens_per_second": 93.7476932165196
+      },
+      "wallMsPerToken": 11.767187500023283,
+      "decodeMsPerToken": 10.666929133823068,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a tapestry of gold, crimson, and ochre, where the soft breeze carries the scent of fallen foliage through narrow alleyways. Visiting in this period requires patience; while summer offers vibrant greenery and winter brings snow, autumn provides the perfect balance of warm sunlight and crisp air that makes Kyoto's historic streets feel alive with color. To fully immerse yourself in this seasonal wonder, one must plan a seven",
+      "outputHash": "367c1c38875bfaa4f2ceed021cbc787e67b6cac36d5892487ca161eca832ab50"
+    },
+    {
+      "mode": "fused",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 38805,
+      "gpuBytes": 1630047408,
+      "fusionMode": 3,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1274.3999999985099,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 158.39999999850988,
+        "prompt_ms": 138.09999999403954,
+        "decode_ms": 1115.6000000014901,
+        "prompt_tokens_per_second": 434.4677769919597,
+        "decode_tokens_per_second": 113.84008605219645
+      },
+      "wallMsPerToken": 9.956249999988358,
+      "decodeMsPerToken": 8.78425196851567,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a golden tapestry where traditional architecture meets vibrant foliage. To truly immerse yourself in this seasonal wonder, one must plan their seven-day journey with intention, balancing cultural immersion, culinary exploration, and breathtaking natural beauty.\n\n**Day 1: Arrival and First Impressions**\nUpon arriving at Kyoto's Kiyomura Temple, the city immediately awakens to its autumnal splendor. The morning begins with",
+      "outputHash": "bb54584f44e27381db92fd4250d8d2160c6dad3f30df5de26c0ad701e2949be3"
+    }
+  ],
+  "trials": [
+    {
+      "pair": 1,
+      "mode": "baseline",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 39328,
+      "gpuBytes": 1630047408,
+      "fusionMode": 0,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1550.6000000014901,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 178.79999999701977,
+        "prompt_ms": 144.5,
+        "decode_ms": 1371.5,
+        "prompt_tokens_per_second": 415.2249134948097,
+        "decode_tokens_per_second": 92.5993437841779
+      },
+      "wallMsPerToken": 12.114062500011642,
+      "decodeMsPerToken": 10.799212598425196,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a tapestry of gold, crimson, and ochre, where the soft breeze carries the scent of fallen foliage through narrow alleyways. Visiting in this period requires patience; while summer offers vibrant greenery and winter brings snow, autumn provides the perfect balance of warm sunlight and crisp air that makes Kyoto's historic streets feel alive with color. To fully immerse yourself in this seasonal wonder, one must plan a seven",
+      "outputHash": "367c1c38875bfaa4f2ceed021cbc787e67b6cac36d5892487ca161eca832ab50"
+    },
+    {
+      "pair": 1,
+      "mode": "fused",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 38805,
+      "gpuBytes": 1630047408,
+      "fusionMode": 3,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1301.5,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 184.79999999701977,
+        "prompt_ms": 147.69999999552965,
+        "decode_ms": 1116.3000000044703,
+        "prompt_tokens_per_second": 406.22884226009467,
+        "decode_tokens_per_second": 113.76870016974954
+      },
+      "wallMsPerToken": 10.16796875,
+      "decodeMsPerToken": 8.789763779562758,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a golden tapestry where traditional architecture meets vibrant foliage. To truly immerse yourself in this seasonal wonder, one must plan their seven-day journey with intention, balancing cultural immersion, culinary exploration, and breathtaking natural beauty.\n\n**Day 1: Arrival and First Impressions**\nUpon arriving at Kyoto's Kiyomura Temple, the city immediately awakens to its autumnal splendor. The morning begins with",
+      "outputHash": "bb54584f44e27381db92fd4250d8d2160c6dad3f30df5de26c0ad701e2949be3"
+    },
+    {
+      "pair": 2,
+      "mode": "fused",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 38805,
+      "gpuBytes": 1630047408,
+      "fusionMode": 3,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1308.7999999970198,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 191.29999999701977,
+        "prompt_ms": 155.60000000149012,
+        "decode_ms": 1116.8000000044703,
+        "prompt_tokens_per_second": 385.6041131068471,
+        "decode_tokens_per_second": 113.71776504252475
+      },
+      "wallMsPerToken": 10.224999999976717,
+      "decodeMsPerToken": 8.793700787436775,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a golden tapestry where traditional architecture meets vibrant foliage. To truly immerse yourself in this seasonal wonder, one must plan their seven-day journey with intention, balancing cultural immersion, culinary exploration, and breathtaking natural beauty.\n\n**Day 1: Arrival and First Impressions**\nUpon arriving at Kyoto's Kiyomura Temple, the city immediately awakens to its autumnal splendor. The morning begins with",
+      "outputHash": "bb54584f44e27381db92fd4250d8d2160c6dad3f30df5de26c0ad701e2949be3"
+    },
+    {
+      "pair": 2,
+      "mode": "baseline",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 39328,
+      "gpuBytes": 1630047408,
+      "fusionMode": 0,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1554.7999999970198,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 178.39999999850988,
+        "prompt_ms": 135.39999999850988,
+        "decode_ms": 1375.8999999985099,
+        "prompt_tokens_per_second": 443.1314623387025,
+        "decode_tokens_per_second": 92.30321971083475
+      },
+      "wallMsPerToken": 12.146874999976717,
+      "decodeMsPerToken": 10.833858267704802,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a tapestry of gold, crimson, and ochre, where the soft breeze carries the scent of fallen foliage through narrow alleyways. Visiting in this period requires patience; while summer offers vibrant greenery and winter brings snow, autumn provides the perfect balance of warm sunlight and crisp air that makes Kyoto's historic streets feel alive with color. To fully immerse yourself in this seasonal wonder, one must plan a seven",
+      "outputHash": "367c1c38875bfaa4f2ceed021cbc787e67b6cac36d5892487ca161eca832ab50"
+    },
+    {
+      "pair": 3,
+      "mode": "baseline",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 39328,
+      "gpuBytes": 1630047408,
+      "fusionMode": 0,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1574.7999999970198,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 195.5,
+        "prompt_ms": 153.5,
+        "decode_ms": 1378.7999999970198,
+        "prompt_tokens_per_second": 390.87947882736154,
+        "decode_tokens_per_second": 92.1090803599322
+      },
+      "wallMsPerToken": 12.303124999976717,
+      "decodeMsPerToken": 10.85669291336236,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a tapestry of gold, crimson, and ochre, where the soft breeze carries the scent of fallen foliage through narrow alleyways. Visiting in this period requires patience; while summer offers vibrant greenery and winter brings snow, autumn provides the perfect balance of warm sunlight and crisp air that makes Kyoto's historic streets feel alive with color. To fully immerse yourself in this seasonal wonder, one must plan a seven",
+      "outputHash": "367c1c38875bfaa4f2ceed021cbc787e67b6cac36d5892487ca161eca832ab50"
+    },
+    {
+      "pair": 3,
+      "mode": "fused",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 38805,
+      "gpuBytes": 1630047408,
+      "fusionMode": 3,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1311.5,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 193.70000000298023,
+        "prompt_ms": 147.30000000447035,
+        "decode_ms": 1117.5,
+        "prompt_tokens_per_second": 407.33197554771954,
+        "decode_tokens_per_second": 113.64653243847874
+      },
+      "wallMsPerToken": 10.24609375,
+      "decodeMsPerToken": 8.799212598425196,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a golden tapestry where traditional architecture meets vibrant foliage. To truly immerse yourself in this seasonal wonder, one must plan their seven-day journey with intention, balancing cultural immersion, culinary exploration, and breathtaking natural beauty.\n\n**Day 1: Arrival and First Impressions**\nUpon arriving at Kyoto's Kiyomura Temple, the city immediately awakens to its autumnal splendor. The morning begins with",
+      "outputHash": "bb54584f44e27381db92fd4250d8d2160c6dad3f30df5de26c0ad701e2949be3"
+    },
+    {
+      "pair": 4,
+      "mode": "fused",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 38805,
+      "gpuBytes": 1630047408,
+      "fusionMode": 3,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1297.8999999985099,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 187,
+        "prompt_ms": 143.20000000298023,
+        "decode_ms": 1110.3999999985099,
+        "prompt_tokens_per_second": 418.99441339910123,
+        "decode_tokens_per_second": 114.37319884741574
+      },
+      "wallMsPerToken": 10.139843749988358,
+      "decodeMsPerToken": 8.74330708660244,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a golden tapestry where traditional architecture meets vibrant foliage. To truly immerse yourself in this seasonal wonder, one must plan their seven-day journey with intention, balancing cultural immersion, culinary exploration, and breathtaking natural beauty.\n\n**Day 1: Arrival and First Impressions**\nUpon arriving at Kyoto's Kiyomura Temple, the city immediately awakens to its autumnal splendor. The morning begins with",
+      "outputHash": "bb54584f44e27381db92fd4250d8d2160c6dad3f30df5de26c0ad701e2949be3"
+    },
+    {
+      "pair": 4,
+      "mode": "baseline",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 39328,
+      "gpuBytes": 1630047408,
+      "fusionMode": 0,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1567.6000000014901,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 196.20000000298023,
+        "prompt_ms": 156.20000000298023,
+        "decode_ms": 1370.7999999970198,
+        "prompt_tokens_per_second": 384.12291932685804,
+        "decode_tokens_per_second": 92.64662970548301
+      },
+      "wallMsPerToken": 12.246875000011642,
+      "decodeMsPerToken": 10.793700787378109,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a tapestry of gold, crimson, and ochre, where the soft breeze carries the scent of fallen foliage through narrow alleyways. Visiting in this period requires patience; while summer offers vibrant greenery and winter brings snow, autumn provides the perfect balance of warm sunlight and crisp air that makes Kyoto's historic streets feel alive with color. To fully immerse yourself in this seasonal wonder, one must plan a seven",
+      "outputHash": "367c1c38875bfaa4f2ceed021cbc787e67b6cac36d5892487ca161eca832ab50"
+    },
+    {
+      "pair": 5,
+      "mode": "baseline",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 39328,
+      "gpuBytes": 1630047408,
+      "fusionMode": 0,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1557.1000000014901,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 199.29999999701977,
+        "prompt_ms": 159.5,
+        "decode_ms": 1357.2999999970198,
+        "prompt_tokens_per_second": 376.1755485893417,
+        "decode_tokens_per_second": 93.5681131660494
+      },
+      "wallMsPerToken": 12.164843750011642,
+      "decodeMsPerToken": 10.687401574779683,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a tapestry of gold, crimson, and ochre, where the soft breeze carries the scent of fallen foliage through narrow alleyways. Visiting in this period requires patience; while summer offers vibrant greenery and winter brings snow, autumn provides the perfect balance of warm sunlight and crisp air that makes Kyoto's historic streets feel alive with color. To fully immerse yourself in this seasonal wonder, one must plan a seven",
+      "outputHash": "367c1c38875bfaa4f2ceed021cbc787e67b6cac36d5892487ca161eca832ab50"
+    },
+    {
+      "pair": 5,
+      "mode": "fused",
+      "backend": "webgpu",
+      "renderer": "WebGPU nvidia ampere",
+      "dispatches": 38805,
+      "gpuBytes": 1630047408,
+      "fusionMode": 3,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "ampere",
+        "fallback": false
+      },
+      "wallMs": 1296.2000000029802,
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 128,
+        "total_tokens": 188,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "first_token_ms": 181.09999999403954,
+        "prompt_ms": 135.39999999850988,
+        "decode_ms": 1114.7000000029802,
+        "prompt_tokens_per_second": 443.1314623387025,
+        "decode_tokens_per_second": 113.93199964085446
+      },
+      "wallMsPerToken": 10.126562500023283,
+      "decodeMsPerToken": 8.777165354354175,
+      "finish": "length",
+      "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a golden tapestry where traditional architecture meets vibrant foliage. To truly immerse yourself in this seasonal wonder, one must plan their seven-day journey with intention, balancing cultural immersion, culinary exploration, and breathtaking natural beauty.\n\n**Day 1: Arrival and First Impressions**\nUpon arriving at Kyoto's Kiyomura Temple, the city immediately awakens to its autumnal splendor. The morning begins with",
+      "outputHash": "bb54584f44e27381db92fd4250d8d2160c6dad3f30df5de26c0ad701e2949be3"
+    }
+  ],
+  "browser": "Chrome/156.0.8078.4",
+  "request": {
+    "model": "unsloth/Qwen3.5-2B-GGUF",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Answer the user's point directly."
+      },
+      {
+        "role": "user",
+        "content": "Write a detailed 1000-word guide to visiting Kyoto in autumn. Describe each day of a seven-day itinerary in full paragraphs, including the journey, food and landscape."
+      }
+    ],
+    "temperature": 0.35,
+    "seed": 42,
+    "max_tokens": 128,
+    "reasoning": {
+      "effort": "none"
+    }
+  },
+  "validation": {
+    "mode": "validate",
+    "backend": "webgpu",
+    "renderer": "WebGPU nvidia ampere",
+    "dispatches": 38820,
+    "gpuBytes": 1630047408,
+    "fusionMode": 3,
+    "adapter": {
+      "vendor": "nvidia",
+      "architecture": "ampere",
+      "fallback": false
+    },
+    "samples": [
+      {
+        "phase": "prompt",
+        "call": 0,
+        "native": false,
+        "height": 4,
+        "elements": 8192,
+        "maxResidualError": 0,
+        "maxNormError": 0,
+        "maxCpuNormError": 8.344712085772699e-7,
+        "maxToleranceRatio": 0.00022835688738756513,
+        "packedEqual": null,
+        "pass": true
+      },
+      {
+        "phase": "prompt",
+        "call": 1,
+        "native": false,
+        "height": 4,
+        "elements": 8192,
+        "maxResidualError": 0,
+        "maxNormError": 0,
+        "maxCpuNormError": 2.374957901452035e-7,
+        "maxToleranceRatio": 0.00006967876410315021,
+        "packedEqual": null,
+        "pass": true
+      },
+      {
+        "phase": "prompt",
+        "call": 23,
+        "native": false,
+        "height": 4,
+        "elements": 8192,
+        "maxResidualError": 0,
+        "maxNormError": 0,
+        "maxCpuNormError": 3.595751429941174e-8,
+        "maxToleranceRatio": 0.000033809359468908254,
+        "packedEqual": null,
+        "pass": true
+      },
+      {
+        "phase": "prompt",
+        "call": 40,
+        "native": false,
+        "height": 4,
+        "elements": 8192,
+        "maxResidualError": 0,
+        "maxNormError": 0,
+        "maxCpuNormError": 1.7873659885481175e-8,
+        "maxToleranceRatio": 0.00001665523665521121,
+        "packedEqual": null,
+        "pass": true
+      },
+      {
+        "phase": "decode",
+        "call": 0,
+        "native": true,
+        "height": 1,
+        "elements": 2048,
+        "maxResidualError": 0,
+        "maxNormError": 3.183692243169389e-8,
+        "maxCpuNormError": 5.080352227793128e-8,
+        "maxToleranceRatio": 0.00006640345670487834,
+        "packedEqual": null,
+        "pass": true
+      },
+      {
+        "phase": "decode",
+        "call": 1,
+        "native": true,
+        "height": 1,
+        "elements": 2048,
+        "maxResidualError": 0,
+        "maxNormError": 6.469660895902507e-7,
+        "maxCpuNormError": 3.283057523617572e-7,
+        "maxToleranceRatio": 0.00022075913524495277,
+        "packedEqual": true,
+        "pass": true
+      },
+      {
+        "phase": "decode",
+        "call": 23,
+        "native": true,
+        "height": 1,
+        "elements": 2048,
+        "maxResidualError": 0,
+        "maxNormError": 0.0000010311974065757568,
+        "maxCpuNormError": 9.061880383853804e-7,
+        "maxToleranceRatio": 0.0004966531059827292,
+        "packedEqual": true,
+        "pass": true
+      },
+      {
+        "phase": "decode",
+        "call": 40,
+        "native": true,
+        "height": 1,
+        "elements": 2048,
+        "maxResidualError": 0,
+        "maxNormError": 3.695216186372363e-7,
+        "maxCpuNormError": 4.5280773974809563e-7,
+        "maxToleranceRatio": 0.0002395229175665182,
+        "packedEqual": true,
+        "pass": true
+      },
+      {
+        "phase": "decode",
+        "call": 1024,
+        "native": true,
+        "height": 1,
+        "elements": 2048,
+        "maxResidualError": 0,
+        "maxNormError": 2.482224203959049e-9,
+        "maxCpuNormError": 2.4383863106436365e-7,
+        "maxToleranceRatio": 0.00010827540845248974,
+        "packedEqual": true,
+        "pass": true
+      },
+      {
+        "phase": "decode",
+        "call": 4097,
+        "native": true,
+        "height": 1,
+        "elements": 2048,
+        "maxResidualError": 0,
+        "maxNormError": 8.131462791993727e-8,
+        "maxCpuNormError": 1.26101291186842e-7,
+        "maxToleranceRatio": 0.00006432792928208091,
+        "packedEqual": true,
+        "pass": true
+      }
+    ],
+    "wallMs": 1319.8000000044703,
+    "usage": {
+      "prompt_tokens": 60,
+      "completion_tokens": 128,
+      "total_tokens": 188,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "timings": {
+      "first_token_ms": 176.29999999701977,
+      "prompt_ms": 133.59999999403954,
+      "decode_ms": 1143.1000000014901,
+      "prompt_tokens_per_second": 449.101796427222,
+      "decode_tokens_per_second": 111.10139095427736
+    },
+    "wallMsPerToken": 10.310937500034925,
+    "decodeMsPerToken": 9.000787401586537,
+    "finish": "length",
+    "text": "Kyoto, often called the \"cradle of civilization,\" offers a unique experience when you arrive during its peak autumn season, known as *koyo* (autumn leaves). This time of year transforms the ancient city into a golden tapestry where traditional architecture meets vibrant foliage. To truly immerse yourself in this seasonal wonder, one must plan their seven-day journey with intention, balancing cultural immersion, culinary exploration, and breathtaking natural beauty.\n\n**Day 1: Arrival and First Impressions**\nUpon arriving at Kyoto's Kiyomura Temple, the city immediately awakens to its autumnal splendor. The morning begins with",
+    "outputHash": "bb54584f44e27381db92fd4250d8d2160c6dad3f30df5de26c0ad701e2949be3"
+  },
+  "logits": [
+    {
+      "count": 248070,
+      "maxError": 0,
+      "rmsError": 0,
+      "topA": 74482,
+      "topB": 74482,
+      "klNats": 0
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011420249938964844,
+      "rmsError": 0.0022360804567686503,
+      "topA": 2004,
+      "topB": 2004,
+      "klNats": 1.6171769965221496e-9
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01164555549621582,
+      "rmsError": 0.0022222800902553627,
+      "topA": 303,
+      "topB": 303,
+      "klNats": 3.9017798514985385e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.0103834867477417,
+      "rmsError": 0.0018394196285638294,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 0.0000017027797542146662
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009394645690917969,
+      "rmsError": 0.001855251869126315,
+      "topA": 2512,
+      "topB": 2512,
+      "klNats": 0.000001032511500613227
+    },
+    {
+      "count": 248070,
+      "maxError": 0.012180805206298828,
+      "rmsError": 0.0022902074732370037,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 1.8590247953062674e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011510133743286133,
+      "rmsError": 0.002307114607289,
+      "topA": 328,
+      "topB": 328,
+      "klNats": 0.000001356665620829442
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010225474834442139,
+      "rmsError": 0.002034507792355787,
+      "topA": 12365,
+      "topB": 12365,
+      "klNats": 0.0000028510290591872434
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013967037200927734,
+      "rmsError": 0.0024914002401744684,
+      "topA": 68934,
+      "topB": 68934,
+      "klNats": 3.6289071498617795e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010940853506326675,
+      "rmsError": 0.0021771994947209186,
+      "topA": 314,
+      "topB": 314,
+      "klNats": 9.001573653899512e-10
+    },
+    {
+      "count": 248070,
+      "maxError": 0.016730785369873047,
+      "rmsError": 0.003443643796746273,
+      "topA": 6124,
+      "topB": 6124,
+      "klNats": 0.0000044590401105955015
+    },
+    {
+      "count": 248070,
+      "maxError": 0.008821487426757812,
+      "rmsError": 0.0017583457830624364,
+      "topA": 1288,
+      "topB": 1288,
+      "klNats": 6.2589493156153e-8
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010358572006225586,
+      "rmsError": 0.0019451979984967734,
+      "topA": 5891,
+      "topB": 5891,
+      "klNats": 0.0000011092941853347357
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009500980377197266,
+      "rmsError": 0.0018402474250973088,
+      "topA": 264,
+      "topB": 264,
+      "klNats": 2.530181321109377e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009259343147277832,
+      "rmsError": 0.0018485449120574727,
+      "topA": 4752,
+      "topB": 4752,
+      "klNats": 0.000002267267136603552
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010736942291259766,
+      "rmsError": 0.002571397503921221,
+      "topA": 321,
+      "topB": 321,
+      "klNats": 0.000003154091469263374
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010230958461761475,
+      "rmsError": 0.0018694737226665808,
+      "topA": 948,
+      "topB": 948,
+      "klNats": 0.0000022070728181644225
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010772883892059326,
+      "rmsError": 0.0020121436736952668,
+      "topA": 488,
+      "topB": 488,
+      "klNats": 0.0000025207236573272004
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010318517684936523,
+      "rmsError": 0.0021841627125249083,
+      "topA": 16821,
+      "topB": 16821,
+      "klNats": 8.66186355572441e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01020669937133789,
+      "rmsError": 0.002087388750145344,
+      "topA": 2261,
+      "topB": 2261,
+      "klNats": 1.9349398014444422e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009466409683227539,
+      "rmsError": 0.0019071017215363066,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 6.441561532080967e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010048285126686096,
+      "rmsError": 0.002107807349645049,
+      "topA": 40297,
+      "topB": 40297,
+      "klNats": 0.0000018573423090713533
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013579010963439941,
+      "rmsError": 0.002489586896100614,
+      "topA": 40297,
+      "topB": 40297,
+      "klNats": 8.671547163057293e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01007533073425293,
+      "rmsError": 0.0019387291176025559,
+      "topA": 3098,
+      "topB": 3098,
+      "klNats": 0.000003953255884942258
+    },
+    {
+      "count": 248070,
+      "maxError": 0.012025833129882812,
+      "rmsError": 0.0021144768302048113,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 0.0000010030496377765995
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010205626487731934,
+      "rmsError": 0.0022871328875163845,
+      "topA": 3750,
+      "topB": 3750,
+      "klNats": 0.000004040219936750095
+    },
+    {
+      "count": 248070,
+      "maxError": 0.008642642758786678,
+      "rmsError": 0.001814036975820705,
+      "topA": 430,
+      "topB": 430,
+      "klNats": 5.20943392102747e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010322332382202148,
+      "rmsError": 0.002242291991679204,
+      "topA": 348,
+      "topB": 348,
+      "klNats": 0.0000011284829063909615
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013338088989257812,
+      "rmsError": 0.002669682022167617,
+      "topA": 74,
+      "topB": 74,
+      "klNats": 0.0000036362588132814655
+    },
+    {
+      "count": 248070,
+      "maxError": 0.016255617141723633,
+      "rmsError": 0.0031382904902466494,
+      "topA": 50618,
+      "topB": 50618,
+      "klNats": 9.225833615011838e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013335129246115685,
+      "rmsError": 0.002474919808006309,
+      "topA": 9,
+      "topB": 9,
+      "klNats": 3.8900043628512177e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.015357494354248047,
+      "rmsError": 0.0032380528717012125,
+      "topA": 318,
+      "topB": 318,
+      "klNats": 3.054294522352797e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.019918441772460938,
+      "rmsError": 0.0033792376726019804,
+      "topA": 2630,
+      "topB": 2630,
+      "klNats": 0.000008122585729743084
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01542198657989502,
+      "rmsError": 0.0031609381679078615,
+      "topA": 20715,
+      "topB": 20715,
+      "klNats": 2.7488804008400336e-9
+    },
+    {
+      "count": 248070,
+      "maxError": 0.015033245086669922,
+      "rmsError": 0.002971847556072647,
+      "topA": 10583,
+      "topB": 10583,
+      "klNats": 0.000007992349502326454
+    },
+    {
+      "count": 248070,
+      "maxError": 0.015632152557373047,
+      "rmsError": 0.00303063182516024,
+      "topA": 553,
+      "topB": 553,
+      "klNats": 6.267003199164688e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.0098419189453125,
+      "rmsError": 0.001729491463599633,
+      "topA": 1061,
+      "topB": 1061,
+      "klNats": 8.459478306181061e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011975288391113281,
+      "rmsError": 0.002637007963259231,
+      "topA": 4031,
+      "topB": 4031,
+      "klNats": 0.0000012209068017809271
+    },
+    {
+      "count": 248070,
+      "maxError": 0.0122833251953125,
+      "rmsError": 0.0024842653367932893,
+      "topA": 314,
+      "topB": 314,
+      "klNats": 6.231876437424875e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.014948368072509766,
+      "rmsError": 0.0025864263259417967,
+      "topA": 1007,
+      "topB": 1007,
+      "klNats": 3.210689720782505e-8
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009991765022277832,
+      "rmsError": 0.0019770098272360085,
+      "topA": 27545,
+      "topB": 27545,
+      "klNats": 2.887942912071015e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010886192321777344,
+      "rmsError": 0.002307973413314182,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 2.8270225716407017e-8
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01214534044265747,
+      "rmsError": 0.0022837415574011406,
+      "topA": 3177,
+      "topB": 3177,
+      "klNats": 0.0000022418696293197756
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01270914077758789,
+      "rmsError": 0.0022687613161762356,
+      "topA": 3177,
+      "topB": 3177,
+      "klNats": 5.868866514180957e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.012341499328613281,
+      "rmsError": 0.0026234943767430258,
+      "topA": 1083,
+      "topB": 1083,
+      "klNats": 3.797367545574858e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01305699348449707,
+      "rmsError": 0.002489115707951352,
+      "topA": 264,
+      "topB": 264,
+      "klNats": 1.5709152493352508e-8
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009999513626098633,
+      "rmsError": 0.002116136372056812,
+      "topA": 16473,
+      "topB": 16473,
+      "klNats": 0.000003233709817944061
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01220846176147461,
+      "rmsError": 0.002408227986393868,
+      "topA": 4467,
+      "topB": 4467,
+      "klNats": 3.731455734041007e-9
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01069784164428711,
+      "rmsError": 0.002158514289174438,
+      "topA": 314,
+      "topB": 314,
+      "klNats": 7.52669179358758e-9
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011704981327056885,
+      "rmsError": 0.002634226878251158,
+      "topA": 6414,
+      "topB": 6414,
+      "klNats": 0.000001727038480902254
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011705398559570312,
+      "rmsError": 0.0024489842937926954,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 5.643195776126268e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013311773538589478,
+      "rmsError": 0.0023241142477123835,
+      "topA": 92701,
+      "topB": 92701,
+      "klNats": 5.971912492365821e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011109590530395508,
+      "rmsError": 0.0021687808593705647,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 6.022573841474106e-8
+    },
+    {
+      "count": 248070,
+      "maxError": 0.015117168426513672,
+      "rmsError": 0.002722879516549348,
+      "topA": 321,
+      "topB": 321,
+      "klNats": 3.214148484580073e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010068416595458984,
+      "rmsError": 0.0021005139288190052,
+      "topA": 11613,
+      "topB": 11613,
+      "klNats": 0.0000013097910909835842
+    },
+    {
+      "count": 248070,
+      "maxError": 0.015617847442626953,
+      "rmsError": 0.0025056720638539994,
+      "topA": 265,
+      "topB": 265,
+      "klNats": 2.0419757551958894e-9
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011826276779174805,
+      "rmsError": 0.0023461874793262844,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 0.0000012218358715245913
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010582327842712402,
+      "rmsError": 0.0020948839306587897,
+      "topA": 1332,
+      "topB": 1332,
+      "klNats": 0.000001299489531079263
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009600639343261719,
+      "rmsError": 0.0018735237269614136,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 0.0000012418750526652263
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01076364517211914,
+      "rmsError": 0.002370145544518883,
+      "topA": 8153,
+      "topB": 8153,
+      "klNats": 0.0000028023861009212996
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010110966861248016,
+      "rmsError": 0.0020943785734368475,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 0.0000038074482521943545
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010864734649658203,
+      "rmsError": 0.0021947846666771813,
+      "topA": 22651,
+      "topB": 22651,
+      "klNats": 0.000004630889464370472
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011671006679534912,
+      "rmsError": 0.003287366646361166,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 1.6054318914108547e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010266304016113281,
+      "rmsError": 0.0021307329498017964,
+      "topA": 39029,
+      "topB": 39029,
+      "klNats": 6.458111247573855e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01126861572265625,
+      "rmsError": 0.0022860305840352395,
+      "topA": 314,
+      "topB": 314,
+      "klNats": 3.08109940987984e-9
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010461270809173584,
+      "rmsError": 0.001820149924047789,
+      "topA": 20230,
+      "topB": 20230,
+      "klNats": 0.0000015290820691462974
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009788751602172852,
+      "rmsError": 0.001950888681753562,
+      "topA": 10583,
+      "topB": 10583,
+      "klNats": 0.0000017338696762449375
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01145625114440918,
+      "rmsError": 0.0025241414464994187,
+      "topA": 1472,
+      "topB": 1472,
+      "klNats": 0.00000311677756931715
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011562168598175049,
+      "rmsError": 0.002098714135093132,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 5.124222639673747e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010857343673706055,
+      "rmsError": 0.0019424058883621327,
+      "topA": 51172,
+      "topB": 51172,
+      "klNats": 2.8804000603085836e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010278463363647461,
+      "rmsError": 0.0019320798594973888,
+      "topA": 2210,
+      "topB": 2210,
+      "klNats": 1.5562448327418893e-10
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009658217430114746,
+      "rmsError": 0.0020486543065603353,
+      "topA": 321,
+      "topB": 321,
+      "klNats": 5.563371682426794e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.00917583703994751,
+      "rmsError": 0.0019381197292482975,
+      "topA": 7413,
+      "topB": 7413,
+      "klNats": 6.837181929266996e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01394442468881607,
+      "rmsError": 0.002510736961181838,
+      "topA": 5672,
+      "topB": 5672,
+      "klNats": 3.097961037028611e-10
+    },
+    {
+      "count": 248070,
+      "maxError": 0.008515596389770508,
+      "rmsError": 0.0017849959316624587,
+      "topA": 303,
+      "topB": 303,
+      "klNats": 0.0000010303444395975666
+    },
+    {
+      "count": 248070,
+      "maxError": 0.014690399169921875,
+      "rmsError": 0.0024540206196089205,
+      "topA": 6324,
+      "topB": 6324,
+      "klNats": 0.0000020438190951740324
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010035768151283264,
+      "rmsError": 0.0020508650950733765,
+      "topA": 3098,
+      "topB": 3098,
+      "klNats": 0.000004751429957971891
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011176109313964844,
+      "rmsError": 0.002140415287425842,
+      "topA": 7225,
+      "topB": 7225,
+      "klNats": 0.0000016087951090474937
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010759592056274414,
+      "rmsError": 0.002534297664085905,
+      "topA": 264,
+      "topB": 264,
+      "klNats": 0.0000054034669688498346
+    },
+    {
+      "count": 248070,
+      "maxError": 0.014164209365844727,
+      "rmsError": 0.002125113226651309,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 4.643299676247714e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013365745544433594,
+      "rmsError": 0.0023959812817230994,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 0.0000012834673316984395
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010714784264564514,
+      "rmsError": 0.0020946491316704927,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 0.0000015003782691208698
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01303720474243164,
+      "rmsError": 0.0021123531576352607,
+      "topA": 369,
+      "topB": 369,
+      "klNats": 0.0000030102374701096706
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009719371795654297,
+      "rmsError": 0.0019773405399942114,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 0.000002040373363486423
+    },
+    {
+      "count": 248070,
+      "maxError": 0.012746214866638184,
+      "rmsError": 0.0026626286117984997,
+      "topA": 5983,
+      "topB": 5983,
+      "klNats": 0.0000026663569614766717
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013202428817749023,
+      "rmsError": 0.0025622276344826793,
+      "topA": 702,
+      "topB": 702,
+      "klNats": 4.383432074979963e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010998547077178955,
+      "rmsError": 0.0024951667195444774,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 1.6367743426229635e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.014144420623779297,
+      "rmsError": 0.0024495367547182375,
+      "topA": 39531,
+      "topB": 39531,
+      "klNats": 0.000006947854214798058
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010476112365722656,
+      "rmsError": 0.0020534313690332697,
+      "topA": 12077,
+      "topB": 12077,
+      "klNats": 3.262499869802909e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01116633415222168,
+      "rmsError": 0.0021756125585988273,
+      "topA": 11456,
+      "topB": 11456,
+      "klNats": 0.0000024474173313531085
+    },
+    {
+      "count": 248070,
+      "maxError": 0.014778494834899902,
+      "rmsError": 0.0039029871292812417,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 0.0000012711430002134046
+    },
+    {
+      "count": 248070,
+      "maxError": 0.00940084457397461,
+      "rmsError": 0.0018327510380822746,
+      "topA": 40297,
+      "topB": 40297,
+      "klNats": 3.575965591373994e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013357162475585938,
+      "rmsError": 0.0023232330632407916,
+      "topA": 5529,
+      "topB": 5529,
+      "klNats": 0.0000013506347519438291
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010606467723846436,
+      "rmsError": 0.0022296684578183585,
+      "topA": 264,
+      "topB": 264,
+      "klNats": 1.3138611446860695e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01107645034790039,
+      "rmsError": 0.0020299070119135444,
+      "topA": 4574,
+      "topB": 4574,
+      "klNats": 0.0000013912214508529901
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009405255317687988,
+      "rmsError": 0.002098484694709077,
+      "topA": 7915,
+      "topB": 7915,
+      "klNats": 0.0000015652482187952657
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009184718132019043,
+      "rmsError": 0.001949361503834673,
+      "topA": 314,
+      "topB": 314,
+      "klNats": 3.55751084343272e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.00997781753540039,
+      "rmsError": 0.0019283117180348094,
+      "topA": 7948,
+      "topB": 7948,
+      "klNats": 0.0000022063376315080777
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011769771575927734,
+      "rmsError": 0.00223413191023826,
+      "topA": 37728,
+      "topB": 37728,
+      "klNats": 0.000003829837794533299
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011754035949707031,
+      "rmsError": 0.002364965848215484,
+      "topA": 321,
+      "topB": 321,
+      "klNats": 8.240044877134956e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.012309670448303223,
+      "rmsError": 0.002069560759817685,
+      "topA": 40473,
+      "topB": 40473,
+      "klNats": 0.000002344256485975948
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011843681335449219,
+      "rmsError": 0.00224323743619471,
+      "topA": 3594,
+      "topB": 3594,
+      "klNats": 0.0000032606304550552873
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01034882664680481,
+      "rmsError": 0.0018920415517750839,
+      "topA": 421,
+      "topB": 421,
+      "klNats": 3.295781037089226e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013092517852783203,
+      "rmsError": 0.0021211508338903912,
+      "topA": 3520,
+      "topB": 3520,
+      "klNats": 0.0000013889887421044203
+    },
+    {
+      "count": 248070,
+      "maxError": 0.013850212097167969,
+      "rmsError": 0.0039613042708917835,
+      "topA": 279,
+      "topB": 279,
+      "klNats": 7.541539039631956e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.01370549201965332,
+      "rmsError": 0.0023495307762174617,
+      "topA": 2579,
+      "topB": 2579,
+      "klNats": 0.0000010555206131217547
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010068714618682861,
+      "rmsError": 0.0018768651005081876,
+      "topA": 17496,
+      "topB": 17496,
+      "klNats": 0.000001883917475792871
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011356562376022339,
+      "rmsError": 0.002086377944317542,
+      "topA": 13959,
+      "topB": 13959,
+      "klNats": 0.0000032374766091402933
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011144876480102539,
+      "rmsError": 0.0025670457386870954,
+      "topA": 2579,
+      "topB": 2579,
+      "klNats": 0.0000040428144283274035
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011297464370727539,
+      "rmsError": 0.002099761812671322,
+      "topA": 13282,
+      "topB": 13282,
+      "klNats": 0.0000029345233957213043
+    },
+    {
+      "count": 248070,
+      "maxError": 0.012597799301147461,
+      "rmsError": 0.002034485461639279,
+      "topA": 321,
+      "topB": 321,
+      "klNats": 9.025653507518895e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009252071380615234,
+      "rmsError": 0.00195321628068809,
+      "topA": 6977,
+      "topB": 6977,
+      "klNats": 0.000003011820394403699
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011922121047973633,
+      "rmsError": 0.0024337038761406125,
+      "topA": 13,
+      "topB": 13,
+      "klNats": 0.0000013451877934188717
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010339975357055664,
+      "rmsError": 0.002527917739208286,
+      "topA": 271,
+      "topB": 271,
+      "klNats": 0.0000014702871384268028
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010085344314575195,
+      "rmsError": 0.0018811443718783295,
+      "topA": 9149,
+      "topB": 9149,
+      "klNats": 0.000001907028515246473
+    },
+    {
+      "count": 248070,
+      "maxError": 0.010513782501220703,
+      "rmsError": 0.001929669415863418,
+      "topA": 24718,
+      "topB": 24718,
+      "klNats": 0.0000012678683156299017
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011462688446044922,
+      "rmsError": 0.0021145271300280137,
+      "topA": 323,
+      "topB": 323,
+      "klNats": 2.5850718108378323e-11
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009340524673461914,
+      "rmsError": 0.001897011909875882,
+      "topA": 5941,
+      "topB": 5941,
+      "klNats": 3.5096458013470064e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.02047872543334961,
+      "rmsError": 0.004808459175233097,
+      "topA": 303,
+      "topB": 303,
+      "klNats": 0.000001112310838655053
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009758949279785156,
+      "rmsError": 0.001908960136627965,
+      "topA": 411,
+      "topB": 411,
+      "klNats": 2.2018142517470974e-8
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009032249450683594,
+      "rmsError": 0.0018637045755565496,
+      "topA": 34613,
+      "topB": 34613,
+      "klNats": 0.0000013957790469096743
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009836196899414062,
+      "rmsError": 0.0018702262638431995,
+      "topA": 5596,
+      "topB": 5596,
+      "klNats": 0.0000060055093283823205
+    },
+    {
+      "count": 248070,
+      "maxError": 0.012711048126220703,
+      "rmsError": 0.00242969667222878,
+      "topA": 11,
+      "topB": 11,
+      "klNats": 0.0000016772015811950458
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009325504302978516,
+      "rmsError": 0.00187900275179077,
+      "topA": 799,
+      "topB": 799,
+      "klNats": 6.202859854778165e-7
+    },
+    {
+      "count": 248070,
+      "maxError": 0.014902114868164062,
+      "rmsError": 0.002646019145341742,
+      "topA": 1902,
+      "topB": 1902,
+      "klNats": 8.307805183315029e-8
+    },
+    {
+      "count": 248070,
+      "maxError": 0.011355042457580566,
+      "rmsError": 0.0017794818349532835,
+      "topA": 3019,
+      "topB": 3019,
+      "klNats": 0.0000012698330569916932
+    },
+    {
+      "count": 248070,
+      "maxError": 0.009881854057312012,
+      "rmsError": 0.0021217295003865214,
+      "topA": 264,
+      "topB": 264,
+      "klNats": 0.0000031286965039511137
+    },
+    {
+      "count": 248070,
+      "maxError": 0.0126953125,
+      "rmsError": 0.002107199438385683,
+      "topA": 7840,
+      "topB": 7840,
+      "klNats": 0.000002760858646114585
+    }
+  ],
+  "logitsPass": true,
+  "complete": true
+}

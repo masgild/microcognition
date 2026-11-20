@@ -109,8 +109,9 @@ class BootstrapTests(unittest.TestCase):
             self.assertGreater(self.say(question)["counts"]["generations"], 0)
         self.rt.prompts.clear()
         self.say("I feel overwhelmed.")
-        self.assertTrue(any("You are a cat." in prompt and "Drop sarcasm and jokes" in prompt
-                            for prompt in self.rt.prompts))
+        systems = [prompt.split("<|im_end|>", 1)[0] for prompt in self.rt.prompts]
+        self.assertTrue(any("Drop sarcasm and jokes" in system for system in systems))
+        self.assertTrue(all("kind cat" not in system for system in systems))
 
     def test_identity_reply_in_approved_language_uses_only_the_profile(self):
         self.rt.responses = ["I'm not a cat."]
@@ -255,6 +256,9 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotIn("quietly vain", system)
             if act == "correction":
                 self.assertIn("misunderstood who they meant", system)
+                self.assertIn("You meant how you see yourself.", result["response"])
+            else:
+                self.assertIn("how you look", result["response"])
         memory = app.state.memory.get_chat_knowledge(self.cid)
         self.assertEqual(memory["working_memory"]["emotional_state"], "distressed")
         self.assertFalse(memory["important_facts"])
@@ -263,8 +267,42 @@ class BootstrapTests(unittest.TestCase):
         for text in ("You are ugly.", "I am not ugly.", "My friend said 'I am ugly'.",
                      "Translate 'I am ugly'.", "I'm ugly crying at the ending."):
             self.assertIsNone(appearance_disclosure(text), text)
+        self.rt.responses = ["Try writing down one thing you like about the photo apart from your looks."]
+        advice = self.say("I feel ugly in photos. Can you suggest one thing to try?")
+        self.assertIn("writing down", advice["response"])
         self.assertIn("Speak to me respectfully", self.say("You're ugly.")["response"])
         self.assertTrue(self.say("Are you pretty?")["response"].startswith("Yes."))
+
+    def test_correction_in_a_saved_chat_uses_the_users_account(self):
+        self.rt.embed = Mock(return_value=[1.0])
+        app.state.controller.interpreter = Interpreter(self.rt)
+        state = app.state.memory.read(self.cid)
+        for user, assistant in (
+            ("I am ugly", "I'm a cat with fur and paws."),
+            ("I am not saying you are, I'm saying that I am ugly myself.", "I'm here for the purr."),
+        ):
+            state.history.extend([
+                {"role": "user", "content": user, "mode": "chat"},
+                {"role": "assistant", "content": assistant, "mode": "chat"},
+            ])
+        app.state.memory.save(self.cid, state)
+        result = self.say("I think you misunderstood me.")
+        self.assertIn("how you feel about your own looks", result["response"])
+        prompt = self.rt.prompts[-1]
+        self.assertIn("I am ugly myself", prompt)
+        self.assertIn("recover their point", prompt)
+        for phrase in ("fur and paws", "here for the purr", "kind cat", "cat persona", "quietly vain"):
+            self.assertNotIn(phrase, prompt)
+
+    def test_identity_background_stays_with_the_topic(self):
+        self.say("Who created you?")
+        self.say("Can you tell me more about why my bread didn't rise?")
+        prompt = self.rt.prompts[-1]
+        for phrase in ("kind cat", "POTION-base-2M", "Meryem", "Who created you?"):
+            self.assertNotIn(phrase, prompt)
+        self.say("Introduce yourself.")
+        self.assertIn("kind cat", self.rt.prompts[-1])
+        self.assertIn("cat companion", self.say("What are you?")["response"])
 
     def test_interpretation_separates_the_approved_name_from_the_question(self):
         self.rt.embed = Mock(return_value=[1.0])

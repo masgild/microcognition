@@ -106,6 +106,21 @@ def _preference_background(text: str) -> tuple[str, list[str] | None] | None:
     return None
 
 
+def background_followup(text: str, last_message: dict) -> bool:
+    """Carry an immediately preceding background answer into a related question."""
+    skill = last_message.get("skill")
+    if skill not in ("creator", "architecture"):
+        return False
+    return bool(re.search(
+        r"^\s*(?:(?:can|could) you )?(?:tell me more|elaborate|go on|what else|why is that|how so)"
+        r"(?: (?:about|on) (?:that|it|her|them))?[?!. ]*$"
+        r"|\b(?:the (?:first|second|third|last) one|those (?:models|people))\b"
+        + (r"|^\s*(?:what|why|how|who|where|did|does|is|was)\b[^.!?]*?\b(?:she|her|they|them)\b"
+           if skill == "creator" else r"|^\s*(?:what|how|why|does|did)\b[^.!?]*?\b(?:they|it|them)\b"),
+        text, re.I,
+    ))
+
+
 def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str, list[str] | None]:
     """Retrieve trusted facts about Micro independently of conversation memory."""
     fairness = "Treat people equally regardless of race, ethnicity, sex, or gender."
@@ -119,10 +134,16 @@ def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str
         rf"\b(?:{name}|your (?:adoptive )?(?:mom|mum|mother|parent|family|creator|maker)s?"
         r"|(?:made|built|designed|trained|tuned|created) you|your (?:origins?|backstory))\b", text, re.I,
     )
-    continuing = (last_message.get("mode") == "chat"
-                  and (last_message.get("skill") == "creator" or facts["Name"] in last_message.get("content", ""))
-                  and re.search(r"\b(?:she|her|they|them|more|why|that)\b", text, re.I))
-    include_people = bool(mentions_person or continuing)
+    continuing = background_followup(text, last_message)
+    include_people = bool(mentions_person or (continuing and last_message.get("skill") == "creator"))
+    about_design = re.search(
+        r"\b(?:your (?:[\w-]+ ){0,2}(?:models?|architecture|training|components?|design|creation|origins?)"
+        r"|(?:part|component) of you|(?:model|models|architecture) (?:do you|are you)"
+        r"|(?:how|where) (?:do|did) you (?:work|come (?:from|to exist))|how (?:are|were) you (?:built|made|trained)"
+        r"|who (?:put you together|brought you to life))\b", text, re.I,
+    )
+    if not (include_people or about_design or continuing):
+        return "", None
     subject = re.sub(r"\b(?:can|could|would|will) you\b", "", text, flags=re.I)
     about_micro = re.search(r"\b(?:you|your|yourself|micro(?:cognition)?|tu|toi|ton)\b", subject, re.I)
     asks_about_micro = about_micro and re.match(r"\s*(?:which|who|what|how|why|i wonder)\b", subject, re.I)
@@ -148,8 +169,7 @@ def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str
                 excerpts = [origin, f"{origin} {facts['Family']}"]
 
     context = (
-        "You are MicroCognition, a local AI with a cat persona. When asked how you work, "
-        "give the model's name and its job. Use this background only when relevant.\n"
+        "When asked how you work, give the model's name and its job. Use this background only when relevant.\n"
         + facts["Architecture"] + "\n" + fairness
     )
     if include_people:
@@ -359,17 +379,32 @@ _APPEARANCE_DISCLOSURE = re.compile(
     r"(?:i(?:'m| am| feel| look)|i(?:'m| am) feeling|am i|do i look) (?:really |so |very )?(?:ugly|hideous|unattractive)"
     r"|i (?:don't|do not) (?:feel|look) (?:pretty|attractive|beautiful)"
     r"|i hate (?:my (?:looks|appearance)|(?:how|the way) i look))"
-    r"(?=$|[.,!?;]|\s+(?:myself|today|lately|sometimes|in|when|because|and|but)\b)"
+    r"(?: myself)?(?: (?:today|lately|sometimes))?"
+    r"(?=$|[.,!?;]|\s+(?:in|when|because|and|but)\b)"
 )
 
 
-def appearance_disclosure(text: str) -> Literal["disclosure", "correction"] | None:
+def appearance_disclosure(
+    text: str, *, standalone_statement: bool = False
+) -> Literal["disclosure", "correction"] | None:
     """Identify the speaker's own negative self-image, including explicit clarifications."""
     normalized = " ".join(text.casefold().replace("’", "'").split())
-    match = _APPEARANCE_DISCLOSURE.match(normalized)
+    if standalone_statement:
+        if normalized.startswith(("am i ", "do i ", "do you ")):
+            return None
+        match = _APPEARANCE_DISCLOSURE.fullmatch(normalized.rstrip(" .!"))
+    else:
+        match = _APPEARANCE_DISCLOSURE.match(normalized)
     if match:
         return "correction" if match["correction"] else "disclosure"
     return None
+
+
+def is_bare_correction(text: str) -> bool:
+    return bool(re.fullmatch(
+        r"\s*(?:(?:no|actually)[, ]+)?(?:i think )?(?:you misunderstood(?: me)?|"
+        r"that(?:['’]s| is) not what i meant|you missed my point)[.! ]*", text, re.I,
+    ))
 
 
 def detect_emotional_state(text: str) -> EmotionalState:
