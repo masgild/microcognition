@@ -1,6 +1,6 @@
 # Packed INT2 browser inference
 
-The default browser profile runs Qwen3.5-0.8B, POTION-base-2M and MS MARCO TinyBERT-L2-v2 using the same weights on WebGPU and WebGL 2. Each model loads on first use. WebGPU has priority. Use `?gpu=webgl` to force the fallback, `?weights=original` for the original Q4/FP32 models, and `?weights=int2-v1` for the first packed release.
+The default browser profile runs Qwen3.5-0.8B, POTION-base-2M and MS MARCO TinyBERT-L2-v2 using the same weights on WebGPU and WebGL 2. The landing page prepares all three models before opening the workspaces. WebGPU has priority. Use `?gpu=webgl` to force the fallback, `?weights=original` for the original Q4/FP32 models, and `?weights=int2-v1` for the first packed release.
 
 ## Weights and pruning
 

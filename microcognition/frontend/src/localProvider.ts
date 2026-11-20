@@ -128,6 +128,7 @@ export type Run = {
 };
 export type Settings = Record<string, number | null>;
 export type Metadata = {
+  ready: boolean;
   models: Record<string, { checkpoint: string }>;
   load_ms: number;
   defaults: Settings;
@@ -135,7 +136,7 @@ export type Metadata = {
 };
 
 export interface InferenceProvider {
-  status(): Promise<Metadata>;
+  status(signal?: AbortSignal): Promise<Metadata>;
   history(id: string): Promise<Dialogue>;
   clear(id: string): Promise<unknown>;
   extractPdf(
@@ -215,7 +216,7 @@ export function localProvider(base: string): InferenceProvider {
     return response.json();
   };
   return {
-    status: () => request("api/status"),
+    status: signal => request("api/status", {signal}),
     history: (id) => request("api/conversations/" + id),
     clear: (id) => request("api/conversations/" + id, { method: "DELETE" }),
     extractPdf: (file, signal) =>

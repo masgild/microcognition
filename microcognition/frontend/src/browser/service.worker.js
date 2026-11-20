@@ -1,4 +1,4 @@
-import { canSuspendPython } from "./bridge";
+import { canSuspendPython, requireInferenceBridge } from "./bridge";
 
 // The web lock covers restore, execution and commit across every tab on this site.
 let python;
@@ -23,9 +23,7 @@ self.model_call = (json) => {
       self.postMessage({ type: "model", id: activeId, json, port: port2 }, [port2]);
     });
   }
-  if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
-    throw new Error("On-device inference needs WebAssembly promise integration or an isolated tab in this browser. Open the app directly in a current browser.");
-  }
+  requireInferenceBridge();
   const shared = new SharedArrayBuffer(8 + 1024 * 1024);
   const state = new Int32Array(shared, 0, 2);
   self.postMessage({ type: "model", id: activeId, json, shared });

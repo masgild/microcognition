@@ -18,7 +18,7 @@ worker.addEventListener("message", ({data}) => {
 const engine = new WebGLLM({worker, webgpu: preferWebGPU ? "auto" : false, contextLength: 4096});
 let tokenizer: Promise<Tokenizer> | undefined;
 
-function vocabulary() {
+export function vocabulary() {
   async function file(name: string) {
     const r = await fetch("https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/main/" + name);
     if (!r.ok) throw new Error("Unable to load the Qwen tokenizer.");
@@ -39,7 +39,11 @@ export type ModelCall = {
 
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
   await engine.loadModel(model, { signal, onProgress(p) {
-    progress(`${p.phase === "download" ? (packedWeights ? `Downloading INT2 Qwen (${Math.round(packedProfiles[packedVersion].bytes / 1e6)} MB)` : "Downloading Qwen (507 MB)") : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
+    if (p.phase === "download") {
+      const mb = Math.round((p.loadedBytes ?? 0) / 1e6);
+      const size = Math.round((packedWeights ? packedProfiles[packedVersion].bytes : 507154688) / 1e6);
+      progress(mb ? `Downloading model files · ${mb} MB` : `Loading Qwen · ${size} MB`);
+    } else progress("Preparing Qwen…");
   } });
   return device;
 }

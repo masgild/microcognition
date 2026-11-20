@@ -1,7 +1,13 @@
-import { canSuspendPython } from "./bridge";
+import { canSuspendPython, requireInferenceBridge } from "./bridge";
 
-// Finish before mounting React: never reload after someone starts typing.
+// Finish before enabling the workspaces so a compatibility reload cannot interrupt user input.
 export async function prepareIsolation(): Promise<boolean> {
+  if (await tryIsolationReload()) return true;
+  requireInferenceBridge();
+  return false;
+}
+
+async function tryIsolationReload(): Promise<boolean> {
   if (canSuspendPython || globalThis.crossOriginIsolated) return false;
   if (!globalThis.isSecureContext || !navigator.serviceWorker) return false;
   const url = new URL(`${import.meta.env.BASE_URL}pages-worker.js`, document.baseURI);
@@ -42,7 +48,7 @@ export async function prepareIsolation(): Promise<boolean> {
       return true;
     }
   } catch {
-    // The browser workspace reports isolation errors when a tool is opened.
+    // Check the available inference bridge after the registration attempt.
   } finally {
     finished = true;
     clearTimeout(timer);

@@ -57,17 +57,13 @@ try {
       };
     });
   }
-  if (mode === "low") await limit();
-  await page.goto(url);
-  const button = name => page.getByRole("button", {name, exact: true});
-  const message = page.getByLabel("Message", {exact:true});
-  await button("Chat").click();
-  await page.getByText("GPU · on device", {exact:true}).waitFor();
   if (mode === "low") {
+    await limit();
+    await page.goto(new URL("favicon.svg", url).href);
     // Reopen a site with an unfinished checkpoint from the previous release.
-    await page.evaluate(async () => {
+    await page.evaluate(async appUrl => {
       const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("webgl-models", {create:true});
-      const repo = new URL("int2-v2", document.baseURI).href;
+      const repo = new URL("int2-v2", appUrl).href;
       const key = (repo + "@main/qwen.gguf").replace(/[^\w.@-]+/g, "_");
       const partial = await (await dir.getFileHandle(key, {create:true})).createWritable();
       await partial.truncate(32 * 1024 ** 2);
@@ -75,8 +71,24 @@ try {
       const etag = await (await dir.getFileHandle(key + ".etag", {create:true})).createWritable();
       await etag.write('"old-version"');
       await etag.close();
-    });
+    }, url);
   }
+  const encodersRequested = new Set();
+  page.on("request", request => {
+    const asset = new URL(request.url()).pathname.split("/").pop();
+    if (asset.endsWith(".mci")) encodersRequested.add(asset);
+  });
+  await page.goto(url);
+  const button = name => page.getByRole("button", {name, exact: true});
+  const message = page.getByLabel("Message", {exact:true});
+  const startupAlert = page.getByRole("alert").first();
+  await Promise.race([button("Chat").waitFor(), startupAlert.waitFor().then(async () => {
+    throw Error(await startupAlert.innerText());
+  })]);
+  assert.deepEqual([...encodersRequested].sort(), ["potion.mci", "tinybert.mci"]);
+  if (!useFirefox) assert.ok(weightRequests >= 1);
+  await button("Chat").click();
+  await page.getByText("GPU · on device", {exact:true}).waitFor();
   await message.fill("What is the capital of France? Answer in one word.");
   await button("Send").click();
   const answer = page.getByRole("article").last().getByText(/Paris/i);
@@ -92,21 +104,21 @@ try {
       if (name.includes("qwen.gguf")) entries.push([name, (await h.getFile()).size]);
     return entries;
   });
-  if (!useFirefox) assert.ok(weightRequests >= 1);
   assert.ok(files.some(([name]) => name.endsWith("qwen.gguf")));
   if (mode === "normal") {
     assert.ok(files.some(([name, size]) => name.endsWith("qwen.gguf") && size === 394070704));
     assert.ok(files.some(([name]) => name.endsWith(".done")));
   } else assert.ok(files.every(([name, bytes]) => !name.endsWith(".done") && bytes < 1024), JSON.stringify(files));
+  const requestsBeforeReload = weightRequests;
   await page.reload();
   await button("Chat").click();
   await answer.waitFor();
   if (mode === "normal") {
-    const before = weightRequests;
+    assert.equal(weightRequests, requestsBeforeReload);
     await message.fill("What is 2 + 2? Answer with one digit.");
     await button("Send").click();
     await page.getByRole("article").nth(3).getByText("Micro", {exact:true}).waitFor();
-    assert.equal(weightRequests, before);
+    assert.equal(weightRequests, requestsBeforeReload);
   }
   console.log(JSON.stringify({mode, quota:actualQuota, usage, weightRequests, files}));
 } finally {

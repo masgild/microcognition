@@ -24,6 +24,15 @@ const mime = {
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   const file = resolve(dist, path.slice(prefix.length) || "index.html");
+  // Hold the model step at the test server, including browser module preloads.
+  if (path.startsWith(prefix + "assets/preloadModels-") && path.endsWith(".js")) {
+    res.writeHead(200, {"Content-Type": "text/javascript"});
+    res.end(`export default async function preload(signal, report) {
+      report("Preparing test models");
+      await new Promise(resolve => { window.finishModelLoad = resolve; });
+    }`);
+    return;
+  }
   if (path.startsWith(prefix) && file.startsWith(resolve(dist) + sep)) {
     try {
       const data = await readFile(file);
@@ -46,8 +55,20 @@ async function checkBrowserWorkspace(browser, url) {
   // A fresh Pages visitor has no backend address. Exercise Python and SQLite
   // over the browser transport without downloading the generator weights in CI.
   await local.addInitScript(() => sessionStorage.setItem("mc-pages-isolation:/microcognition/pages-worker.js", "pending"));
-  await local.goto(url);
   const button = name => local.getByRole("button", {name, exact: true});
+  async function finishLoading() {
+    const alert = local.getByRole("alert");
+    await Promise.race([
+      local.getByRole("status").filter({hasText:"Preparing test models"}).waitFor(),
+      alert.waitFor().then(async () => { throw Error(await alert.innerText()); }),
+    ]);
+    for (const name of tools) assert.equal(await button(name).count(), 0);
+    await local.emulateMedia({reducedMotion:"reduce"});
+    assert.equal(await local.locator(".home-loading-track").evaluate(el => getComputedStyle(el, "::after").animationName), "none");
+    await local.evaluate(() => window.finishModelLoad());
+  }
+  await local.goto(url);
+  await finishLoading();
   await button("Chat").click();
   await local.getByText("GPU · on device", {exact: true}).waitFor();
   await button("Back").click();
@@ -57,6 +78,7 @@ async function checkBrowserWorkspace(browser, url) {
   await button("Save goal").click();
   await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
   await local.reload();
+  await finishLoading();
   await button("Help Me Set Goals").click();
   await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
   assert.equal(await local.evaluate(() => crossOriginIsolated), false);
@@ -75,9 +97,9 @@ async function checkChromium(browser, url) {
     console.error("Browser error:", e.message);
   });
   page.on("request", (r) => assets.push(r.url()));
-  // The landing page stays separate from inference and tool configuration.
+  let serviceOnline = false;
   await page.route("**/api/status", (route) =>
-    route.fulfill({ status: 503, body: "offline" }),
+    serviceOnline ? route.fulfill({json: {ready:true, defaults:{}, policies:{}}}) : route.fulfill({status:503, body:"offline"}),
   );
   const home = async () => {
     await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -85,7 +107,14 @@ async function checkChromium(browser, url) {
     assert.equal(await page.getByRole("heading", { name: "MicroCognition", exact: true }).isVisible(), true);
   };
   for (const suffix of ["", "?provider=browser", "?provider=local"]) {
+    serviceOnline = false;
     await page.goto(url + suffix);
+    await page.getByRole("alert").waitFor();
+    for (const name of tools) assert.equal(await page.getByRole("button", {name, exact:true}).count(), 0);
+    serviceOnline = true;
+    await page.getByRole("button", {name:"Retry"}).click();
+    await page.getByRole("button", {name:"Chat", exact:true}).waitFor();
+    serviceOnline = false;
     await page.getByRole("heading", { name: "MicroCognition", exact: true }).waitFor();
     assert.equal(await page.getByRole("button").count(), tools.length);
     for (const name of tools)
@@ -155,7 +184,7 @@ async function checkChromium(browser, url) {
     mode, role: "assistant", content: "A paragraph of generated text.\n\n".repeat(100),
   }));
   await page.route("**/api/status", (route) => route.fulfill({ json: {
-    defaults: {}, policies: Object.fromEntries(history.map(({ mode }) => [mode, { temperature: 0.5, max_tokens: 256 }])),
+    ready: true, defaults: {}, policies: Object.fromEntries(history.map(({ mode }) => [mode, { temperature: 0.5, max_tokens: 256 }])),
   } }));
   await page.route("**/api/conversations/*", (route) => route.fulfill({ json: { history } }));
   await page.goto(url);

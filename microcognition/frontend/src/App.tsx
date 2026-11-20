@@ -14,6 +14,7 @@ import type { Mode } from "./workspace";
 
 import { GoalWorkspace } from "./GoalWorkspace";
 import { backendAddress } from "./goalClient";
+import { ModelGate } from "./ModelGate";
 import { BinaryLogo } from "./BinaryLogo";
 import { DatasetWorkspace } from "./DatasetWorkspace";
 import { TaskForm } from "./TaskForm";
@@ -47,6 +48,11 @@ const labels: Record<string, string> = {
 };
 
 export default function App() {
+  const [endpoint, setEndpoint] = useState(backendAddress);
+  function connect(address: string) {
+    sessionStorage.setItem("mc-inference-origin", address);
+    setEndpoint(address);
+  }
   const [home, setHome] = useState(true);
   const [goals, setGoals] = useState(false);
   const [visited, setVisited] = useState(false);
@@ -70,30 +76,34 @@ export default function App() {
       <main className="home" aria-label="Workspace" hidden={!home}>
         <div className="home-content">
           <BinaryLogo />
-          <div className="home-modes" ref={homeButtons}>
-            {modes.map((item) => (
-              <button
-                key={item}
-                className={`mode-button mode-${item}`}
-                onClick={() => openMode(item)}
-              >
-                <ModeIcon mode={item} size={12} pixel />
-                <span>{MODE_LABELS[item]}</span>
+          <ModelGate key={endpoint} endpoint={endpoint} active={home} onConnect={connect}>
+            <div className="home-modes" ref={homeButtons}>
+              {modes.map((item) => (
+                <button
+                  key={item}
+                  className={`mode-button mode-${item}`}
+                  onClick={() => openMode(item)}
+                >
+                  <ModeIcon mode={item} size={12} pixel />
+                  <span>{MODE_LABELS[item]}</span>
+                </button>
+              ))}
+              <button className="mode-button" onClick={() => { setGoals(true); setHome(false); }}>
+                <span>Help Me Set Goals</span>
               </button>
-            ))}
-            <button className="mode-button" onClick={() => { setGoals(true); setHome(false); }}>
-              <span>Help Me Set Goals</span>
-            </button>
-          </div>
+            </div>
+          </ModelGate>
         </div>
       </main>
       {goals && <GoalWorkspace onBack={returnHome} />}
-      {visited && <ToolWorkspace mode={mode} hidden={home || goals} onBack={returnHome} />}
+      {visited && <ToolWorkspace endpoint={endpoint} onConnect={connect} mode={mode} hidden={home || goals} onBack={returnHome} />}
     </>
   );
 }
 
-function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; onBack: () => void }) {
+function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
+  mode: Mode; hidden: boolean; onBack: () => void; endpoint: string; onConnect: (address: string) => void;
+}) {
   const [id] = useState(conversationId);
   const [legacyChats] = useState(() => readChats().chats);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -107,8 +117,8 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
   }
 
   const [focused, setFocused] = useState(false);
-  const [address, setAddress] = useState(backendAddress);
-  const [endpoint, setEndpoint] = useState(address);
+  const [address, setAddress] = useState(endpoint);
+  useEffect(() => setAddress(endpoint), [endpoint]);
   const [browserProgress, setBrowserProgress] = useState("");
   useEffect(() => {
     const update = (e: Event) => setBrowserProgress((e as CustomEvent<string>).detail);
@@ -519,12 +529,11 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                sessionStorage.setItem("mc-inference-origin", address);
                 if (address !== endpoint) {
                   setHistory([]);
                   setRun(null);
                 }
-                setEndpoint(address);
+                onConnect(address);
                 setAttempt((a) => a + 1);
               }}
             >
@@ -538,7 +547,7 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
                 />
               </label>
               <button disabled={busy}>Connect</button>
-              {!endpoint && <p>First generation downloads Qwen3.5-0.8B (507 MB) to this browser. Enter a service URL to use FastAPI.</p>}
+              {!endpoint && <p>Leave empty to use the models on this device.</p>}
             </form>
             {meta && (
               <fieldset disabled={busy} className="control-settings">
