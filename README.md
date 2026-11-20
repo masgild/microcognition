@@ -10,7 +10,7 @@ Use Node.js 22 with npm and Python 3. From the repository root run:
 ./run.sh
 ```
 
-Open **http://127.0.0.1:8100/**. The script installs frontend dependencies if needed, builds the same artifact as Pages, and serves it on localhost. Set `MICROCOGNITION_PORT` to change the port. The first generation downloads Qwen3.5-2B Q4_0 (1.21 GB). Each origin has its own model cache and SQLite workspace. Developer inspection shows the model, device and measured timings for a turn.
+Open **http://127.0.0.1:8100/**. The script installs frontend dependencies if needed, builds the same artifact as Pages, and serves it on localhost. Set `MICROCOGNITION_PORT` to change the port. The first generation downloads Qwen3.5-0.8B Q4_0 (507 MB). Each origin has its own model cache and SQLite workspace. Developer inspection shows the model, device and measured timings for a turn.
 
 The optional CPU service remains available with `./run.sh --native`. It uses Python 3.11, llama.cpp and ONNX Runtime. Its first setup fetches the pinned native checkpoints and may require CMake and a C/C++ toolchain. To use its existing `.cache/conversations.sqlite` database, enter the service URL in **Settings → Inference backend**.
 
@@ -65,7 +65,7 @@ Analyze can match questions to a small offline reference collection. The bundled
 
 ## Run the same app on GitHub Pages
 
-Choose **GitHub Actions** in the repository’s Pages settings and run the [Pages workflow](.github/workflows/deploy-pages.yml). With the backend address empty, Chat, Write emails, Analyze, Create dataset, and Help Me Set Goals run on the visitor’s device. The first generation downloads the 1.21 GB Qwen3.5-2B Q4_0 checkpoint. Later visits reuse the browser’s model cache. The browser needs WebGL 2 with floating-point render targets, an 8192-pixel maximum texture size, and writable browser storage. Browsers with WebAssembly JavaScript promise integration can run Chat with service workers disabled. Older browsers use the isolated-worker compatibility path.
+Choose **GitHub Actions** in the repository’s Pages settings and run the [Pages workflow](.github/workflows/deploy-pages.yml). With the backend address empty, Chat, Write emails, Analyze, Create dataset, and Help Me Set Goals run on the visitor’s device. The first generation downloads the 507 MB Qwen3.5-0.8B Q4_0 checkpoint. Later visits reuse the browser’s model cache. The browser needs WebGL 2 with floating-point render targets, an 8192-pixel maximum texture size, and writable browser storage. Browsers with WebAssembly JavaScript promise integration can run Chat with service workers disabled. Older browsers use the isolated-worker compatibility path.
 
 The Pages build runs the existing Python controllers, validation, and FastAPI routes in a Pyodide worker. Qwen generation, POTION embeddings, and TinyBERT ranking use WebGL. Browser SQLite stores conversations, goals, and dataset jobs on the site’s origin. An open tab can process workspace reminders. Telegram delivery and reminders while the site is closed require the native service. The local launcher serves this same bundle at the root path.
 

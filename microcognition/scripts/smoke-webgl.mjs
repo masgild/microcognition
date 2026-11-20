@@ -43,7 +43,7 @@ try {
   await check(page.getByRole("article").last().getByText(/Paris/i), 600_000);
   await button("Settings").click();
   await button("Developer inspection").click();
-  await check(page.locator("dialog pre").filter({hasText: /"device": "WebGL 2"/}));
+  await check(page.locator("dialog pre").filter({hasText: /"device": "WebGL 2"/}).filter({hasText: "unsloth/Qwen3.5-0.8B-GGUF"}));
   await button("Close").click();
   console.log("Chat generated Paris and reported WebGL token counts in Developer inspection.");
   await button("Back").click();

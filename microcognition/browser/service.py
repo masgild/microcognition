@@ -14,13 +14,13 @@ from pyodide.ffi import run_sync
 from backend.models.runtime import InferenceStopped, MODEL_CONFIG, ROOT
 from backend.goals.reminders import tick
 
-MODEL_CONFIG["shared"].update(checkpoint="unsloth/Qwen3.5-2B-GGUF", artifact="Qwen3.5-2B-Q4_0.gguf", backend="WebGL 2")
+MODEL_CONFIG["shared"].update(checkpoint="unsloth/Qwen3.5-0.8B-GGUF", artifact="Qwen3.5-0.8B-Q4_0.gguf", backend="WebGL 2")
 MODEL_CONFIG["shared"].pop("revision", None)
 MODEL_CONFIG["evaluator"].update(artifact="model.safetensors", backend="WebGL 2")
 MODEL_CONFIG["interpreter"]["backend"] = "WebGL 2"
 # Adapt the packaged default in the virtual filesystem before any profile is read.
 soul = ROOT / "configs/SOUL.md"
-soul.write_text(soul.read_text().replace("Qwen3-1.7B (Q4_K_M)", "Qwen3.5-2B (Q4_0, WebGL 2)"))
+soul.write_text(soul.read_text().replace("Qwen3-1.7B (Q4_K_M)", "Qwen3.5-0.8B (Q4_0, WebGL 2)"))
 from backend import main
 from backend.components import tool_registry
 

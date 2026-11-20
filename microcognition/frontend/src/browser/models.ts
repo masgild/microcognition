@@ -2,13 +2,13 @@ import { WebGLLM, type ChatCompletionMessageParam } from "webgllm";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
-const model = "unsloth/Qwen3.5-2B-GGUF";
+const model = "unsloth/Qwen3.5-0.8B-GGUF";
 const engine = new WebGLLM({ webgpu: false, contextLength: 4096 });
 let tokenizer: Promise<Tokenizer> | undefined;
 
 function vocabulary() {
   async function file(name: string) {
-    const r = await fetch("https://huggingface.co/Qwen/Qwen3.5-2B/resolve/main/" + name);
+    const r = await fetch("https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/main/" + name);
     if (!r.ok) throw new Error("Unable to load the Qwen tokenizer.");
     return r.json();
   }
@@ -28,7 +28,7 @@ export type ModelCall = {
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
   if (!WebGLLM.isSupported()) throw new Error("Enable WebGL 2 with floating-point textures to run the browser model.");
   await engine.loadModel(model, { signal, onProgress(p) {
-    progress(`${p.phase === "download" ? "Downloading Qwen (1.21 GB)" : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
+    progress(`${p.phase === "download" ? "Downloading Qwen (507 MB)" : "Loading Qwen"} · ${Math.round(p.progress * 100)}%`);
   } });
 }
 
@@ -55,7 +55,9 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   const start = performance.now();
   try {
     signal.throwIfAborted();
-    const params = {model, messages, max_tokens: call.max_tokens, temperature: call.temperature,
+    // The Hub checkpoint has no generation_config.json. Carry over the WebGL Qwen sampling defaults.
+    const params = {top_k: 20, top_p: call.think ? 0.95 : 1, presence_penalty: call.think ? 1.5 : 2,
+      min_p: 0, repetition_penalty: 1, model, messages, max_tokens: call.max_tokens, temperature: call.temperature,
       seed: call.seed, reasoning: call.think ? {effort: "low" as const, max_tokens: Math.min(96, Math.floor(call.max_tokens / 2))} : {effort: "none" as const}};
     // Validate a direct answer first. Masking the entire Qwen vocabulary at every
     // token is costly on WebGL, especially for a union of planning schemas.

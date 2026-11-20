@@ -538,7 +538,7 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
                 />
               </label>
               <button disabled={busy}>Connect</button>
-              {!endpoint && <p>First generation downloads Qwen3.5-2B (1.21 GB) to this browser. Enter a service URL to use FastAPI.</p>}
+              {!endpoint && <p>First generation downloads Qwen3.5-0.8B (507 MB) to this browser. Enter a service URL to use FastAPI.</p>}
             </form>
             {meta && (
               <fieldset disabled={busy} className="control-settings">

@@ -44,7 +44,7 @@ async function checkBrowserWorkspace(browser, url) {
   const local = await browser.newPage({serviceWorkers: "block"});
   local.setDefaultTimeout(90000);
   // A fresh Pages visitor has no backend address. Exercise Python and SQLite
-  // over the browser transport without downloading the 1.21 GB generator in CI.
+  // over the browser transport without downloading the 507 MB generator in CI.
   await local.addInitScript(() => sessionStorage.setItem("mc-pages-isolation:/microcognition/pages-worker.js", "pending"));
   await local.goto(url);
   const button = name => local.getByRole("button", {name, exact: true});
