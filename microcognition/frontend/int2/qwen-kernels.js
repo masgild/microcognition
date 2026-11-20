@@ -1,4 +1,4 @@
-import {permutationCodes} from "./format.js";
+import { permutationCodes } from "./format.js";
 
 // webgllm compiles the same fragment source to GLSL ES 3 or WGSL compute.
 // Each weight fetch serves four output rows. Each palette fetch serves one group of four or eight weights.
@@ -19,7 +19,7 @@ vec4 tableOf(uint w) { return texelFetch(uS, ivec2(int(w >> 16u), 0), 0); }
 `;
 
 // Four permutation bytes per literal, so decoding needs no additional texture read.
-const packedPermutations = Array.from({length: 6}, (_, i) =>
+const packedPermutations = Array.from({ length: 6 }, (_, i) =>
   permutationCodes.slice(i * 4, i * 4 + 4).reduce((word, byte, j) => word | (byte << (8 * j)), 0) >>> 0);
 const quartetLookup = `
 vec4 quartet(uint w, int part) {
@@ -38,7 +38,7 @@ export function kernel(header, mode, w = {}) {
   const parts = quartet && mode !== "embed" ? w.bounds.length : 0;
   const key = [mode, quartet, parts].join("/");
   if (shaders.has(key)) return shaders.get(key);
-  const boundaries = Array.from({length:parts}, (_, i) => `(g >= uBound${i} ? 1 : 0)`);
+  const boundaries = Array.from({ length: parts }, (_, i) => `(g >= uBound${i} ? 1 : 0)`);
   const base = boundaries.join(" + ") || "0";
   let body;
   if (mode === "embed") {
@@ -50,7 +50,7 @@ void main() {
   int row = int(texelFetch(uIds, ivec2(0, int(gl_FragCoord.y)), 0).x);
   uint w = comp(codes(row / 4, x / 2), row & 3);
   ${quartet ? `o = quartet(w >> uint((x & 1) * 16), 0);` :
-    "o = four(tableOf(w), w >> uint((x & 1) * 8));"}
+        "o = four(tableOf(w), w >> uint((x & 1) * 8));"}
 }`;
   } else {
     const pair = mode === "pair";
@@ -67,7 +67,7 @@ out ${pair ? "uvec4" : "vec4"} o;
 ${boundaries.map((_, i) => `uniform int uBound${i};`).join("\n")}
 float weighted(uint w, vec4 lo, vec4 hi, int base) {
   ${quartet ? `return dot(lo, quartet(w, base)) + dot(hi, quartet(w >> 16u, base));` :
-    "vec4 p = tableOf(w); return dot(lo, four(p, w)) + dot(hi, four(p, w >> 8u));"}
+        "vec4 p = tableOf(w); return dot(lo, four(p, w)) + dot(hi, four(p, w >> 8u));"}
 }
 vec4 projectRow(int g, int row, int first, int last) {
   int base = ${base};
@@ -88,8 +88,8 @@ void main() {
   ${head ? `int g = (y % uLogitRows) * uOutWidth + x;
   if (g >= uGroups) { o = vec4(0.0); return; }
   o = projectRow(g, y / uLogitRows, 0, uStride);`
-    : pair ? `o = packH2(projectRow(x, y * 2, 0, uStride), projectRow(x, y * 2 + 1, 0, uStride));`
-    : `int start = (y % uSlices) * uSpan;
+        : pair ? `o = packH2(projectRow(x, y * 2, 0, uStride), projectRow(x, y * 2 + 1, 0, uStride));`
+          : `int start = (y % uSlices) * uSpan;
   o = projectRow(x - uX0, y / uSlices, start, min(uStride, start + uSpan));`}
 }`;
   }
@@ -105,18 +105,22 @@ export function draw(engine, header, mode, w, a, out, rows, x = 0, maxSlices = 1
   const pass = {
     name: head ? "head" : "matmul",
     program: engine.gpu.program(kernel(header, mode, w)),
-    inputs: {uA: a, uW: w.quants, uS: w.scales},
-    uniforms: {...Object.fromEntries((w.group === 4 ? w.bounds : []).map((end, i) => ["uBound" + i, {int:end}])),
-      uWidth: {int: w.quants.width}, uStride: {int: stride}, uGroups: {int: w.groups},
-      uX0: {int: x}, uSlices: {int: slices}, uSpan: {int: Math.ceil(stride / slices)},
-      uLogitRows: {int: engine.logitRows}, uOutWidth: {int: out.width}},
+    inputs: { uA: a, uW: w.quants, uS: w.scales },
+    uniforms: {
+      ...Object.fromEntries((w.group === 4 ? w.bounds : []).map((end, i) => ["uBound" + i, { int: end }])),
+      uWidth: { int: w.quants.width }, uStride: { int: stride }, uGroups: { int: w.groups },
+      uX0: { int: x }, uSlices: { int: slices }, uSpan: { int: Math.ceil(stride / slices) },
+      uLogitRows: { int: engine.logitRows }, uOutWidth: { int: out.width }
+    },
     output: out,
-    rect: {x, y: 0, width: head ? out.width : w.groups,
-      height: head ? engine.logitRows * rows : pair ? Math.ceil(rows / 2) : rows * slices}
+    rect: {
+      x, y: 0, width: head ? out.width : w.groups,
+      height: head ? engine.logitRows * rows : pair ? Math.ceil(rows / 2) : rows * slices
+    }
   };
   if (pair) {
-    engine.slicing.set(out.id, {split: 1, stride: 0});
-    return engine.gpu.runAsync({...pass, work: stride * 6, ...engine.glColumnBands()});
+    engine.slicing.set(out.id, { split: 1, stride: 0 });
+    return engine.gpu.runAsync({ ...pass, work: stride * 6, ...engine.glColumnBands() });
   }
   engine.gpu.run(pass);
   return slices;

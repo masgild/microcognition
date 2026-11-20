@@ -1,4 +1,4 @@
-import {describe, palette, permutationCodes, readWord} from "./format.js";
+import { describe, palette, permutationCodes, readWord } from "./format.js";
 
 export function readLayout(header) {
   const json = header.metadata.get("microcognition.int2.v1");
@@ -27,7 +27,7 @@ function matrix(K, parts) {
   const scales = new Float32Array(group === 4 && parts.length > 1 ? 8192 * parts.length : parts.reduce((n, p) => n + p.centers.length, 0));
   const tableWidth = group === 4 && parts.length > 1 ? 2048 : scales.length / 4;
   let row0 = 0, base = 0;
-  for (const {rows, perm, bytes, centers} of parts) {
+  for (const { rows, perm, bytes, centers } of parts) {
     const tables = centers.length / 4;
     scales.set(centers, base * 4);
     if (group === 4) {
@@ -72,24 +72,24 @@ function matrix(K, parts) {
     row0 += rows;
     if (row0 < N) bounds.push(row0 / 4);
   }
-  return {N, K, bits: 2, group, bounds, tableWidth, quants, scales, zeros: null};
+  return { N, K, bits: 2, group, bounds, tableWidth, quants, scales, zeros: null };
 }
 
 export async function loadMatrix(K, parts, tensor, plan) {
   const loaded = new Map();
   try {
-    for (const {name, rows, tensorRows = rows} of parts) {
+    for (const { name, rows, tensorRows = rows } of parts) {
       const t = tensor(name);
       if (t.dims.length !== 2 || t.dims[0] !== K || t.dims[1] !== tensorRows)
         throw Error("Unexpected dimensions for " + name);
       if (!loaded.has(name)) {
         const raw = await plan.take(name);
-        loaded.set(name, {raw, group:t.int2.group, centers: palette(raw, t.int2.tables), bytes: raw.subarray(t.int2.tables * 16)});
+        loaded.set(name, { raw, group: t.int2.group, centers: palette(raw, t.int2.tables), bytes: raw.subarray(t.int2.tables * 16) });
       }
     }
-    return matrix(K, parts.map(p => ({...p, ...loaded.get(p.name)})));
+    return matrix(K, parts.map(p => ({ ...p, ...loaded.get(p.name) })));
   } finally {
-    for (const {raw} of loaded.values()) plan.release(raw);
+    for (const { raw } of loaded.values()) plan.release(raw);
   }
 }
 
@@ -107,13 +107,13 @@ export async function* embeddingChunks(source, info) {
     nextRead = nextRow < N
       ? source.read(info.offset + prefix + nextRow * bytesPerRow, Math.min(chunkRows, N - nextRow) * bytesPerRow)
       : null;
-    yield {kind: "embedding", row0, totalRows: N, value: matrix(K, [{rows, bytes, centers, group:info.int2.group}])};
+    yield { kind: "embedding", row0, totalRows: N, value: matrix(K, [{ rows, bytes, centers, group: info.int2.group }]) };
   }
 }
 
 export function sampleRow(m, row) {
   const base = m.group === 4 ? m.tableWidth * m.bounds.filter(end => (row >>> 2) >= end).length : 0;
-  return Float32Array.from({length: m.K}, (_, i) => {
+  return Float32Array.from({ length: m.K }, (_, i) => {
     const word = m.quants[((row >>> 2) * (m.K / 8) + (i >>> 3)) * 4 + (row & 3)];
     if (m.group === 4) {
       const half = (word >>> ((i & 4) ? 16 : 0)) & 65535;
@@ -132,8 +132,8 @@ export function allocate(gpu, gl, m, N) {
   if (height > gpu.limits.maxTextureSize || width > gpu.limits.maxTextureSize)
     throw Error("INT2 matrix exceeds the device texture limit");
   const quants = gpu.texture(gl.RGBA32UI, width, height);
-  const scales = gpu.texture(gl.RGBA32F, m.tableWidth, m.scales.length / (4 * m.tableWidth), {format: gl.RGBA, type: gl.FLOAT, pixels: m.scales});
-  return {N, K: m.K, bits: 2, group:m.group, bounds:m.bounds, groups: N / 4, blocks: m.K / 32, quants, scales};
+  const scales = gpu.texture(gl.RGBA32F, m.tableWidth, m.scales.length / (4 * m.tableWidth), { format: gl.RGBA, type: gl.FLOAT, pixels: m.scales });
+  return { N, K: m.K, bits: 2, group: m.group, bounds: m.bounds, groups: N / 4, blocks: m.K / 32, quants, scales };
 }
 
 export function upload(gpu, gl, w, m, row0) {
@@ -145,8 +145,8 @@ export function upload(gpu, gl, w, m, row0) {
     const x = pos % width;
     const count = x || end - pos < width ? Math.min(width - x, end - pos) : Math.floor((end - pos) / width) * width;
     const cols = Math.min(count, width);
-    gpu.write(w.quants, {x, y: Math.floor(pos / width), width: cols, height: count / cols},
-      {format: gl.RGBA_INTEGER, type: gl.UNSIGNED_INT, pixels: m.quants.subarray(src, src + count * 4)});
+    gpu.write(w.quants, { x, y: Math.floor(pos / width), width: cols, height: count / cols },
+      { format: gl.RGBA_INTEGER, type: gl.UNSIGNED_INT, pixels: m.quants.subarray(src, src + count * 4) });
     pos += count;
     src += count * 4;
   }
