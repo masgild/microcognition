@@ -6,16 +6,16 @@ import { packedProfiles, originalModel, registerPackedModel } from "./modelProfi
 import { packedWeights, packedVersion, preferWebGPU, int2Root } from "./profile";
 
 const model = packedWeights ? packedProfiles[packedVersion].model : originalModel;
-const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), { type: "module" });
 if (packedWeights) {
   registerPackedModel(int2Root, packedVersion);
-  worker.postMessage({type: "int2-assets", root: int2Root, version: packedVersion});
+  worker.postMessage({ type: "int2-assets", root: int2Root, version: packedVersion });
 }
 let device = "Browser GPU";
-worker.addEventListener("message", ({data}) => {
+worker.addEventListener("message", ({ data }) => {
   if (data?.type === "ready" && data.backend) device = data.backend;
 });
-const engine = new WebGLLM({worker, webgpu: preferWebGPU ? "auto" : false, contextLength: 4096});
+const engine = new WebGLLM({ worker, webgpu: preferWebGPU ? "auto" : false, contextLength: 4096 });
 let tokenizer: Promise<Tokenizer> | undefined;
 
 export function vocabulary() {
@@ -32,26 +32,28 @@ export function vocabulary() {
 export type ModelCall = {
   op: "devices" | "count" | "rank" | "embed" | "generate" | "checkPython";
   text: string; query: string; passage: string;
-  messages: {role: "system" | "assistant" | "user"; content: string}[];
+  messages: { role: "system" | "assistant" | "user"; content: string }[];
   max_tokens: number; timeout_ms: number; temperature: number; seed: number;
   think: boolean; actions?: string[]; schema?: Record<string, unknown>;
 };
 
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
-  await engine.loadModel(model, { signal, onProgress(p) {
-    if (p.phase === "download") {
-      const mb = Math.round((p.loadedBytes ?? 0) / 1e6);
-      const size = Math.round((packedWeights ? packedProfiles[packedVersion].bytes : 507154688) / 1e6);
-      progress(mb ? `Downloading model files · ${mb} MB` : `Loading Qwen · ${size} MB`);
-    } else {
-      const pct = p.cached
-        ? Math.round(Math.max(0, Math.min(1, p.progress)) * 100)
-        : Math.round(Math.max(0, Math.min(1, (p.progress - 0.9) / 0.1)) * 100);
-      if (pct >= 99) progress("Compiling Qwen shaders…");
-      else if (pct > 0) progress(`Preparing Qwen · ${pct}%`);
-      else progress("Preparing Qwen…");
+  await engine.loadModel(model, {
+    signal, onProgress(p) {
+      if (p.phase === "download") {
+        const mb = Math.round((p.loadedBytes ?? 0) / 1e6);
+        const size = Math.round((packedWeights ? packedProfiles[packedVersion].bytes : 507154688) / 1e6);
+        progress(mb ? `Downloading model files · ${mb} MB` : `Loading Qwen · ${size} MB`);
+      } else {
+        const pct = p.cached
+          ? Math.round(Math.max(0, Math.min(1, p.progress)) * 100)
+          : Math.round(Math.max(0, Math.min(1, (p.progress - 0.9) / 0.1)) * 100);
+        if (pct >= 99) progress("Compiling Qwen shaders…");
+        else if (pct > 0) progress(`Preparing Qwen · ${pct}%`);
+        else progress("Preparing Qwen…");
+      }
     }
-  } });
+  });
   return device;
 }
 
@@ -62,19 +64,23 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
 
-  await loadGenerator(signal, text => window.dispatchEvent(new CustomEvent("mc-browser-progress", {detail: text})));
+  await loadGenerator(signal, text => window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })));
   let schema = call.schema;
   const messages: ChatCompletionMessageParam[] = [...call.messages];
   if (call.actions?.length) {
     // References can be long passages. Constrain the index so selection cannot rewrite them.
-    messages.push({role: "user", content: "Choose the best option. Return its index.\n" +
-      call.actions.map((action, index) => index + ". " + action).join("\n")});
-    schema = {type: "object", properties: {index: {enum: call.actions.map((_, i) => i)}},
-      required: ["index"], additionalProperties: false};
+    messages.push({
+      role: "user", content: "Choose the best option. Return its index.\n" +
+        call.actions.map((action, index) => index + ". " + action).join("\n")
+    });
+    schema = {
+      type: "object", properties: { index: { enum: call.actions.map((_, i) => i) } },
+      required: ["index"], additionalProperties: false
+    };
   }
   const controller = new AbortController();
   const stop = () => controller.abort();
-  signal.addEventListener("abort", stop, {once: true});
+  signal.addEventListener("abort", stop, { once: true });
   const timer = setTimeout(stop, call.timeout_ms);
   const start = performance.now();
   try {
@@ -82,22 +88,24 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     const isAction = Boolean(call.actions?.length);
     const maxTokens = isAction ? Math.min(call.max_tokens, 16) : call.max_tokens;
     // The Hub checkpoint has no generation_config.json. Carry over the WebGL Qwen sampling defaults.
-    const params = {top_k: 20, top_p: call.think ? 0.95 : 1, presence_penalty: call.think ? 1.5 : 2,
+    const params = {
+      top_k: 20, top_p: call.think ? 0.95 : 1, presence_penalty: call.think ? 1.5 : 2,
       min_p: 0, repetition_penalty: 1, model, messages, max_tokens: maxTokens, temperature: call.temperature,
-      seed: call.seed, reasoning: call.think ? {effort: "low" as const, max_tokens: Math.min(96, Math.floor(maxTokens / 2))} : {effort: "none" as const}};
+      seed: call.seed, reasoning: call.think ? { effort: "low" as const, max_tokens: Math.min(96, Math.floor(maxTokens / 2)) } : { effort: "none" as const }
+    };
     // Validate a direct answer first for complex schemas, but constrain tiny action-index
     // selections immediately so controller calls never waste a full second generation pass.
     if (schema) {
       const fields = schema.properties;
       if (packedWeights && packedVersion === "v2" && messages[0]?.role === "system" &&
-          fields && typeof fields === "object" && "answer" in fields && "suggestions" in fields) {
+        fields && typeof fields === "object" && "answer" in fields && "suggestions" in fields) {
         // Keep the actual planning request last. A second user turn containing only
         // the schema caused the small model to copy schema keywords into proposals.
         const instruction = "Return a JSON object with a short answer, and suggested changes. Here is the schema: " +
           JSON.stringify(schema) + "\nWrite literal values for the user. Do not repeat schema keywords. Output JSON only.";
-        messages[0] = {...messages[0], content: messages[0].content + "\n\n" + instruction};
+        messages[0] = { ...messages[0], content: messages[0].content + "\n\n" + instruction };
       } else if (!isAction) {
-        messages.push({role: "user", content: "Return only JSON matching this schema: " + JSON.stringify(schema)});
+        messages.push({ role: "user", content: "Return only JSON matching this schema: " + JSON.stringify(schema) });
       }
     }
     let text = "";
@@ -109,12 +117,12 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     let inferenceMs = 0;
     if (!schema) {
       const emitStream = (detail: string) =>
-        window.dispatchEvent(new CustomEvent("mc-browser-stream", {detail}));
+        window.dispatchEvent(new CustomEvent("mc-browser-stream", { detail }));
       emitStream("");
       try {
         const stream = await engine.chat.completions.create(
-          {...params, stream: true, stream_options: {include_usage: true}},
-          {signal: controller.signal},
+          { ...params, stream: true, stream_options: { include_usage: true } },
+          { signal: controller.signal },
         );
         for await (const chunk of stream) {
           const delta = chunk.choices[0]?.delta;
@@ -140,13 +148,13 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     } else {
       let result = await engine.chat.completions.create(
         isAction
-          ? {...params, response_format: {type: "json_schema", json_schema: {name: "result", schema}}}
+          ? { ...params, response_format: { type: "json_schema", json_schema: { name: "result", schema } } }
           : params,
-        {signal: controller.signal},
+        { signal: controller.signal },
       );
       text = result.choices[0].message.content?.trim() || "";
       reasoning = result.choices[0].message.reasoning_content || "";
-      const validate = new Ajv({strict: false}).compile(schema);
+      const validate = new Ajv({ strict: false }).compile(schema);
       const checked = (raw: string) => {
         try {
           const value = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/gi, ""));
@@ -155,9 +163,11 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       };
       let valid = checked(text);
       if (!valid && !isAction) {
-        result = await engine.chat.completions.create({...params,
-          response_format: {type: "json_schema", json_schema: {name: "result", schema}}},
-          {signal: controller.signal});
+        result = await engine.chat.completions.create({
+          ...params,
+          response_format: { type: "json_schema", json_schema: { name: "result", schema } }
+        },
+          { signal: controller.signal });
         valid = checked(result.choices[0].message.content || "");
         reasoning = result.choices[0].message.reasoning_content || "";
       }
@@ -176,13 +186,15 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     }
     if (call.think && reasoning)
       text = "<think>" + reasoning + "</think>\n" + text;
-    return {text, model, device, prompt_tokens: promptTokens,
+    return {
+      text, model, device, prompt_tokens: promptTokens,
       token_count: completionTokens, ttft_ms: firstTokenMs,
       tokens_per_second: decodeTps, inference_ms: inferenceMs,
       processing_ms: performance.now() - start, generation_wall_ms: performance.now() - start,
-      temperature: call.temperature, max_tokens: maxTokens, prompt_truncated: false};
+      temperature: call.temperature, max_tokens: maxTokens, prompt_truncated: false
+    };
   } catch (error) {
-    if (controller.signal.aborted) return {stopped: true};
+    if (controller.signal.aborted) return { stopped: true };
     throw error;
   } finally {
     clearTimeout(timer);
