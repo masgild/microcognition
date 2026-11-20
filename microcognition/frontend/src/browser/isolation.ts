@@ -1,13 +1,14 @@
+import { canSuspendPython } from "./bridge";
+
 // Finish before mounting React: never reload after someone starts typing.
 export async function prepareIsolation(): Promise<boolean> {
-  if (globalThis.crossOriginIsolated) return false;
+  if (canSuspendPython || globalThis.crossOriginIsolated) return false;
   if (!globalThis.isSecureContext || !navigator.serviceWorker) return false;
   const url = new URL(`${import.meta.env.BASE_URL}pages-worker.js`, document.baseURI);
-  const key = `mc-pages-isolation:${url.pathname}`;
+  const key = `mc-isolation-reload:${url.pathname}`;
   try {
-    // A failed reload is not retried in this tab. Storage may also be disabled.
-    if (sessionStorage.getItem(key)) return false;
-    sessionStorage.setItem(key, "pending");
+    // Only suppress a recent reload we initiated with an active controller.
+    if (Date.now() - Number(sessionStorage.getItem(key)) < 30000) return false;
   } catch {
     return false;
   }
@@ -32,10 +33,11 @@ export async function prepareIsolation(): Promise<boolean> {
         });
       })(),
       new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), 2500);
+        timer = setTimeout(() => resolve(false), 15000);
       }),
     ]);
     if (controlled) {
+      sessionStorage.setItem(key, String(Date.now()));
       location.reload();
       return true;
     }

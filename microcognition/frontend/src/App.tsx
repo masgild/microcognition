@@ -532,7 +532,6 @@ function ToolWorkspace({ mode, hidden, onBack }: { mode: Mode; hidden: boolean; 
                 Inference backend
                 <input
                   type="url"
-                  required={import.meta.env.VITE_PAGES_BROWSER !== "true"}
                   placeholder="https://your-inference-service.example"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}

@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "python3 ../scripts/build_browser.py",
     "dev": "vite --host 127.0.0.1",
+    "prebuild": "python3 ../scripts/build_browser.py",
     "build": "tsc -b && vite build",
-    "build:pages": "VITE_PAGES_BROWSER=true npm run build && python3 ../scripts/build_browser.py",
+    "build:pages": "npm run build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node ../scripts/smoke-browser.mjs",

@@ -11,6 +11,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => sessionStorage.setItem("mc-inference-origin", location.origin));
   await page.goto(process.env.MICROCOGNITION_URL || "http://127.0.0.1:8100/");
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByText("Models ready", { exact: true }).waitFor({ state: "attached" });

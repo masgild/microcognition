@@ -1,12 +1,31 @@
+import { canSuspendPython } from "./bridge";
+
 // The web lock covers restore, execution and commit across every tab on this site.
 let python;
 let database;
 let cancellation;
 let activeId;
+// Tracks cancellation even while a request is waiting for another tab's lock.
+const requests = new Map();
 const decoder = new TextDecoder();
 
-self.request_cancelled = () => !!cancellation && !!Atomics.load(cancellation, 0);
+self.request_cancelled = () => requests.get(activeId) === true || (!!cancellation && !!Atomics.load(cancellation, 0));
 self.model_call = (json) => {
+  if (self.request_cancelled()) throw new Error("Stopped.");
+  if (canSuspendPython) {
+    const { port1, port2 } = new MessageChannel();
+    return new Promise((resolve, reject) => {
+      port1.onmessage = ({ data }) => {
+        port1.close();
+        if (data.status === 2) reject(new Error(data.result));
+        else resolve(data.result);
+      };
+      self.postMessage({ type: "model", id: activeId, json, port: port2 }, [port2]);
+    });
+  }
+  if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+    throw new Error("On-device inference needs WebAssembly promise integration or an isolated tab in this browser. Open the app directly in a current browser.");
+  }
   const shared = new SharedArrayBuffer(8 + 1024 * 1024);
   const state = new Int32Array(shared, 0, 2);
   self.postMessage({ type: "model", id: activeId, json, shared });
@@ -40,7 +59,7 @@ async function restore(py) {
 }
 
 async function handle({ id, base, method, path, headers, body, cancelled }) {
-  cancellation = new Int32Array(cancelled);
+  cancellation = cancelled ? new Int32Array(cancelled) : undefined;
   activeId = id;
   if (self.request_cancelled()) throw new Error("Stopped.");
   if (!python) python = await initialize(base);
@@ -73,6 +92,12 @@ async function handle({ id, base, method, path, headers, body, cancelled }) {
 }
 
 self.onmessage = ({ data }) => {
+  if (data.type === "cancel") {
+    if (requests.has(data.id)) requests.set(data.id, true);
+    return;
+  }
+  requests.set(data.id, false);
   navigator.locks.request("mc-browser:" + data.base, () => handle(data))
-    .catch(error => self.postMessage({ type: "error", id: data.id, message: String(error.message || error) }));
+    .catch(error => self.postMessage({ type: "error", id: data.id, message: String(error.message || error) }))
+    .finally(() => requests.delete(data.id));
 };

@@ -4,10 +4,10 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "frontend/dist/browser"
+OUT = ROOT / "frontend/public/browser"
 CACHE = ROOT.parent / ".cache/pages-assets"
 PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/"
 PACKAGES = ["fastapi", "sqlite3", "numpy", "pyyaml", "tzdata", "ssl", "httpx", "httpcore", "certifi"]
@@ -54,7 +54,8 @@ def main():
         for pattern in ("backend/**/*.py", "configs/*", "references/*.json", "browser/*.py"):
             for path in sorted(ROOT.glob(pattern)):
                 if path.is_file():
-                    archive.write(path, path.relative_to(ROOT))
+                    entry = ZipInfo(path.relative_to(ROOT).as_posix())
+                    archive.writestr(entry, path.read_bytes(), compress_type=ZIP_DEFLATED)
 
 
 if __name__ == "__main__":

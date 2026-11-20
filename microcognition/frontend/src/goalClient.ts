@@ -50,8 +50,7 @@ export type Workspace = {
 };
 
 export function backendAddress(): string {
-  const pages = import.meta.env.VITE_PAGES_BROWSER === "true" || location.hostname.endsWith(".github.io");
-  return sessionStorage.getItem("mc-inference-origin") ?? (import.meta.env.VITE_BACKEND_URL || (pages ? "" : location.origin));
+  return sessionStorage.getItem("mc-inference-origin") ?? (import.meta.env.VITE_BACKEND_URL || "");
 }
 
 export async function goalRequest<T>(path: string, body?: unknown, method?: string): Promise<T> {

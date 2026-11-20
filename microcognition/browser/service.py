@@ -9,6 +9,7 @@ from functools import lru_cache
 import anyio.to_thread
 import httpx
 from js import model_call, request_cancelled
+from pyodide.ffi import run_sync
 
 from backend.models.runtime import InferenceStopped, MODEL_CONFIG, ROOT
 from backend.goals.reminders import tick
@@ -48,7 +49,8 @@ anyio.to_thread.run_sync = inline
 def model(op, **args):
     if request_cancelled():
         raise InferenceStopped()
-    return json.loads(model_call(json.dumps({"op": op, **args})))
+    result = model_call(json.dumps({"op": op, **args}))
+    return json.loads(result if isinstance(result, str) else run_sync(result))
 
 
 class BrowserRuntime:

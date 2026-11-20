@@ -5,12 +5,17 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { chromium } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
+const { chromium, firefox } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
 const url = process.env.MICROCOGNITION_TEST_URL;
 assert.ok(url, "Set MICROCOGNITION_TEST_URL to the Pages build.");
-const context = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "mc-webgl-")), {
-  executablePath: process.env.CHROMIUM_PATH,
-  args: ["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--disable-webgpu"],
+const useFirefox = process.env.MICROCOGNITION_BROWSER === "firefox";
+const browser = useFirefox ? firefox : chromium;
+const context = await browser.launchPersistentContext(await mkdtemp(join(tmpdir(), "mc-webgl-")), {
+  serviceWorkers: "block",
+  ...(useFirefox ? {headless: false, firefoxUserPrefs: {"dom.serviceWorkers.enabled": false}} : {
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--disable-webgpu"],
+  }),
 });
 try {
   const page = await context.newPage();
@@ -32,7 +37,7 @@ try {
   await page.goto(url);
   await button("Chat").click();
   await check(page.getByText("WebGL 2 · on device", {exact: true}));
-  assert.equal(await page.evaluate(() => crossOriginIsolated), true);
+  assert.equal(await page.evaluate(() => crossOriginIsolated), false);
   await field("Message").fill("What is the capital of France? Answer in one word.");
   await button("Send").click();
   await check(page.getByRole("article").last().getByText(/Paris/i), 600_000);

@@ -9,18 +9,31 @@ function progress(message: string) {
   window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: message }));
 }
 
-async function modelReply(call: ModelCall, shared: SharedArrayBuffer, signal: AbortSignal) {
-  const state = new Int32Array(shared, 0, 2);
-  const payload = new Uint8Array(shared, 8);
+type ModelMessage = {json: string} & ({port: MessagePort} | {shared: SharedArrayBuffer});
+
+async function modelReply(message: ModelMessage, signal: AbortSignal) {
   let status = 1;
-  let bytes: Uint8Array;
+  let result: string;
   try {
     const { infer } = await import("./models");
-    bytes = new TextEncoder().encode(JSON.stringify(await infer(call, signal)));
-    if (bytes.length > payload.length) throw new Error("Model reply exceeds the worker transfer limit.");
+    signal.throwIfAborted();
+    const call: ModelCall = JSON.parse(message.json);
+    result = JSON.stringify(await infer(call, signal));
   } catch (error) {
     status = 2;
-    bytes = new TextEncoder().encode(String(error)).subarray(0, payload.length);
+    result = String(error);
+  }
+  if ("port" in message) {
+    message.port.postMessage({result, status});
+    message.port.close();
+    return;
+  }
+  const state = new Int32Array(message.shared, 0, 2);
+  const payload = new Uint8Array(message.shared, 8);
+  let bytes = new TextEncoder().encode(result);
+  if (bytes.length > payload.length) {
+    status = 2;
+    bytes = new TextEncoder().encode("Model reply exceeds the worker transfer limit.");
   }
   payload.set(bytes);
   state[1] = bytes.length;
@@ -29,15 +42,13 @@ async function modelReply(call: ModelCall, shared: SharedArrayBuffer, signal: Ab
 }
 
 function service() {
-  if (!crossOriginIsolated || typeof SharedArrayBuffer === "undefined")
-    throw new Error("The browser workspace needs cross-origin isolation. Allow service workers and reload this page.");
   if (worker) return worker;
   worker = new Worker(new URL("./service.worker.js", import.meta.url), { type: "module" });
   worker.onmessage = ({data}) => {
     const request = pending.get(data.id);
     if (!request) return;
     if (data.type === "model") {
-      void modelReply(JSON.parse(data.json), data.shared, request.signal);
+      void modelReply(data, request.signal);
     } else {
       pending.delete(data.id);
       if (data.type === "error") request.reject(new Error(data.message));
@@ -58,8 +69,12 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
   const path = new URL(request.url).pathname;
   const id = ++nextId;
   const active = service();
-  const cancel = new Int32Array(new SharedArrayBuffer(4));
-  const abort = () => Atomics.store(cancel, 0, 1);
+  const cancel = globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined"
+    ? new Int32Array(new SharedArrayBuffer(4)) : undefined;
+  const abort = () => {
+    if (cancel) Atomics.store(cancel, 0, 1);
+    if (pending.has(id)) active.postMessage({type: "cancel", id});
+  };
   request.signal.addEventListener("abort", abort);
   try {
     request.signal.throwIfAborted();
@@ -73,9 +88,10 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
     }
     const headers: Record<string, string> = {};
     request.headers.forEach((v, k) => { headers[k] = v; });
+    request.signal.throwIfAborted();
     return await new Promise<Response>((resolve, reject) => {
       pending.set(id, {resolve, reject, signal: request.signal});
-      active.postMessage({id, base, path, method: request.method, headers, body, cancelled: cancel.buffer}, [body.buffer]);
+      active.postMessage({id, base, path, method: request.method, headers, body, cancelled: cancel?.buffer}, [body.buffer]);
     });
   } finally {
     request.signal.removeEventListener("abort", abort);

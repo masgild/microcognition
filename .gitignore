@@ -7,3 +7,4 @@ microcognition/frontend/dist/
 
 __pycache__/
 .ruff_cache/
+microcognition/frontend/public/browser/

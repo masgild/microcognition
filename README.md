@@ -1,18 +1,18 @@
 # MicroCognition
 
-MicroCognition runs Email, Chat and Analyze through a local FastAPI service and a React interface. The three modes share dialogue state. The native service loads three CPU models once per process. The Orchestrator and Generator share one quantized Qwen instance.
+MicroCognition runs Chat, Write emails, Analyze, Create dataset and Help Me Set Goals in a browser. Localhost and GitHub Pages serve the same static build. Both run the Python workflows and SQLite in a worker and perform inference on the device using WebGL 2.
 
 ## Run the local application
 
-Use Python 3.11, Node.js with npm, and a CPU supported by llama.cpp and ONNX Runtime. The tested configuration is x86-64 Linux with AVX2. Install uv or a Python environment with venv and pip. Building llama-cpp-python from source also needs CMake and a C/C++ toolchain.
+Use Node.js 22 with npm and Python 3. From the repository root run:
 
 ```bash
 ./run.sh
 ```
 
-Open **http://127.0.0.1:8100/**. First setup installs dependencies and fetches the pinned checkpoints. The model setup verifies each file against its repository metadata and reuses the configured local Q4_K_M GGUF. Inference works offline after setup. A refresh reconnects to the running backend. Set `MICROCOGNITION_PORT` to change the port.
+Open **http://127.0.0.1:8100/**. The script installs frontend dependencies if needed, builds the same artifact as Pages, and serves it on localhost. Set `MICROCOGNITION_PORT` to change the port. The first generation downloads Qwen3.5-2B Q4_0 (1.21 GB). Each origin has its own model cache and SQLite workspace. Developer inspection shows the model, device and measured timings for a turn.
 
-Enter a request in any tab. Switch tabs to use the same history with a different policy. Settings controls CPU threads, deadlines, per-role sampling and attempt limits. Developer inspection shows the selected objective, action decisions, measured timings, actual embedding similarities, relevance scores and generator output. SQLite stores dialogue state in `.cache/conversations.sqlite`. Use **Clear conversation** to delete the current dialogue. The conversation identifier is kept in the browser. Inspection traces are returned for the current run.
+The optional CPU service remains available with `./run.sh --native`. It uses Python 3.11, llama.cpp and ONNX Runtime. Its first setup fetches the pinned native checkpoints and may require CMake and a C/C++ toolchain. To use its existing `.cache/conversations.sqlite` database, enter the service URL in **Settings → Inference backend**.
 
 ## Help Me Set Goals
 
@@ -28,7 +28,7 @@ Workspace reminders appear under **Reminders → Recent reminders**. To enable T
 2. Open **Reminders → Connect Telegram**, follow the ten-minute link, and press **Start** in a private chat with the bot. The workspace confirms the connection after the backend receives the update. A new link invalidates the previous token.
 3. Add a reminder, choose **telegram**, enter the local time and IANA timezone, select **Enable reminder**, and save. Messages use generic text. Select **Include the item title in Telegram messages** to send the associated title. Disconnecting disables Telegram schedules and cancels queued retries.
 
-The backend checks due reminders every five seconds, including when the browser is closed. It must remain running and have outbound HTTPS access to Telegram. After downtime, the worker can catch up within one hour of a due occurrence. Older occurrences are marked missed. Quiet-hour occurrences and nonexistent spring-forward times are skipped. A repeated fall-back wall time runs once. Failed connections retry with backoff. Rate-limit rejections use Telegram’s retry interval. An interrupted or ambiguous send is recorded as **unknown** and is never automatically resent. The occurrence key combines the workspace, reminder and scheduled local date. [Telegram bot deep links](https://core.telegram.org/bots/features#deep-linking) · [Telegram Bot API](https://core.telegram.org/bots/api)
+The optional native backend checks due reminders every five seconds, including when the browser is closed. The browser workspace checks reminders while its tab is open. It must remain running and have outbound HTTPS access to Telegram. After downtime, the worker can catch up within one hour of a due occurrence. Older occurrences are marked missed. Quiet-hour occurrences and nonexistent spring-forward times are skipped. A repeated fall-back wall time runs once. Failed connections retry with backoff. Rate-limit rejections use Telegram’s retry interval. An interrupted or ambiguous send is recorded as **unknown** and is never automatically resent. The occurrence key combines the workspace, reminder and scheduled local date. [Telegram bot deep links](https://core.telegram.org/bots/features#deep-linking) · [Telegram Bot API](https://core.telegram.org/bots/api)
 
 Run the goal integration tests from the repository root with `PYTHONPATH=microcognition .cache/backend-env/bin/python -m unittest -v tests.test_goals`. With a built test backend running, `node microcognition/scripts/smoke-goals.mjs` exercises the interface in an isolated browser profile. Set `MICROCOGNITION_TEST_URL` to test another backend address.
 
@@ -65,11 +65,11 @@ Analyze can match questions to a small offline reference collection. The bundled
 
 ## Run the same app on GitHub Pages
 
-Choose **GitHub Actions** in the repository’s Pages settings and run the [Pages workflow](.github/workflows/deploy-pages.yml). With the backend address empty, Chat, Write emails, Analyze, Create dataset, and Help Me Set Goals run on the visitor’s device. The first generation downloads the 1.21 GB Qwen3.5-2B Q4_0 checkpoint. Later visits reuse the browser’s model cache. The browser needs WebGL 2 with floating-point render targets, an 8192-pixel maximum texture size, service workers, and writable browser storage.
+Choose **GitHub Actions** in the repository’s Pages settings and run the [Pages workflow](.github/workflows/deploy-pages.yml). With the backend address empty, Chat, Write emails, Analyze, Create dataset, and Help Me Set Goals run on the visitor’s device. The first generation downloads the 1.21 GB Qwen3.5-2B Q4_0 checkpoint. Later visits reuse the browser’s model cache. The browser needs WebGL 2 with floating-point render targets, an 8192-pixel maximum texture size, and writable browser storage. Browsers with WebAssembly JavaScript promise integration can run Chat with service workers disabled. Older browsers use the isolated-worker compatibility path.
 
-The Pages build runs the existing Python controllers, validation, and FastAPI routes in a Pyodide worker. Qwen generation, POTION embeddings, and TinyBERT ranking use WebGL. Browser SQLite stores conversations, goals, and dataset jobs on the site’s origin. An open tab can process workspace reminders. Telegram delivery and reminders while the site is closed require the native service. Local runs continue to use the native Qwen3-1.7B checkpoint.
+The Pages build runs the existing Python controllers, validation, and FastAPI routes in a Pyodide worker. Qwen generation, POTION embeddings, and TinyBERT ranking use WebGL. Browser SQLite stores conversations, goals, and dataset jobs on the site’s origin. An open tab can process workspace reminders. Telegram delivery and reminders while the site is closed require the native service. The local launcher serves this same bundle at the root path.
 
-To test a Pages build, run `npm run build:pages` and `npm run test:browser` from `microcognition/frontend` using Node 22 and Python 3. On a WebGL-capable machine, set `MICROCOGNITION_TEST_URL` to the published site or a locally served build and run `node ../scripts/smoke-webgl.mjs` for real inference across all five workspaces.
+To test a Pages build, run `npm run build:pages` and `npm run test:browser` from `microcognition/frontend` using Node 22 and Python 3. On a WebGL-capable machine, set `MICROCOGNITION_TEST_URL` to the published site or a locally served build and run `node ../scripts/smoke-webgl.mjs` for real inference across all five workspaces. Set `MICROCOGNITION_BROWSER=firefox` to run that check in Firefox.
 
 ### Connect the optional native inference service
 

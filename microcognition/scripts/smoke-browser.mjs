@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { access, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
-const { chromium } = createRequire(
+const { chromium, firefox } = createRequire(
   new URL("../frontend/package.json", import.meta.url),
 )("playwright");
 const dist = fileURLToPath(new URL("../frontend/dist/", import.meta.url));
@@ -40,13 +40,32 @@ const server = createServer(async (req, res) => {
   res.end();
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
-let browser;
-try {
-  browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH,
-  });
+async function checkBrowserWorkspace(browser, url) {
+  const local = await browser.newPage({serviceWorkers: "block"});
+  local.setDefaultTimeout(90000);
+  // A fresh Pages visitor has no backend address. Exercise Python and SQLite
+  // over the browser transport without downloading the 1.21 GB generator in CI.
+  await local.addInitScript(() => sessionStorage.setItem("mc-pages-isolation:/microcognition/pages-worker.js", "pending"));
+  await local.goto(url);
+  const button = name => local.getByRole("button", {name, exact: true});
+  await button("Chat").click();
+  await local.getByText("WebGL 2 · on device", {exact: true}).waitFor();
+  await button("Back").click();
+  await button("Help Me Set Goals").click();
+  await button("Add goal").click();
+  await local.getByLabel("Title", {exact:true}).fill("Learn French");
+  await button("Save goal").click();
+  await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
+  await local.reload();
+  await button("Help Me Set Goals").click();
+  await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
+  assert.equal(await local.evaluate(() => crossOriginIsolated), false);
+  console.log("Chat startup, goal creation and SQLite persistence passed without isolation at the Pages subpath.");
+  await local.close();
+}
+
+async function checkChromium(browser, url) {
   const page = await browser.newPage();
-  const url = `http://127.0.0.1:${server.address().port}${prefix}`;
   // Exercise the existing HTTP provider against the fixtures below.
   await page.addInitScript(() => sessionStorage.setItem("mc-inference-origin", location.origin));
   const errors = [];
@@ -165,28 +184,22 @@ try {
   assert.ok(assets.some((url) => url.includes(prefix + "assets/")));
   assert.ok(!assets.some((url) => /\.gguf|\.wasm|huggingface\.co/.test(url)));
   assert.deepEqual(errors, []);
-  if (await access(resolve(dist, "browser/app.zip")).then(() => true, () => false)) {
-    const local = await browser.newPage();
-    local.setDefaultTimeout(90000);
-    // A fresh Pages visitor has no backend address. Exercise Python and SQLite
-    // over the browser transport without downloading the 1.21 GB generator in CI.
-    await local.goto(url);
-    const button = name => local.getByRole("button", {name, exact: true});
-    await button("Help Me Set Goals").click();
-    await button("Add goal").click();
-    await local.getByLabel("Title", {exact:true}).fill("Learn French");
-    await button("Save goal").click();
-    await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
-    await local.reload();
-    await button("Help Me Set Goals").click();
-    await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
-    assert.equal(await local.evaluate(() => crossOriginIsolated), true);
-    console.log("Browser-only goal creation and SQLite persistence passed at the Pages subpath.");
-    await local.close();
-  }
   console.log(
     "Landing page, five dedicated tools, Back navigation, preserved form inputs, focus mode, mobile layouts, backend setup and bundled assets passed at the Pages subpath.",
   );
+}
+
+let browser;
+try {
+  const url = `http://127.0.0.1:${server.address().port}${prefix}`;
+  if (process.argv.includes("--firefox")) {
+    browser = await firefox.launch({firefoxUserPrefs: {"dom.serviceWorkers.enabled": false}});
+    await checkBrowserWorkspace(browser, url);
+  } else {
+    browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
+    await checkChromium(browser, url);
+    await checkBrowserWorkspace(browser, url);
+  }
 } finally {
   await browser?.close();
   await new Promise((done) => server.close(done));
