@@ -178,6 +178,62 @@ index 0b4cde7..c336a52 100644
      if (info.type === GgmlType.F32)
          return bytesToFloats(bytes);
      if (info.type === GgmlType.F16)
+diff --git a/node_modules/webgllm/dist/model-meta.d.ts b/node_modules/webgllm/dist/model-meta.d.ts
+index 0d74280..d114ca0 100644
+--- a/node_modules/webgllm/dist/model-meta.d.ts
++++ b/node_modules/webgllm/dist/model-meta.d.ts
+@@ -15,6 +15,8 @@ import type { Sampling } from "./sampler.js";
+ import type { ToolFormat } from "./tool-calls.js";
+ /** A file of a model: its repository and path, at its latest version (main). */
+ export type ModelFile = {
++    /** Expected length after HTTP content decoding, when known. */
++    decodedBytes?: number;
+     repo: string;
+     path: string;
+ };
+diff --git a/node_modules/webgllm/dist/storage.js b/node_modules/webgllm/dist/storage.js
+index 50a7186..5aa424b 100644
+--- a/node_modules/webgllm/dist/storage.js
++++ b/node_modules/webgllm/dist/storage.js
+@@ -407,6 +407,13 @@ export async function download(file, onProgress, signal) {
+                 if (!response.ok) {
+                     throw new Error(`HTTP ${response.status} for ${file.path}`);
+                 }
++                // Fetch exposes decoded bytes; HTTP lengths and ranges refer to the encoded representation.
++                const encoding = response.headers.get("Content-Encoding");
++                const encoded = encoding && encoding.toLowerCase() !== "identity";
++                if (response.status === 206 && encoded) {
++                    restart();
++                    continue;
++                }
+                 if (response.status === 206) {
+                     // "bytes start-end/total": the rest, from where the file stops,
+                     // of the size it had. Anything else would misplace it: start over.
+@@ -423,9 +430,9 @@ export async function download(file, onProgress, signal) {
+                     if (loaded > 0)
+                         access.truncate(0);
+                     loaded = 0;
+-                    version = response.headers.get("ETag") ?? response.headers.get("Last-Modified") ?? "";
++                    version = encoded ? "" : response.headers.get("ETag") ?? response.headers.get("Last-Modified") ?? "";
+                     await writeText(folder, etagName(file), version, signal);
+-                    total = Number(response.headers.get("Content-Length") ?? 0);
++                    total = file.decodedBytes ?? (encoded ? 0 : Number(response.headers.get("Content-Length") ?? 0));
+                 }
+                 const reader = response.body?.getReader();
+                 if (!reader)
+@@ -470,9 +477,10 @@ export async function download(file, onProgress, signal) {
+             }
+         }
+         const final = await size();
+-        if (total && final !== total) {
++        const expected = file.decodedBytes ?? total;
++        if (expected && final !== expected) {
+             access.truncate(0);
+-            throw new Error(`${file.path} downloaded as ${final} bytes, expected ${total}.`);
++            throw new Error(`${file.path} downloaded as ${final} bytes, expected ${expected}.`);
+         }
+         // Marked done while still holding the lock: a download waiting for it
+         // then sees the file finished instead of starting it over.
 diff --git a/node_modules/webgllm/dist/webgllm.js b/node_modules/webgllm/dist/webgllm.js
 index 484e58c..6359f9b 100644
 --- a/node_modules/webgllm/dist/webgllm.js

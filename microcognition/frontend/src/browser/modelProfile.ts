@@ -8,7 +8,7 @@ export function registerPackedModel(assetRoot: string) {
   const template = catalog["unsloth/Qwen3.5-2B-GGUF"];
   catalog[packedModel] = {...template, name: packedModel, size: "0.8b",
     supports: {...template.supports, input: ["text"]},
-    files: {kind: "gguf", model: {repo: assetRoot, path: "qwen.gguf"}},
+    files: {kind: "gguf", model: {repo: assetRoot, path: "qwen.gguf", decodedBytes: 293976736}},
     tokenizer: {tokenizer: {repo, path:"tokenizer.json"}, config: {repo, path:"tokenizer_config.json"},
       chatTemplate: {repo, path:"chat_template.jinja"}}};
 }
