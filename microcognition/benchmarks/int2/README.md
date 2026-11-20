@@ -1,6 +1,6 @@
 # Packed INT2 browser inference
 
-The default browser profile runs Qwen3.5-0.8B, POTION-base-2M and MS MARCO TinyBERT-L2-v2 using the same weights on WebGPU and WebGL 2. The landing page prepares all three models before opening the workspaces. WebGPU has priority. Use `?gpu=webgl` to force the fallback, `?weights=original` for the original Q4/FP32 models, and `?weights=int2-v1` for the first packed release.
+The `?weights=int2-v2` browser profile runs Qwen3.5-0.8B, POTION-base-2M and MS MARCO TinyBERT-L2-v2 using the same weights on WebGPU and WebGL 2. The landing page prepares all three models before opening the workspaces. WebGPU has priority. Use `?gpu=webgl` to force the fallback, `?weights=original` for the original Q4/FP32 models, and `?weights=int2-v1` for the first packed release.
 
 ## Weights and pruning
 
@@ -45,7 +45,7 @@ Run the browser checks from the repository root. The WebGL smoke test disables W
 node microcognition/benchmarks/int2/smoke.mjs http://localhost:8100/ WebGPU
 node microcognition/benchmarks/int2/smoke.mjs http://localhost:8100/ 'WebGL 2'
 node microcognition/benchmarks/int2/evaluate.mjs 'http://localhost:8100/?weights=original&gpu=webgl' original.json
-node microcognition/benchmarks/int2/evaluate.mjs 'http://localhost:8100/?gpu=webgl' int2.json
+node microcognition/benchmarks/int2/evaluate.mjs 'http://localhost:8100/?weights=int2-v2&gpu=webgl' int2.json
 ```
 
 The independent perplexity check uses llama-cpp-python 0.3.37. Download the WikiText-2 raw test Parquet file and write its text column to UTF-8 with `"\n".join(rows)` and no additional trailing newline. The expected text SHA-256 is recorded in the results. The scorer evaluates the last 64 tokens of 16 evenly spaced 128-token windows. For INT2, the reference decoder writes the reconstructed coefficients into a copy of the upstream GGUF using its original BF16/FP32 tensor types. [Pinned WikiText-2 test data](https://huggingface.co/datasets/Salesforce/wikitext/blob/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/test-00000-of-00001.parquet)

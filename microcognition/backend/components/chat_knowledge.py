@@ -121,13 +121,20 @@ def background_followup(text: str, last_message: dict) -> bool:
     ))
 
 
-def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str, list[str] | None]:
-    """Retrieve trusted facts about Micro independently of conversation memory."""
-    fairness = "Treat people equally regardless of race, ethnicity, sex, or gender."
+_FAIRNESS = "Treat people equally regardless of race, ethnicity, sex, or gender."
+
+
+def preference_background(text: str) -> tuple[str, list[str] | None] | None:
+    if not re.search(r"\b(?:you|your|yourself|cats\s+or\s+dogs|shut\s+up|fuck\s+off)\b", text, re.I):
+        return None
     preference = _preference_background(text)
     if preference:
         context, excerpts = preference
-        return f"{fairness}\n{context}", excerpts
+        return f"{_FAIRNESS}\n{context}", excerpts
+    return None
+
+
+def background_topic(text: str, last_message: dict) -> Literal["creator", "architecture"] | None:
     facts = bundled_soul()[1]
     name = re.escape(facts["Name"])
     mentions_person = re.search(
@@ -135,15 +142,23 @@ def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str
         r"|(?:made|built|designed|trained|tuned|created) you|your (?:origins?|backstory))\b", text, re.I,
     )
     continuing = background_followup(text, last_message)
-    include_people = bool(mentions_person or (continuing and last_message.get("skill") == "creator"))
+    if mentions_person or (continuing and last_message.get("skill") == "creator"):
+        return "creator"
     about_design = re.search(
         r"\b(?:your (?:[\w-]+ ){0,2}(?:models?|architecture|training|components?|design|creation|origins?)"
         r"|(?:part|component) of you|(?:model|models|architecture) (?:do you|are you)"
         r"|(?:how|where) (?:do|did) you (?:work|come (?:from|to exist))|how (?:are|were) you (?:built|made|trained)"
         r"|who (?:put you together|brought you to life))\b", text, re.I,
     )
-    if not (include_people or about_design or continuing):
-        return "", None
+    if about_design or continuing:
+        return "architecture"
+    return None
+
+
+def assistant_background(text: str, topic: Literal["creator", "architecture"], embed=None) -> tuple[str, list[str] | None]:
+    """Retrieve trusted facts for a turn that concerns Micro's background."""
+    facts = bundled_soul()[1]
+    include_people = topic == "creator"
     subject = re.sub(r"\b(?:can|could|would|will) you\b", "", text, flags=re.I)
     about_micro = re.search(r"\b(?:you|your|yourself|micro(?:cognition)?|tu|toi|ton)\b", subject, re.I)
     asks_about_micro = about_micro and re.match(r"\s*(?:which|who|what|how|why|i wonder)\b", subject, re.I)
@@ -170,7 +185,7 @@ def assistant_background(text: str, last_message: dict, embed=None) -> tuple[str
 
     context = (
         "When asked how you work, give the model's name and its job. Use this background only when relevant.\n"
-        + facts["Architecture"] + "\n" + fairness
+        + facts["Architecture"] + "\n" + _FAIRNESS
     )
     if include_people:
         context += (

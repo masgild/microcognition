@@ -9,7 +9,9 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
-from backend.components.chat_knowledge import appearance_disclosure, assistant_background, is_bare_correction
+from backend.components.chat_knowledge import (
+    appearance_disclosure, assistant_background, background_topic, is_bare_correction, preference_background,
+)
 from backend.components.chat_soul import identity_question
 from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
@@ -253,9 +255,12 @@ class Orchestrator:
                     policy["background_excerpts"] = [reply]
             elif identity_answer is None:
                 last_message = previous.history[-1] if previous.history else {}
-                embed = self.runtime.embed if self.runtime.potion is not None else None
-                background, policy["background_excerpts"] = assistant_background(text, last_message, embed)
-                policy["background"] = background
+                preference = preference_background(text)
+                if preference:
+                    policy["background"], policy["background_excerpts"] = preference
+                elif topic := background_topic(text, last_message):
+                    embed = self.runtime.embed if self.runtime.potion is not None else None
+                    policy["background"], policy["background_excerpts"] = assistant_background(text, topic, embed)
         future = interpret() if (variant != "direct" and self.interpreter is not None) else None
         event(
             "Orchestrator",

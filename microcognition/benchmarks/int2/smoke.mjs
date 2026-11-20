@@ -25,6 +25,7 @@ try {
   page.on("console", m => {if (["error","warning"].includes(m.type())) console.log(m.type(), m.text().slice(0, 800));});
   page.on("pageerror", e => console.error(e));
   const target = new URL(url);
+  if (!target.searchParams.has("weights")) target.searchParams.set("weights", "int2-v2");
   await page.goto(target.href);
   const error = await page.evaluate(async ({code, expected}) => {
     const url = URL.createObjectURL(new Blob([code], {type:"text/javascript"}));

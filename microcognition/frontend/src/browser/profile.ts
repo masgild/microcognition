@@ -6,7 +6,9 @@ export const preferWebGPU = options.get("gpu") !== "webgl";
 export const int2Root = new URL(`int2-${packedVersion}/`, document.baseURI).href.replace(/\/$/, "");
 
 async function preferOriginal() {
-  if (!preferWebGPU || !navigator.gpu || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) return false;
+  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (!preferWebGPU || !navigator.gpu || mobile) return false;
   try {
     type Adapter = GPUAdapter & { info?: { isFallbackAdapter?: boolean }; isFallbackAdapter?: boolean };
     const adapter: Adapter | null = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
@@ -19,4 +21,4 @@ async function preferOriginal() {
   }
 }
 
-export const packedWeights = weights !== "original" && !(weights === "auto" && await preferOriginal());
+export const packedWeights = weights !== "original" && !((!weights || weights === "auto") && await preferOriginal());

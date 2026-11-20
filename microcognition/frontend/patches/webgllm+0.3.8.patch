@@ -56,7 +56,7 @@ index 10d35c6..6c87d15 100644
      }
      matrix(m) {
 +        if (m.bits === 2) {
-+            const w = allocateInt2(this.gpu, GL, m, m.N);
++            const w = allocateInt2(this.gpu, GL, m, m.N, true);
 +            uploadInt2(this.gpu, GL, w, m, 0);
 +            return w;
 +        }

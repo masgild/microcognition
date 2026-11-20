@@ -1,7 +1,7 @@
 // CPU oracle starts from explicit weights and known codes; outputs use exact half-representable values.
 import {GL, Gpu} from "../../frontend/node_modules/webgllm/dist/gpu/gl.js";
 import {WebGpu} from "../../frontend/node_modules/webgllm/dist/gpu/webgpu.js";
-import {HEADER, PAIR_TO_F32} from "../../frontend/node_modules/webgllm/dist/gpu/kernels.js";
+import {COPY, HEADER, PAIR_TO_F32} from "../../frontend/node_modules/webgllm/dist/gpu/kernels.js";
 import {allocate, loadMatrix, upload} from "../../frontend/int2/qwen-weights.js";
 import {draw} from "../../frontend/int2/qwen-kernels.js";
 
@@ -24,7 +24,8 @@ async function checkGroup(backend, groupSize) {
     for (const [partIndex, part] of parts.entries()) {
       const centers = Array.from({length: 4 * tables}, (_, i) => ((i % 7) - 3) * (partIndex + 1));
       const raw = new Uint8Array(tables * 16 + part.rows * K / groupSize * (1 + groupSize / 4));
-      new Float32Array(raw.buffer, 0, tables * 4).set(centers);
+      // The uploaded f32 values round back to the oracle centers in binary16.
+      new Float32Array(raw.buffer, 0, tables * 4).set(centers.map(v => v * (1 + 2 ** -14)));
       const matrix = [];
       for (let row = 0; row < part.rows; row++) {
         const values = [];
@@ -61,6 +62,8 @@ async function checkGroup(backend, groupSize) {
       {take: name => bytes.get(name), release() {}});
     const w = allocate(gpu, GL, m, N);
     upload(gpu, GL, w, m, 0);
+    const layer = allocate(gpu, GL, m, N, true);
+    upload(gpu, GL, layer, m, 0);
     const halves = [0xbc00,0,0x3c00,0x4000];
     const activation = (r,k) => ((Math.floor(k / 5) + r) % 4) - 1;
     const input = Uint32Array.from({length: K * rows / 2}, (_, i) => {
@@ -74,11 +77,16 @@ async function checkGroup(backend, groupSize) {
       const width = mode === "head" ? 2 : N/4;
       const slices = mode === "split" ? 2 : 1;
       const height = mode === "pair" ? Math.ceil(rows / 2) : rows * (mode === "head" ? 2 : slices);
-      let out = gpu.texture(mode === "pair" ? GL.RGBA32UI : GL.RGBA32F, width, height);
-      await draw(engine, HEADER, mode, w, a, out, rows, 0, slices);
+      const format = mode === "pair" ? GL.RGBA32UI : mode === "split" ? GL.RGBA16F : GL.RGBA32F;
+      let out = gpu.texture(format, width, height);
+      await draw(engine, HEADER, mode, mode === "head" ? w : layer, a, out, rows, 0, slices);
       if (mode === "pair") {
         const floats = gpu.texture(GL.RGBA32F, width, rows);
         gpu.run({program:gpu.program(PAIR_TO_F32), inputs:{uX:out}, output:floats});
+        out = floats;
+      } else if (mode === "split") {
+        const floats = gpu.texture(GL.RGBA32F, width, height);
+        gpu.run({program:gpu.program(COPY), inputs:{uX:out}, output:floats});
         out = floats;
       }
       const data = await gpu.read(out);

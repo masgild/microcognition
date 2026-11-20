@@ -141,7 +141,40 @@ void main() {
   return shader;
 }
 
-const nativeProjectRow = `
+function nativeWeightBindings(buffered) {
+  if (buffered) return `
+@group(0) @binding(2) var<storage, read> weights: array<vec4<u32>>;
+@group(0) @binding(3) var<storage, read> palettes: array<vec2<u32>>;
+fn loadWeight(base: i32, k: i32) -> vec4<u32> { return weights[base + k]; }
+fn loadPalette(i: i32, part: i32) -> vec4<f32> {
+  let h = palettes[part * TABLE_WIDTH + i];
+  return vec4<f32>(unpack2x16float(h.x), unpack2x16float(h.y));
+}`;
+  return `
+@group(0) @binding(2) var tW: texture_2d<u32>;
+@group(0) @binding(3) var tS: texture_2d<f32>;
+fn loadWeight(base: i32, k: i32) -> vec4<u32> {
+  return textureLoad(tW, vec2<i32>(base % u.width + k, base / u.width), 0);
+}
+fn loadPalette(i: i32, part: i32) -> vec4<f32> { return textureLoad(tS, vec2<i32>(i, part), 0); }`;
+}
+
+function nativeInputs(buffered) {
+  const activation = { name: "uA", kind: "u" };
+  const weights = [{ name: "uW", kind: "u" }, { name: "uS", kind: "f" }];
+  return buffered ? { inputs: [activation], buffers: weights } : { inputs: [activation, ...weights] };
+}
+
+function nativeProjectRow(cacheSize) {
+  const activation = k => cacheSize ? `act[${k} - first]` : `textureLoad(tA, vec2<i32>(${k}, row), 0)`;
+  return `
+${cacheSize ? `var<workgroup> act: array<vec4<u32>, ${cacheSize}>;
+fn cacheActivations(lane: u32, row: i32, first: i32, last: i32) {
+  for (var k = first + i32(lane); k < last; k += 64) {
+    act[k - first] = textureLoad(tA, vec2<i32>(k, row), 0);
+  }
+  workgroupBarrier();
+}` : ""}
 fn projectGroup(w: vec4<u32>, a: vec4<u32>, part: i32) -> vec4<f32> {
   let lo = lo4(a);
   let hi = hi4(a);
@@ -150,28 +183,27 @@ fn projectGroup(w: vec4<u32>, a: vec4<u32>, part: i32) -> vec4<f32> {
 }
 fn projectRow(g: i32, row: i32, first: i32, last: i32, part: i32) -> vec4<f32> {
   let rowBase = g * u.stride;
-  let wx0 = rowBase % u.width;
-  let wy = rowBase / u.width;
   var acc = vec4<f32>(0.0);
   var k = first;
   for (; k + 1 < last; k += 2) {
-    let w0 = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
-    let a0 = textureLoad(tA, vec2<i32>(k, row), 0);
-    let w1 = textureLoad(tW, vec2<i32>(wx0 + k + 1, wy), 0);
-    let a1 = textureLoad(tA, vec2<i32>(k + 1, row), 0);
+    let w0 = loadWeight(rowBase, k);
+    let a0 = ${activation("k")};
+    let w1 = loadWeight(rowBase, k + 1);
+    let a1 = ${activation("k + 1")};
     acc += projectGroup(w0, a0, part);
     acc += projectGroup(w1, a1, part);
   }
   if (k < last) {
-    acc += projectGroup(textureLoad(tW, vec2<i32>(wx0 + k, wy), 0), textureLoad(tA, vec2<i32>(k, row), 0), part);
+    acc += projectGroup(loadWeight(rowBase, k), ${activation("k")}, part);
   }
   return acc;
 }`;
+}
 
 function nativePaletteHelpers(quartet, tableWidth, useShared) {
   const perms = packedPermutations.map(v => `${v}u`).join(", ");
   const palDecl = useShared ? `var<workgroup> pal: array<vec4<f32>, ${tableWidth}>;` : "";
-  const palRead = (idx, part) => (useShared ? `pal[${idx}]` : `textureLoad(tS, vec2<i32>(i32(${idx}), ${part}), 0)`);
+  const palRead = (idx, part) => (useShared ? `pal[${idx}]` : `loadPalette(i32(${idx}), ${part})`);
   return `
 ${palDecl}
 ${quartet ? `const PERMS = array<u32, 6>(${perms});` : ""}
@@ -194,29 +226,30 @@ fn weighted(w: u32, lo: vec4<f32>, hi: vec4<f32>, part: i32) -> f32 {
 }`}`;
 }
 
-function nativeHeadSpec(w, logitRows, useShared) {
+function nativeHeadSpec(w, logitRows, useShared, cacheSize, outputFormat) {
   const quartet = w.group === 4;
   const tableWidth = w.scales.width;
-  const key = `native-head/${quartet}/${tableWidth}/${logitRows}/${useShared}`;
+  const key = `native-head/${outputFormat}/${cacheSize}/${quartet}/${tableWidth}/${logitRows}/${useShared}/${w.buffered}`;
   if (shaders.has(key)) return shaders.get(key);
   const preload = useShared ? `
   for (var i = l; i < ${tableWidth}u; i += 64u) {
-    pal[i] = textureLoad(tS, vec2<i32>(i32(i), 0), 0);
+    pal[i] = loadPalette(i32(i), 0);
   }
   workgroupBarrier();` : "";
   const code = `
 struct U { rect: vec4<u32>, width: i32, stride: i32, groups: i32, logitRows: i32, outWidth: i32 }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tA: texture_2d<u32>;
-@group(0) @binding(2) var tW: texture_2d<u32>;
-@group(0) @binding(3) var tS: texture_2d<f32>;
-@group(0) @binding(4) var out0: texture_storage_2d<rgba32float, write>;
+const TABLE_WIDTH: i32 = ${tableWidth};
+${nativeWeightBindings(w.buffered)}
+@group(0) @binding(4) var out0: texture_storage_2d<${outputFormat}, write>;
 ${nativePaletteHelpers(quartet, tableWidth, useShared)}
-${nativeProjectRow}
+${nativeProjectRow(cacheSize)}
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec3<u32>) {${preload}
   let g = i32(wid.x) * 64 + i32(l);
   let row = i32(wid.y);
+  ${cacheSize ? "cacheActivations(l, row, 0, u.stride);" : ""}
   let maxG = u.logitRows * u.outWidth;
   if (g >= maxG) { return; }
   let ox = g % u.outWidth;
@@ -231,11 +264,7 @@ fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec
 `;
   const spec = {
     code,
-    inputs: [
-      { name: "uA", kind: "u" },
-      { name: "uW", kind: "u" },
-      { name: "uS", kind: "f" },
-    ],
+    ...nativeInputs(w.buffered),
     uniforms: [
       { name: "uWidth", type: "int" },
       { name: "uStride", type: "int" },
@@ -249,11 +278,11 @@ fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec
   return spec;
 }
 
-function nativeSplitSpec(w, useShared) {
+function nativeSplitSpec(w, useShared, cacheSize, outputFormat) {
   const quartet = w.group === 4;
   const tableWidth = w.scales.width;
   const parts = quartet ? w.bounds.length : 0;
-  const key = `native-split/${quartet}/${tableWidth}/${parts}/${useShared}`;
+  const key = `native-split/${outputFormat}/${cacheSize}/${quartet}/${tableWidth}/${parts}/${useShared}/${w.buffered}`;
   if (shaders.has(key)) return shaders.get(key);
   const boundFields = Array.from({ length: parts }, (_, i) => `, b${i}: i32`).join("");
   const partVar = useShared ? "g0" : "g";
@@ -264,7 +293,7 @@ function nativeSplitSpec(w, useShared) {
   let g0 = i32(wid.x) * 64;
   let part = ${partExpr};
   for (var i = l; i < ${tableWidth}u; i += 64u) {
-    pal[i] = textureLoad(tS, vec2<i32>(i32(i), part), 0);
+    pal[i] = loadPalette(i32(i), part);
   }
   workgroupBarrier();
   let g = g0 + i32(l);` : `
@@ -274,29 +303,26 @@ function nativeSplitSpec(w, useShared) {
 struct U { rect: vec4<u32>, width: i32, stride: i32, x0: i32, slices: i32, span: i32${boundFields} }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tA: texture_2d<u32>;
-@group(0) @binding(2) var tW: texture_2d<u32>;
-@group(0) @binding(3) var tS: texture_2d<f32>;
-@group(0) @binding(4) var out0: texture_storage_2d<rgba32float, write>;
+const TABLE_WIDTH: i32 = ${tableWidth};
+${nativeWeightBindings(w.buffered)}
+@group(0) @binding(4) var out0: texture_storage_2d<${outputFormat}, write>;
 ${nativePaletteHelpers(quartet, tableWidth, useShared)}
-${nativeProjectRow}
+${nativeProjectRow(cacheSize)}
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec3<u32>) {${preload}
-  if (g >= i32(u.rect.z)) { return; }
   let y = i32(wid.y);
   let row = y / u.slices;
   let start = (y % u.slices) * u.span;
   let last = min(u.stride, start + u.span);
+  ${cacheSize ? "cacheActivations(l, row, start, last);" : ""}
+  if (g >= i32(u.rect.z)) { return; }
   let acc = projectRow(g, row, start, last, part);
   textureStore(out0, vec2<i32>(u.x0 + g, y), acc);
 }
 `;
   const spec = {
     code,
-    inputs: [
-      { name: "uA", kind: "u" },
-      { name: "uW", kind: "u" },
-      { name: "uS", kind: "f" },
-    ],
+    ...nativeInputs(w.buffered),
     uniforms: [
       { name: "uWidth", type: "int" },
       { name: "uStride", type: "int" },
@@ -315,19 +341,19 @@ function nativePairSpec(w, useShared) {
   const quartet = w.group === 4;
   const tableWidth = w.scales.width;
   const parts = quartet ? w.bounds.length : 0;
-  const key = `native-pair/${quartet}/${tableWidth}/${parts}/${useShared}`;
+  const key = `native-pair/${quartet}/${tableWidth}/${parts}/${useShared}/${w.buffered}`;
   if (shaders.has(key)) return shaders.get(key);
   const boundFields = Array.from({ length: parts }, (_, i) => `, b${i}: i32`).join("");
   const partVar = useShared ? "g0" : "g";
   const partExpr = parts
     ? Array.from({ length: parts }, (_, i) => `select(0, 1, ${partVar} >= u.b${i})`).join(" + ")
     : "0";
-  const palRead = (idx) => (useShared ? `pal[${idx}]` : `textureLoad(tS, vec2<i32>(i32(${idx}), 0), 0)`);
+  const palRead = (idx) => (useShared ? `pal[${idx}]` : `loadPalette(i32(${idx}), 0)`);
   const preload = useShared ? `
   let g0 = i32(wid.x) * 64;
   let part = ${partExpr};
   for (var i = l; i < ${tableWidth}u; i += 64u) {
-    pal[i] = textureLoad(tS, vec2<i32>(i32(i), part), 0);
+    pal[i] = loadPalette(i32(i), part);
   }
   workgroupBarrier();
   let g = g0 + i32(l);` : `
@@ -337,8 +363,8 @@ function nativePairSpec(w, useShared) {
 struct U { rect: vec4<u32>, width: i32, stride: i32${boundFields} }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tA: texture_2d<u32>;
-@group(0) @binding(2) var tW: texture_2d<u32>;
-@group(0) @binding(3) var tS: texture_2d<f32>;
+const TABLE_WIDTH: i32 = ${tableWidth};
+${nativeWeightBindings(w.buffered)}
 @group(0) @binding(4) var out0: texture_storage_2d<rgba32uint, write>;
 ${nativePaletteHelpers(quartet, tableWidth, useShared)}
 fn packH2(a: vec4<f32>, b: vec4<f32>) -> vec4<u32> {
@@ -353,12 +379,10 @@ fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec
   let row0 = y * 2;
   let row1 = row0 + 1;
   let rowBase = g * u.stride;
-  let wx0 = rowBase % u.width;
-  let wy = rowBase / u.width;
   var acc0 = vec4<f32>(0.0);
   var acc1 = vec4<f32>(0.0);
   for (var k = 0; k < u.stride; k++) {
-    let w = textureLoad(tW, vec2<i32>(wx0 + k, wy), 0);
+    let w = loadWeight(rowBase, k);
     let a0 = textureLoad(tA, vec2<i32>(k, row0), 0);
     let a1 = textureLoad(tA, vec2<i32>(k, row1), 0);
     let lo0 = lo4(a0); let hi0 = hi4(a0);
@@ -381,11 +405,7 @@ fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) wid: vec
 `;
   const spec = {
     code,
-    inputs: [
-      { name: "uA", kind: "u" },
-      { name: "uW", kind: "u" },
-      { name: "uS", kind: "f" },
-    ],
+    ...nativeInputs(w.buffered),
     uniforms: [
       { name: "uWidth", type: "int" },
       { name: "uStride", type: "int" },
@@ -402,16 +422,18 @@ export function draw(engine, header, mode, w, a, out, rows, x = 0, maxSlices = 1
   const stride = w.K / 8;
   const head = mode === "head", pair = mode === "pair";
   const maxShared = engine.gpu.device?.limits?.maxComputeWorkgroupStorageSize ?? 0;
-  // Only cache small palettes (<= 4 KB, e.g. int2-v1) in workgroup shared memory.
-  // Large 32 KB palettes (int2-v2) crush GPU occupancy and waste 32 preload iterations per workgroup;
-  // reading tS directly through the GPU's L1/L2 texture cache preserves full warp occupancy.
+  // Staging expands each half-precision palette entry to a 16-byte vec4<f32>.
+  // Reserve workgroup space for activations and stage only small palettes.
   const boundsAligned = w.group !== 4 || w.bounds.every(b => (b & 63) === 0);
   const useShared = w.scales.width <= 256 && w.scales.width * 16 <= maxShared && (head || boundsAligned);
+  const span = head ? stride : Math.ceil(stride / slices);
+  const available = maxShared - (useShared ? w.scales.width * 16 : 0);
+  const cacheSize = span * 16 <= available ? span : 0;
   if (typeof engine.gpu.nativeProgram === "function") {
     if (head && w.scales.height === 1) {
       engine.gpu.run({
         name: "head",
-        program: engine.gpu.nativeProgram(nativeHeadSpec(w, engine.logitRows, useShared)),
+        program: engine.gpu.nativeProgram(nativeHeadSpec(w, engine.logitRows, useShared, cacheSize, out.tex.format)),
         inputs: { uA: a, uW: w.quants, uS: w.scales },
         uniforms: {
           uWidth: { int: w.quants.width }, uStride: { int: stride }, uGroups: { int: w.groups },
@@ -437,7 +459,7 @@ export function draw(engine, header, mode, w, a, out, rows, x = 0, maxSlices = 1
       }
       engine.gpu.run({
         name: "matmul",
-        program: engine.gpu.nativeProgram(nativeSplitSpec(w, useShared)),
+        program: engine.gpu.nativeProgram(nativeSplitSpec(w, useShared, cacheSize, out.tex.format)),
         inputs: { uA: a, uW: w.quants, uS: w.scales },
         uniforms: {
           ...boundUniforms, uWidth: { int: w.quants.width }, uStride: { int: stride }, uX0: { int: x },

@@ -134,7 +134,7 @@ export function sampleRow(m, row) {
   });
 }
 
-export function allocate(gpu, gl, m, N) {
+export function allocate(gpu, gl, m, N, layer = false) {
   const texels = N * m.K / 32;
   // Whole 4-row blocks per texture row, including smaller device limits.
   const stride = m.K / 8;
@@ -142,12 +142,27 @@ export function allocate(gpu, gl, m, N) {
   const height = Math.ceil(texels / width);
   if (height > gpu.limits.maxTextureSize || width > gpu.limits.maxTextureSize)
     throw Error("INT2 matrix exceeds the device texture limit");
-  const quants = gpu.texture(gl.RGBA32UI, width, height);
-  const scales = gpu.texture(gl.RGBA32F, m.tableWidth, m.scales.length / (4 * m.tableWidth), { format: gl.RGBA, type: gl.FLOAT, pixels: m.scales });
-  return { N, K: m.K, bits: 2, group: m.group, bounds: m.bounds, groups: N / 4, blocks: m.K / 32, quants, scales };
+  const paletteRows = m.scales.length / (4 * m.tableWidth);
+  const limit = gpu.device?.limits.maxStorageBufferBindingSize ?? 0;
+  // The tied embedding also serves a texture-based gather. Store only ordinary
+  // projection layers as buffers, and keep one resident copy of each matrix.
+  const buffered = layer && typeof Float16Array === "function" &&
+    m.quants.byteLength <= limit && m.scales.length * 2 <= limit;
+  const quants = buffered
+    ? gpu.storage(m.quants.byteLength, width, height)
+    : gpu.texture(gl.RGBA32UI, width, height);
+  const scales = buffered
+    ? gpu.storage(m.scales.length * 2, m.tableWidth, paletteRows)
+    : gpu.texture(gl.RGBA16F, m.tableWidth, paletteRows, { format: gl.RGBA, type: gl.FLOAT, pixels: m.scales });
+  if (buffered) gpu.device.queue.writeBuffer(scales.tex, 0, new Float16Array(m.scales));
+  return { buffered, N, K: m.K, bits: 2, group: m.group, bounds: m.bounds, groups: N / 4, blocks: m.K / 32, quants, scales };
 }
 
 export function upload(gpu, gl, w, m, row0) {
+  if (w.buffered) {
+    gpu.device.queue.writeBuffer(w.quants.tex, row0 * m.K / 2, m.quants);
+    return;
+  }
   const width = w.quants.width;
   let pos = row0 * w.K / 32;
   let src = 0;

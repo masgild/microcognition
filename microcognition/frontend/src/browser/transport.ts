@@ -10,6 +10,9 @@ const chatHistories = new Map<string, ChatEntry[]>();
 const COMPLEX_CHAT_RE =
   /\b(?:bootstrap|soul|rename|personality|who are you|what are you|your name|your creator|made you|built you|are you (?:a |an )?(?:cat|ai|human|bot)|forget|delete|remember|my name is|that'?s (?:not|wrong)|not what i|you misunderstood|i meant|make it shorter|shorten|rewrite|how many|calculate|which is (?:heavier|lighter|bigger|smaller|larger|greater)|hot take|unpopular opinion|opinion|json|bullet points|numbered list|table|\d+\s+words?|suicide|overdose|depressed|kill myself|hurt myself|password|ssn|credit card|diagnosis|medical|legal|lawsuit|ugly|unattractive|hate how i look|earlier|above|previous|remember when|first one|second one)\b/i;
 
+// Match social turns without shortening a task introduced by a greeting.
+const CASUAL_CHAT_RE = /^(?:(?:hi|hey|hello)[,!. ]+)?(?:(?:hi|hey|hello)(?: there| micro)?|good (?:morning|afternoon|evening|night)|thanks(?: so much| a lot)?|thank you(?: so much)?|how(?:'s it going| are you(?: doing)?)|what's up|sounds good|nice|cool|awesome|got it|see you(?: later)?|(?:i|we) (?:just |finally )?(?:finished|passed|won|got|had|went|feel|felt) [^?!;:.]+)[.!?\s]*$/i;
+
 function canUseFastChat(payload: Record<string, unknown>, history: ChatEntry[]): boolean {
   if (payload.mode !== "chat" || payload.form || payload.regenerate || payload.soul_revision) return false;
   const text = typeof payload.text === "string" ? payload.text.trim() : "";
@@ -37,6 +40,7 @@ type Pending = { resolve: (r: Response) => void; reject: (e: Error) => void; sig
 const pending = new Map<number, Pending>();
 let worker: Worker | undefined;
 let nextId = 0;
+let activeFastTurns = 0;
 function progress(message: string) {
   window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: message }));
 }
@@ -114,14 +118,19 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
     let turnConvId = "";
     // Fast-path simple chat turns directly to the GPU worker, bypassing Pyodide + SQLite restore.
     if (request.method === "POST" && path === "/api/turn") {
+      let fastTurn = false;
       try {
         const payload = JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown>;
         const convId = String(payload.conversation_id ?? "");
         turnConvId = convId;
         const prev = chatHistories.get(convId);
         if (prev && canUseFastChat(payload, prev)) {
+          fastTurn = true;
+          activeFastTurns++;
           const text = String(payload.text).trim();
           const settings = (payload.settings ?? {}) as Record<string, number | undefined>;
+          const configuredMax = settings.generator_max_tokens ?? 192;
+          const shortCasual = text.length <= 120 && CASUAL_CHAT_RE.test(text);
           const { loadGenerator, infer } = await import("./models");
           const device = await loadGenerator(request.signal, progress);
           progress("Running on " + device);
@@ -136,7 +145,7 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
             op: "generate", fastChat: true,
             text: "", query: "", passage: "",
             messages,
-            max_tokens: settings.generator_max_tokens ?? 192,
+            max_tokens: shortCasual ? Math.min(configuredMax, 96) : configuredMax,
             temperature: settings.generator_temperature ?? 0.35,
             seed: 42 + prev.length,
             think: false,
@@ -172,6 +181,8 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
       } catch (err) {
         if (request.signal.aborted) throw err;
         // Fall through to Pyodide on any unexpected fast-path error.
+      } finally {
+        if (fastTurn) activeFastTurns--;
       }
     }
     const needsModel = ["/api/turn", "/api/dataset-recommend"].includes(path)
@@ -217,7 +228,7 @@ export function startReminderChecks() {
   if (reminderTimer !== undefined) return;
   let checking = false;
   const tick = async () => {
-    if (checking || pending.size) return;
+    if (checking || activeFastTurns || pending.size) return;
     checking = true;
     try { await browserFetch(new URL("/_browser/reminders", location.origin)); }
     catch (error) { console.warn("Browser reminder check failed", error); }
