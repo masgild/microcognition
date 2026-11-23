@@ -33,30 +33,24 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            microcognition/frontend/public/int2-v1
             microcognition/frontend/public/int2-v2/*.gguf
             microcognition/frontend/public/int2-v2/*.mci
-          key: microcognition-int2-v1-v2-${{ hashFiles('microcognition/scripts/int2/*.py', 'microcognition/scripts/int2/ffn3072-mask.json') }}
+          key: microcognition-int2-v2-${{ hashFiles('microcognition/scripts/int2/*.py') }}
 
       - name: Fetch the tested weight files
         if: steps.weights.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for version in v1 v2; do
-            gh release download "int2-weights-$version" --pattern '*.gguf' --pattern '*.mci' --dir "microcognition/frontend/public/int2-$version"
-          done
+          gh release download "int2-weights-v2" --pattern '*.gguf' --pattern '*.mci' --dir "microcognition/frontend/public/int2-v2"
 
       - name: Install dependencies and build static bundle
         working-directory: microcognition/frontend
-        env:
-          FFN_WIDTH: ${{ vars.MICROCOGNITION_FFN_WIDTH }}
         run: |
           python3 -m pip install numpy==2.2.6
-          if [ "$FFN_WIDTH" = "3072" ]; then python3 -m pip install scipy==1.15.3; fi
           npm ci
           npm test
-          if [ "$FFN_WIDTH" = "3072" ]; then npm run build:ffn3072; else npm run build; fi
+          npm run build
 
       - name: Check the static app at a repository subpath
         working-directory: microcognition/frontend

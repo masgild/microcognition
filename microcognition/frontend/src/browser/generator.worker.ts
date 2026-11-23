@@ -5,7 +5,7 @@ import { registerChatModels } from "./modelProfile";
 const handler = new WebGLLMWorkerHandler();
 self.onmessage = event => {
   if (event.data?.type === "int2-assets") {
-    registerChatModels(event.data.root, event.data.version);
+    registerChatModels(event.data.root);
     setHalfHeadEnabled(event.data.halfHead === true);
   } else handler.onmessage(event);
 };

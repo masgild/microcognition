@@ -11,4 +11,4 @@ if [ ! -d "$frontend_dir/node_modules" ]; then
 fi
 cd "$project_dir"
 npm run build --prefix "$frontend_dir"
-exec python3 -m http.server "${MICROCOGNITION_PORT:-8100}" --bind 127.0.0.1 --directory "$frontend_dir/dist"
+exec python3 microcognition/scripts/serve_local.py "${MICROCOGNITION_PORT:-8100}" "$frontend_dir/dist"

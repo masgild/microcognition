@@ -1,13 +1,12 @@
 import { Tokenizer } from "@huggingface/tokenizers";
 
 import { encoderTensors, decodeVector, palette, readWord } from "@microcognition/int2/format.js";
-import { packedWeights, preferWebGPU, int2Root } from "./profile";
+import { preferWebGPU, int2Root } from "./profile";
 
 type CpuPotion = {
   tokenizer: Tokenizer;
   dim: number;
-  packed?: { group: number; tables: number; centers: Float32Array; data: Uint8Array; groupsPerRow: number; bytesPerGroup: number };
-  dense?: Float32Array;
+  packed: { group: number; tables: number; centers: Float32Array; data: Uint8Array; groupsPerRow: number; bytesPerGroup: number };
 };
 
 type CpuTinyBert = {
@@ -62,41 +61,31 @@ async function fetchModelAssets(name: keyof typeof repositories) {
   return Promise.all([
     fetchRepoFile(name, "tokenizer_config.json", true).then(r => r.json()),
     fetchRepoFile(name, "tokenizer.json", true).then(r => r.json()),
-    (packedWeights ? fetch(int2Root + "/" + name + ".mci").then(r => {
+    fetch(int2Root + "/" + name + ".mci").then(r => {
       if (!r.ok) throw Error("Unable to load packed " + name + " weights (" + r.status + ")");
-      return r;
-    }) : fetchRepoFile(name, "model.safetensors", false)).then(r => r.arrayBuffer()),
+      return r.arrayBuffer();
+    }),
   ]);
 }
 
 async function loadPotion(): Promise<CpuPotion> {
   const [config, vocab, buffer] = await fetchModelAssets("potion");
   const tokenizer = new Tokenizer(vocab, config);
-  if (packedWeights) {
-    const t = encoderTensors(buffer).get("embeddings");
-    if (!t || t.shape.length !== 2) throw Error("Missing packed POTION embeddings.");
-    const dim = t.shape[1];
-    return {
-      tokenizer,
-      dim,
-      packed: {
-        group: t.group,
-        tables: t.tables,
-        centers: palette(t.bytes, t.tables),
-        data: t.bytes.subarray(t.tables * 16),
-        groupsPerRow: dim / t.group,
-        bytesPerGroup: 1 + t.group / 4,
-      },
-    };
-  }
-  const offset = 8 + Number(new DataView(buffer).getBigUint64(0, true));
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, offset - 8))) as Record<
-    string, { dtype: string; data_offsets: number[]; shape: number[] }
-  >;
-  const entry = header.embeddings;
-  if (!entry || entry.dtype !== "F32") throw Error("Missing POTION embeddings.");
-  const [start, end] = entry.data_offsets;
-  return { tokenizer, dim: entry.shape[1], dense: new Float32Array(buffer, offset + start, (end - start) / 4) };
+  const t = encoderTensors(buffer).get("embeddings");
+  if (!t || t.shape.length !== 2) throw Error("Missing packed POTION embeddings.");
+  const dim = t.shape[1];
+  return {
+    tokenizer,
+    dim,
+    packed: {
+      group: t.group,
+      tables: t.tables,
+      centers: palette(t.bytes, t.tables),
+      data: t.bytes.subarray(t.tables * 16),
+      groupsPerRow: dim / t.group,
+      bytesPerGroup: 1 + t.group / 4,
+    },
+  };
 }
 
 function potionEncoder() {
@@ -107,18 +96,8 @@ async function loadTinyBert(): Promise<CpuTinyBert> {
   const [config, vocab, buffer] = await fetchModelAssets("tinybert");
   const weights: Record<string, Float32Array> = {};
   const tokenizer = new Tokenizer(vocab, config);
-  if (packedWeights) {
-    for (const [key, t] of encoderTensors(buffer)) {
-      weights[key] = decodeVector(t.bytes, t);
-    }
-    return { weights, tokenizer };
-  }
-  const offset = 8 + Number(new DataView(buffer).getBigUint64(0, true));
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, offset - 8)));
-  for (const [key, entry] of Object.entries(header) as [string, { dtype: string; data_offsets: number[]; shape: number[] }][]) {
-    if (entry.dtype !== "F32") continue;
-    const [start, end] = entry.data_offsets;
-    weights[key] = new Float32Array(buffer, offset + start, (end - start) / 4);
+  for (const [key, t] of encoderTensors(buffer)) {
+    weights[key] = decodeVector(t.bytes, t);
   }
   return { weights, tokenizer };
 }
@@ -133,30 +112,23 @@ export async function embedMany(texts: string[]) {
 
 export async function embed(text: string) {
   const model = await potionEncoder();
-  const { tokenizer, dim, packed, dense } = model;
+  const { tokenizer, dim, packed } = model;
   const unk = tokenizer.token_to_id("[UNK]");
   const ids = tokenizer.encode(text, { add_special_tokens: false }).ids.filter(id => id !== unk);
   if (!ids.length) return Array(dim).fill(0);
   const acc = new Float32Array(dim);
-  if (packed) {
-    const { group, tables, centers, data, groupsPerRow, bytesPerGroup } = packed;
-    const rowBytes = groupsPerRow * bytesPerGroup;
-    const shift = group * 2;
-    for (const id of ids) {
-      const rowOffset = id * rowBytes;
-      for (let g = 0; g < groupsPerRow; g++) {
-        const word = readWord(data, rowOffset + g * bytesPerGroup, tables, 0, group);
-        const base = (word >>> shift) * 4;
-        const col = g * group;
-        for (let lane = 0; lane < group; lane++) {
-          acc[col + lane] += centers[base + ((word >>> (2 * lane)) & 3)];
-        }
+  const { group, tables, centers, data, groupsPerRow, bytesPerGroup } = packed;
+  const rowBytes = groupsPerRow * bytesPerGroup;
+  const shift = group * 2;
+  for (const id of ids) {
+    const rowOffset = id * rowBytes;
+    for (let g = 0; g < groupsPerRow; g++) {
+      const word = readWord(data, rowOffset + g * bytesPerGroup, tables, 0, group);
+      const base = (word >>> shift) * 4;
+      const col = g * group;
+      for (let lane = 0; lane < group; lane++) {
+        acc[col + lane] += centers[base + ((word >>> (2 * lane)) & 3)];
       }
-    }
-  } else if (dense) {
-    for (const id of ids) {
-      const base = id * dim;
-      for (let j = 0; j < dim; j++) acc[j] += dense[base + j];
     }
   }
   const invCount = 1 / ids.length;

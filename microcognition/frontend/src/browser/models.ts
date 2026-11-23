@@ -3,14 +3,14 @@ import { FAST_CHAT_SYSTEM } from "./fastChat";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
-import { packedProfiles, originalModel, registerChatModels } from "./modelProfile";
-import { packedWeights, packedVersion, preferWebGPU, int2Root } from "./profile";
+import { chatModel, chatModelBytes, registerChatModels } from "./modelProfile";
+import { preferWebGPU, int2Root } from "./profile";
 
-const model = packedWeights ? packedProfiles[packedVersion].model : originalModel;
+const model = chatModel;
 const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), { type: "module" });
-registerChatModels(int2Root, packedVersion);
+registerChatModels(int2Root);
 const halfHead = new URLSearchParams(location.search).get("int2Math") === "f16";
-worker.postMessage({ type: "int2-assets", root: int2Root, version: packedVersion, halfHead });
+worker.postMessage({ type: "int2-assets", root: int2Root, halfHead });
 let device = "Browser GPU";
 worker.addEventListener("message", ({ data }) => {
   if (data?.type === "ready" && data.backend) device = data.backend;
@@ -89,7 +89,7 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
     signal, onProgress(p) {
       if (p.phase === "download") {
         const mb = Math.round((p.loadedBytes ?? 0) / 1e6);
-        const size = Math.round((packedWeights ? packedProfiles[packedVersion].bytes : 507154688) / 1e6);
+        const size = Math.round(chatModelBytes / 1e6);
         progress(mb ? `Downloading model files · ${mb} MB` : `Loading Qwen · ${size} MB`);
       } else {
         const pct = p.cached
@@ -156,7 +156,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     // selections immediately so controller calls never waste a full second generation pass.
     if (schema) {
       const fields = schema.properties;
-      if (packedWeights && packedVersion === "v2" && messages[0]?.role === "system" &&
+      if (messages[0]?.role === "system" &&
         fields && typeof fields === "object" && "answer" in fields && "suggestions" in fields) {
         // Keep the actual planning request last. A second user turn containing only
         // the schema caused the small model to copy schema keywords into proposals.

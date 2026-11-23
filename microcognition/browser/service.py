@@ -7,25 +7,13 @@ from concurrent.futures import Future
 from functools import lru_cache
 
 import anyio.to_thread
-import js
-from js import model_call, request_cancelled, use_int2
+from js import model_call, request_cancelled
 from pyodide.ffi import run_sync
 
-from backend.models.runtime import InferenceStopped, MODEL_CONFIG, ROOT
+from backend.models.runtime import InferenceStopped, MODEL_CONFIG
 from backend.goals.reminders import tick
 
 gpu_policy = "WebGPU / WebGL 2"
-packed_version = getattr(js, "packed_version", "v1")
-quant = "INT2" if use_int2 else "Q4_0"
-MODEL_CONFIG["shared"].update(
-    checkpoint=f"microcognition/Qwen3.5-0.8B-MCI2-{packed_version}" if use_int2 else "unsloth/Qwen3.5-0.8B-GGUF",
-    artifact="qwen.gguf" if use_int2 else "Qwen3.5-0.8B-Q4_0.gguf", backend=gpu_policy)
-MODEL_CONFIG["shared"].pop("revision", None)
-for role, name in [("interpreter", "potion"), ("evaluator", "tinybert")]:
-    MODEL_CONFIG[role].update(artifact=f"{name}.mci" if use_int2 else "model.safetensors", backend=gpu_policy)
-# Adapt the packaged default in the virtual filesystem before any profile is read.
-soul = ROOT / "configs/SOUL.md"
-soul.write_text(soul.read_text().replace("Qwen3.5-0.8B (INT2)", f"Qwen3.5-0.8B ({quant})"))
 from backend import main
 from backend.components import tool_registry
 

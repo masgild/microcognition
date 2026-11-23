@@ -64,12 +64,10 @@ async function restore(py) {
   lastDbStamp = stamp;
 }
 
-async function handle({ id, base, packedWeights, packedVersion, method, path, headers, body, cancelled }) {
+async function handle({ id, base, method, path, headers, body, cancelled }) {
   cancellation = cancelled ? new Int32Array(cancelled) : undefined;
   activeId = id;
   if (self.request_cancelled()) throw new Error("Stopped.");
-  self.packed_version = packedVersion;
-  self.use_int2 = packedWeights === true;
   if (!python) python = await initialize(base);
   else await restore(python);
   if (!pypdfReady && (path.startsWith("/api/extract-pdf") || path.startsWith("/api/dataset"))) {

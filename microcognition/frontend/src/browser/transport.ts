@@ -1,6 +1,5 @@
 import { chatHistories, type ChatEntry } from "./chatHistory";
 import { FAST_CHAT_SYSTEM } from "./fastChat";
-import { packedWeights, packedVersion } from "./profile";
 import type { ModelCall } from "./models";
 import { isHarmfulRequest } from "../safety";
 
@@ -31,7 +30,7 @@ function syncChatInBackground(conversation_id: string, user: string, assistant: 
     signal: new AbortController().signal,
   });
   active.postMessage(
-    { id, base, path: "/_browser/sync-chat", packedWeights, packedVersion, method: "POST", headers: { "content-type": "application/json" }, body: encoded },
+    { id, base, path: "/_browser/sync-chat", method: "POST", headers: { "content-type": "application/json" }, body: encoded },
     [encoded.buffer],
   );
 }
@@ -196,7 +195,7 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
     request.signal.throwIfAborted();
     const response = await new Promise<Response>((resolve, reject) => {
       pending.set(id, {resolve, reject, signal: request.signal});
-      active.postMessage({id, base, path, packedWeights, packedVersion, method: request.method, headers, body, cancelled: cancel?.buffer}, [body.buffer]);
+      active.postMessage({id, base, path, method: request.method, headers, body, cancelled: cancel?.buffer}, [body.buffer]);
     });
     // Keep the fast-path chat history cache synchronized with Pyodide routes.
     if (response.ok) {
