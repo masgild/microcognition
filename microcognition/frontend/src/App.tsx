@@ -121,8 +121,6 @@ function ChatWorkspace({ hidden, onBack }: {
   const [decoding, setDecoding] = useState<Settings>({});
   const [busy, setBusy] = useState(false);
   const [conversationEnded, setConversationEnded] = useState(false);
-  const [compactedNotice, setCompactedNotice] = useState("");
-  const [compactionCount, setCompactionCount] = useState(0);
   const [freshChatLength, setFreshChatLength] = useState<number | null>(null);
   const controller = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -174,7 +172,6 @@ function ChatWorkspace({ hidden, onBack }: {
       setRun(null);
       setError("");
       setConversationEnded(false);
-      setCompactedNotice("");
       endedDialog.current?.close();
     } catch (e) {
       reportError(e);
@@ -214,22 +211,6 @@ function ChatWorkspace({ hidden, onBack }: {
       } else if (result.response) {
         setHistory(result.state.history);
         setFreshChatLength(streamedReply.current ? null : result.state.history.length);
-        const compacted = [...(result.trace ?? [])]
-          .reverse()
-          .find((ev) => ev.event === "Context compacted");
-        if (compacted && compacted.data && typeof compacted.data === "object") {
-          const info = compacted.data as {
-            compacted_messages?: number;
-            tokens_before?: number;
-            tokens_after?: number;
-          };
-          setCompactedNotice(
-            `Context auto-compacted: summarized ${info.compacted_messages ?? "earlier"} messages (${info.tokens_before ?? "?"} → ${info.tokens_after ?? "?"} tokens).`,
-          );
-          setCompactionCount((c) => c + 1);
-        } else {
-          setCompactedNotice("");
-        }
       } else {
         setError(
           `Turn ended: ${result.status.replaceAll("_", " ")}. Your input is available to retry.`,
@@ -341,11 +322,6 @@ function ChatWorkspace({ hidden, onBack }: {
               )}
             </div>
           </div>
-          {compactedNotice && !conversationEnded && (
-            <div className="chat-compacted-note" role="status">
-              {compactedNotice}
-            </div>
-          )}
           {conversationEnded && (
             <div className="chat-ended-banner" role="alert">
               <span>{CONVERSATION_ENDED_MESSAGE}</span>
@@ -384,7 +360,6 @@ function ChatWorkspace({ hidden, onBack }: {
           <MicroMascot
             busy={busy}
             ended={conversationEnded}
-            compactedCount={compactionCount}
           />
         )}
       </div>

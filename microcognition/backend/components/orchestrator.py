@@ -13,7 +13,6 @@ from backend.components.chat_knowledge import (
     appearance_disclosure, assistant_background, background_topic, bundled_soul, is_bare_correction, preference_background,
 )
 from backend.components.chat_soul import identity_question
-from backend.components.compactor import compact_chat_context
 from backend.components.evaluator import (
     Evaluator,
     chat_coherence_checks,
@@ -429,23 +428,6 @@ class Orchestrator:
                     if mode == "chat"
                     else state.current_objective
                 )
-                if (
-                    mode == "chat"
-                    and variant != "direct"
-                    and not state.pending_clarification
-                    and not request.form
-                ):
-                    compaction = compact_chat_context(
-                        self.runtime,
-                        state,
-                        policy,
-                        settings,
-                        deadline,
-                        cancel,
-                        prev_result=candidate,
-                    )
-                    if compaction:
-                        event("Orchestrator", "Context compacted", compaction)
 
             email_workflow = None
             chat_workflow = None

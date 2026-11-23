@@ -1,32 +1,146 @@
-"""Automatic context compaction for long or near-capacity chat dialogues."""
+"""Recurrent memory cache for long or near-capacity chat dialogues.
+
+Rolls older turns out of the verbatim sliding window while retaining only
+durable user facts, preferences, constraints, and goals in a bounded,
+KV-cache-friendly recurrent state (never calling an extra LLM pass).
+"""
 
 from __future__ import annotations
 
-import time
+import re
 
-from backend.components.generator import chatml
 from backend.models.runtime import MODEL_CONFIG
 
-CHAT_KEEP_RECENT = 4
-CHAT_RAW_TRIGGER_MESSAGES = 6
+CHAT_KEEP_RECENT = 8
+CHAT_RAW_TRIGGER_MESSAGES = 12
 CHAT_TOKEN_HIGH_WATER_RATIO = 0.70
+MAX_RECURRENT_ENTRIES = 8
+MAX_RECURRENT_CHARS = 520
+
+_FILLER_RE = re.compile(
+    r"^(?:hi|hey|hello|yo|sup|sups|what'?s up|how are you|ok|okay|k|cool|nice|lol|haha|thanks|thank you|bye|yes|no|yeah|nah|sure|you tell me)[!?. ]*$",
+    re.I,
+)
+_PROFILE_RE = re.compile(
+    r"\b(?:my name is|call me|i'?m called|i live in|i'?m from|i work (?:at|as|in|for)|i am a|i'?m a)\b",
+    re.I,
+)
+_PREFERENCE_RE = re.compile(
+    r"\b(?:i (?:really )?(?:like|love|prefer|enjoy|hate|dislike)|my favorite|i'?m into)\b",
+    re.I,
+)
+_CONSTRAINT_RE = re.compile(
+    r"\b(?:remember (?:that )?|don'?t forget|please always|always |never |don'?t (?:use|mention|call)|avoid )\b",
+    re.I,
+)
+_GOAL_RE = re.compile(
+    r"\b(?:my goal is|i'?m (?:working on|building|trying to|learning|planning|studying)|i want to (?:build|learn|make|create|finish))\b",
+    re.I,
+)
+
+_SLOT_PRIORITY = {
+    "Profile": 0,
+    "Constraint": 1,
+    "Preference": 2,
+    "Goal": 3,
+    "Fact": 4,
+}
 
 
-def _fallback_summary(existing_summary: str | None, to_compact: list[dict]) -> str:
-    parts: list[str] = []
-    if existing_summary:
-        parts.append(existing_summary.strip())
+def _classify_fact(text: str) -> str | None:
+    clean = " ".join(text.split()).strip()
+    if not clean or len(clean) < 8 or _FILLER_RE.match(clean):
+        return None
+    if _PROFILE_RE.search(clean):
+        return "Profile"
+    if _CONSTRAINT_RE.search(clean):
+        return "Constraint"
+    if _PREFERENCE_RE.search(clean):
+        return "Preference"
+    if _GOAL_RE.search(clean):
+        return "Goal"
+    return None
+
+
+def _parse_existing_entries(existing_summary: str | None) -> list[tuple[str, str]]:
+    entries: list[tuple[str, str]] = []
+    if not existing_summary:
+        return entries
+    for raw_line in existing_summary.splitlines():
+        line = raw_line.strip().lstrip("-• ").strip()
+        if not line:
+            continue
+        if ":" in line:
+            head, body = line.split(":", 1)
+            head = head.strip()
+            body = body.strip()
+            if head in _SLOT_PRIORITY and body:
+                entries.append((head, body))
+                continue
+        entries.append(("Fact", line))
+    return entries
+
+
+def _update_recurrent_cache(
+    existing_summary: str | None,
+    to_compact: list[dict],
+    knowledge_store=None,
+) -> str:
+    """Incrementally merge durable facts from rolled-off turns into the recurrent cache."""
+    entries = _parse_existing_entries(existing_summary)
+    seen = {body.casefold() for _, body in entries}
+
+    def add(slot: str, body: str) -> None:
+        clean = " ".join(str(body).split()).strip()
+        if not clean:
+            return
+        if len(clean) > 120:
+            clean = clean[:117] + "..."
+        key = clean.casefold()
+        if key in seen:
+            return
+        seen.add(key)
+        entries.append((slot, clean))
+
+    # Pull already-extracted non-superseded facts from ChatKnowledgeStore if available.
+    if knowledge_store is not None:
+        goal = getattr(knowledge_store, "user_goal", None)
+        if goal:
+            add("Goal", goal)
+        for item in getattr(knowledge_store, "important_facts", []) or []:
+            if not getattr(item, "superseded", False) and getattr(item, "fact", None):
+                slot = _classify_fact(item.fact) or "Fact"
+                add(slot, item.fact)
+
+    # Extract durable user statements from the turns rolling out of the sliding window.
     for item in to_compact:
-        role = "User" if item.get("role") == "user" else "Assistant"
-        snippet = " ".join(str(item.get("content", "")).split())
-        if len(snippet) > 160:
-            snippet = snippet[:157] + "..."
-        if snippet:
-            parts.append(f"- {role}: {snippet}")
-    combined = "\n".join(parts)
-    if len(combined) > 900:
-        combined = combined[-900:]
-    return combined
+        if item.get("role") != "user":
+            continue
+        snippet = " ".join(str(item.get("content", "")).split()).strip()
+        slot = _classify_fact(snippet)
+        if slot:
+            add(slot, snippet)
+
+    if not entries:
+        return ""
+
+    # Keep highest-priority durable slots first, preferring newer entries within each slot.
+    indexed = list(enumerate(entries))
+    indexed.sort(key=lambda pair: (_SLOT_PRIORITY.get(pair[1][0], 9), -pair[0]))
+    selected = [entry for _, entry in indexed[:MAX_RECURRENT_ENTRIES]]
+    # Restore chronological order for readability.
+    order = {id(entry): idx for idx, entry in enumerate(entries)}
+    selected.sort(key=lambda entry: order.get(id(entry), 0))
+
+    lines: list[str] = []
+    total_chars = 0
+    for slot, body in selected:
+        line = f"- {slot}: {body}"
+        if lines and total_chars + len(line) + 1 > MAX_RECURRENT_CHARS:
+            break
+        lines.append(line)
+        total_chars += len(line) + 1
+    return "\n".join(lines)
 
 
 def _token_count(runtime, text: str) -> int:
@@ -49,8 +163,9 @@ def compact_chat_context(
     *,
     next_user_text: str = "",
     prev_result: dict | None = None,
+    knowledge_store=None,
 ) -> dict | None:
-    """Compact older uncompacted chat turns into state.chat_summary when near capacity."""
+    """Roll older chat turns into the recurrent memory cache when exceeding window or capacity."""
     chat_msgs = [m for m in state.dialogue_history() if m.get("mode") == "chat"]
     compacted_idx = min(max(0, getattr(state, "chat_compacted_count", 0)), len(chat_msgs))
     uncompacted = chat_msgs[compacted_idx:]
@@ -102,52 +217,31 @@ def compact_chat_context(
     if not to_compact:
         return None
 
-    transcript_lines = [
-        f"{'User' if m.get('role') == 'user' else 'Assistant'}: {m.get('content', '')}"
-        for m in to_compact
-    ]
-    prompt_parts = []
-    if state.chat_summary:
-        prompt_parts.append(f"Existing summary:\n{state.chat_summary}")
-    prompt_parts.append("Newer turns to merge into the summary:\n" + "\n".join(transcript_lines))
-    user_payload = "\n\n".join(prompt_parts)
+    # Update the recurrent memory cache deterministically (zero LLM calls,
+    # preserves KV prefix cache, drops small talk, keeps durable facts).
+    summary = _update_recurrent_cache(
+        state.chat_summary,
+        to_compact,
+        knowledge_store=knowledge_store,
+    )
+    kept_turns = uncompacted[-keep_recent:] if keep_recent > 0 else []
+    after_text = "\n".join(
+        [
+            summary,
+            *(f"{m.get('role', 'user')}: {m.get('content', '')}" for m in kept_turns),
+            next_user_text,
+        ]
+    )
 
-    summary = None
-    remaining_sec = deadline - time.perf_counter()
-    if remaining_sec > 4.0 and not (cancel and cancel.is_set()):
-        try:
-            compacted = runtime.complete(
-                chatml(
-                    "Summarize this chat context concisely in 3-5 short bullet points using complete phrases like 'The user...' and 'The assistant...'. "
-                    "Preserve the user's name, preferences, key facts, decisions, and open tasks clearly. "
-                    "Return only the bullet summary.",
-                    [("user", user_payload)],
-                ),
-                temperature=0.1,
-                max_tokens=160,
-                threads=settings.cpu_threads,
-                deadline=deadline,
-                cancel=cancel,
-                seed=42,
-            )
-            candidate_summary = (compacted.get("text") or "").strip()
-            if candidate_summary:
-                summary = candidate_summary
-        except Exception:
-            summary = None
-
-    if not summary:
-        summary = _fallback_summary(state.chat_summary, to_compact)
-
-    state.chat_summary = summary
+    state.chat_summary = summary or None
     state.chat_compacted_count = compacted_idx + len(to_compact)
-    state.conversation_summary = summary
+    state.conversation_summary = summary or state.conversation_summary
     return {
         "reason": reason,
         "compacted_messages": len(to_compact),
         "kept_recent": keep_recent,
         "tokens_before": effective_tokens,
-        "tokens_after": _token_count(runtime, summary),
+        "tokens_after": _token_count(runtime, after_text),
         "threshold_tokens": token_threshold,
     }
 

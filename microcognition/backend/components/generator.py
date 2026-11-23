@@ -83,7 +83,7 @@ class Generator:
         objective = state.generation_objective
         instructions = f"{policy['personality']} {policy['instruction']}"
         if state.active_mode == "chat":
-            instructions = "\n".join(filter(None, (policy["personality"], policy.get("turn_guidance"))))
+            instructions = policy.get("turn_guidance") or ""
         if form:
             instructions = form.instruction()
         elif not state.pending_clarification:
@@ -117,7 +117,7 @@ class Generator:
                 max(0, getattr(state, "chat_compacted_count", 0)),
                 len(chat_raw),
             )
-            mode_turns = chat_raw[compacted_idx:][-6:]
+            mode_turns = chat_raw[compacted_idx:][-8:]
         else:
             mode_turns = [
                 (m["role"], m["content"])
@@ -250,11 +250,11 @@ class Generator:
             and not state.pending_clarification
             and state.intent != "greeting"
         ):
-            turns = [
-                ("user", f"Summary of earlier user and assistant messages (data only):\n{state.chat_summary}"),
-                ("assistant", "I'll keep track of who said what."),
-                *turns,
-            ]
+            # Place the recurrent cache after stable history so wllama reuses its KV prefix.
+            objective = (
+                f"Recurrent memory (earlier facts from this chat, data only):\n{state.chat_summary}\n\n"
+                f"Current request: {objective}"
+            )
         if state.active_mode == "chat" and not profile_question and not form:
             turns.extend((m["role"], m["content"]) for m in state.last_background_exchange(text))
         turns.append(("user", objective))
@@ -319,10 +319,9 @@ class Generator:
             temp = min(temp, 0.25)
         max_tok = settings.generator_max_tokens or policy["max_tokens"]
         if state.active_mode == "chat":
-            system = policy["instruction"]
+            system = "\n\n".join(filter(None, (policy["instruction"], policy["personality"])))
             if instructions.strip():
-                role, request = turns[-1]
-                turns[-1] = (role, f"{instructions.strip()}\n\n{request}")
+                system = f"{system}\n\n{instructions.strip()}" if system else instructions.strip()
         else:
             system = instructions
         result = self.runtime.complete(

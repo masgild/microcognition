@@ -169,7 +169,12 @@ class SoulProfile(BaseModel):
         ):
             return self.document
         if self.document == default_soul():
-            return ""
+            return (
+                f"You are {self.name}, a warm, perceptive, and helpful companion. "
+                "Always reply in complete, coherent, natural sentences that match the depth of the user's message — "
+                "relaxed and conversational for casual chat, and thorough when asked for detail or a story. "
+                "Never reply with one-word fragments."
+            )
         return re.sub(r"(?m)^- Identity: .*\n?", "", self.document)
 
     def addressed_request(self, text: str) -> str:

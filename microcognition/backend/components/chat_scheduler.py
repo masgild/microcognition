@@ -404,7 +404,7 @@ class ChatResourceScheduler:
                 "tools_used": tools_used,
             }
 
-        # Pre-generation context compaction if near capacity
+        # Pre-generation recurrent cache roll-over if exceeding sliding window or near capacity
         compaction_report = compact_chat_context(
             self.runtime,
             state,
@@ -413,6 +413,7 @@ class ChatResourceScheduler:
             deadline,
             cancel,
             next_user_text=text,
+            knowledge_store=prior_store,
         )
         if compaction_report:
             tools_used.append("chat_summarize_context")

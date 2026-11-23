@@ -70,7 +70,7 @@ async function fetchModelBlob(
   const reader = response.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let loaded = 0;
-  for (;;) {
+  for (; ;) {
     const { done, value } = await reader.read();
     if (done) break;
     if (value) {
@@ -234,11 +234,11 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     const commonParams = {
       messages,
       max_tokens: maxTokens,
-      temperature: call.temperature ?? 0.6,
+      temperature: call.temperature ?? 0.5,
       top_k: 40,
       top_p: 0.9,
       min_p: 0.05,
-      penalty_present: 1.0,
+      penalty_present: 0.4,
       penalty_repeat: 1.15,
       seed: call.seed,
       cache_prompt: true,

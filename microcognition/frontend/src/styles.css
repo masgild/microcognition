@@ -1314,10 +1314,3 @@ a {
   padding: 6px 12px;
   cursor: pointer;
 }
-.chat-compacted-note {
-  font-size: 0.78rem;
-  color: #475569;
-  background: #f8fafc;
-  border-left: 2px solid #0f172a;
-  padding: 4px 8px;
-}

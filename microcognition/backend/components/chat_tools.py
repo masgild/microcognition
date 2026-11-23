@@ -53,30 +53,6 @@ def format_chat_response(text: str, *, constraints: dict | None = None, previous
         ):
             cleaned = "\n".join(numbered)
 
-    # Remove only standalone stock closings after an answer, preserving
-    # clarifications, requested questions, and text written for another reader.
-    if (user_request or previous_response) and not fmt and not re.search(
-        r"\b(?:ask|questions?|quiz|interview|survey|write|draft|compose|rewrite|translate|quote|repeat|verbatim)\b",
-        user_request, re.I,
-    ):
-        if user_request:
-            cleaned = _TRAILING_INVITATION.sub("", cleaned)
-        if (_SOCIAL_UPDATE.fullmatch(user_request.strip())
-                and not re.search(r"\b(?:and|but|now|help|need|stuck|wrong|problem)\b", user_request, re.I)):
-            cleaned = re.sub(
-                r"(?<=[.!?])\s+(?:what|how|which|when|where|do|did|would|could|can|are|is)\b[^.!?]*\?"
-                + _END_OF_REPLY, "", cleaned, flags=re.I,
-            )
-        closing = re.search(
-            r"(?<=[.!?])\s+(?:what do you think|what['’]s on your mind|does that (?:help|make sense)"
-            r"|(?:do you have )?any (?:other|more) questions|anything else(?: I can help (?:you )?with)?"
-            r"|would you like (?:to know more|more (?:details|information)|me to (?:elaborate|explain further|give (?:an|another) example)))\?"
-            + _END_OF_REPLY,
-            cleaned, re.I,
-        )
-        if closing and (user_request or previous_response.casefold().endswith(closing[0].strip().casefold())):
-            cleaned = cleaned[:closing.start()]
-
     max_words = constraints.get("max_words")
     if isinstance(max_words, int) and max_words > 0 and len(cleaned.split()) > max_words:
         # Trim cleanly at the last sentence boundary fitting max_words when possible
