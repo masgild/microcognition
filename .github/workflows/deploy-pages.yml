@@ -51,7 +51,6 @@ jobs:
         working-directory: microcognition/frontend
         env:
           FFN_WIDTH: ${{ vars.MICROCOGNITION_FFN_WIDTH }}
-          VITE_BACKEND_URL: ${{ vars.MICROCOGNITION_BACKEND_URL }}
         run: |
           python3 -m pip install numpy==2.2.6
           if [ "$FFN_WIDTH" = "3072" ]; then python3 -m pip install scipy==1.15.3; fi

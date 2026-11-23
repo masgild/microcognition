@@ -1,5 +1,6 @@
 """API-level regressions for approval, isolation, continuity and inference budgets."""
 
+import asyncio
 import os
 import tempfile
 import unittest
@@ -12,8 +13,10 @@ from fastapi.testclient import TestClient
 from backend.components.chat_knowledge import appearance_disclosure, detect_emotional_state
 from backend.components.chat_soul import default_soul
 from backend.components.interpreter import Interpreter
+from backend.components.orchestrator import Orchestrator
 from backend.components.safety import REFUSAL_MESSAGE
 from backend.main import app
+from backend.memory import Memory
 from tests.test_chat_workflow import _MockRuntime
 
 
@@ -21,20 +24,28 @@ class BootstrapTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.enterContext(patch.dict(os.environ, MICROCOGNITION_DB=str(Path(tmp.name) / "chat.sqlite")))
+        self.db_path = Path(tmp.name) / "chat.sqlite"
         self.rt = _MockRuntime()
-        self.rt.llm = Mock()
-        self.enterContext(patch("backend.main.Runtime", return_value=self.rt))
         self.cid = str(uuid4())
         self.start_service()
 
     def start_service(self):
+        prev = getattr(app.state, "controller", None)
+        if prev is not None:
+            prev.close()
+        app.state.memory = Memory(self.db_path)
+        app.state.controller = Orchestrator(self.rt, memory=app.state.memory)
+        app.state.lock = asyncio.Lock()
+        app.state.goal_bot = None
         self.client = TestClient(app)
         self.client.__enter__()
         self.addCleanup(self.client.close)
 
     def tearDown(self):
         self.client.__exit__(None, None, None)
+        if getattr(app.state, "controller", None) is not None:
+            app.state.controller.close()
+            app.state.controller = None
 
     def say(self, text, mode="chat", **kwargs):
         response = self.client.post("/api/turn", json={
@@ -175,7 +186,7 @@ class BootstrapTests(unittest.TestCase):
             with self.subTest(question=question):
                 result = self.say(question)
                 reply = result["response"]
-                for fact in ("three models", "POTION-base-2M", "Qwen3-1.7B", "orchestrator", "generator",
+                for fact in ("three models", "POTION-base-2M", "Qwen3.5-0.8B", "orchestrator", "generator",
                              "TinyBERT-L2-v2", "relevance"):
                     self.assertIn(fact, reply)
                 self.assertEqual("Meryem" in reply, question.startswith("Who built"))
@@ -194,7 +205,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertGreater(result["counts"]["generations"], 0)
             system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
             for fact in ("Piper", "developers and designers", "Meryem fine-tuned me",
-                         "adoptive mom", "Meryem loves me like a pet.", "POTION-base-2M", "TinyBERT-L2-v2", "Qwen3-1.7B"):
+                         "adoptive mom", "Meryem loves me like a pet.", "POTION-base-2M", "TinyBERT-L2-v2", "Qwen3.5-0.8B"):
                 self.assertIn(fact, system)
         self.say("What models do you use?")
         followup = self.say("Could you elaborate on how the last one helps?")

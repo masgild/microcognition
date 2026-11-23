@@ -1,25 +1,19 @@
 import asyncio
 import base64
 import binascii
-import json
 import os
-import subprocess
 import threading
 import time
-from contextlib import asynccontextmanager
 from urllib.parse import unquote
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request as HttpRequest
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from backend.components.orchestrator import DEFAULTS, POLICIES, Orchestrator
 from backend.components.tool_registry import TOOL_REGISTRY
 from backend.goals.api import router as goal_router
-from backend.goals.reminders import ReminderWorker, configured_bot
 from backend.memory import Memory
-from backend.models.runtime import ROOT, Runtime
 from backend.schemas.messages import (
     BudgetState,
     DatasetJob,
@@ -33,28 +27,7 @@ from backend.schemas.messages import (
     WorkflowState,
 )
 
-
-@asynccontextmanager
-async def lifespan(app):
-    runtime = Runtime(DEFAULTS["cpu_threads"])
-    app.state.memory = Memory(
-        os.environ.get("MICROCOGNITION_DB", ROOT.parent / ".cache/conversations.sqlite")
-    )
-    app.state.controller = Orchestrator(runtime, memory=app.state.memory)
-    app.state.lock = asyncio.Lock()
-    app.state.goal_bot = configured_bot()
-    worker = ReminderWorker(app.state.memory, app.state.goal_bot)
-    worker.thread.start()
-    try:
-        yield
-    finally:
-        worker.stop.set()
-        await asyncio.to_thread(worker.thread.join)
-        app.state.controller.close()
-        runtime.llm.close()
-
-
-app = FastAPI(lifespan=lifespan)
+app = FastAPI()
 app.include_router(goal_router)
 origins = [s for s in os.getenv("MICROCOGNITION_ORIGINS", "").split(",") if s]
 app.add_middleware(
@@ -314,10 +287,3 @@ async def turn(body: Request, request: HttpRequest):
             stop.set()
             if not job.done():
                 await asyncio.shield(job)
-
-
-dist = ROOT / "frontend/dist"
-
-
-if dist.exists():
-    app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")

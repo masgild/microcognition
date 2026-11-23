@@ -13,7 +13,6 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node ../scripts/smoke-browser.mjs",
-    "test:local": "node ../scripts/smoke-architecture.mjs",
     "benchmark": "node ../scripts/benchmark-qwen.mjs",
     "postinstall": "patch-package"
   },

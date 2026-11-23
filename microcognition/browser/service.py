@@ -25,7 +25,7 @@ for role, name in [("interpreter", "potion"), ("evaluator", "tinybert")]:
     MODEL_CONFIG[role].update(artifact=f"{name}.mci" if use_int2 else "model.safetensors", backend=gpu_policy)
 # Adapt the packaged default in the virtual filesystem before any profile is read.
 soul = ROOT / "configs/SOUL.md"
-soul.write_text(soul.read_text().replace("Qwen3-1.7B (Q4_K_M)", f"Qwen3.5-0.8B ({quant})"))
+soul.write_text(soul.read_text().replace("Qwen3.5-0.8B (INT2)", f"Qwen3.5-0.8B ({quant})"))
 from backend import main
 from backend.components import tool_registry
 

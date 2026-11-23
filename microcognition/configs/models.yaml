@@ -2,18 +2,18 @@ interpreter:
   checkpoint: minishlab/potion-base-2M
   revision: 389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da
   directory: potion
-  backend: model2vec
+  backend: WebGPU / WebGL 2
+  artifact: potion.mci
 evaluator:
   checkpoint: cross-encoder/ms-marco-TinyBERT-L2-v2
   revision: 81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc
   directory: tinybert
-  backend: onnxruntime
-  artifact: onnx/model_quint8_avx2.onnx
+  backend: WebGPU / WebGL 2
+  artifact: tinybert.mci
 shared:
-  checkpoint: unsloth/Qwen3-1.7B-GGUF
-  revision: d7f544eead698dbd1f15126ef60b45a1e1933222
-  directory: .
-  backend: llama.cpp
-  artifact: Qwen3-1.7B-Q4_K_M.gguf
+  checkpoint: microcognition/Qwen3.5-0.8B-MCI2-v2
+  directory: int2-v2
+  backend: WebGPU / WebGL 2
+  artifact: qwen.gguf
   chat_format: qwen3_nothink
   context_tokens: 4096
