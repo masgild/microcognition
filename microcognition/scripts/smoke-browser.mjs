@@ -76,13 +76,15 @@ async function checkBrowserChat(page, url) {
     await page.getByText("Saved chat before model setup", { exact: true }).waitFor();
     await button("Close").click();
 
-    const question = "Why does a puddle dry up on a sunny day?";
+    const question = "What is the capital of France? Answer with only the city name.";
     await page.getByLabel("Message", { exact: true }).fill(question);
     await button("Send").click();
     const reply = page.locator('[role="log"] article:not(.streaming-reply) .reply-content .markdown');
-    await reply.waitFor();
+    const turnError = page.locator(".error-text");
+    await reply.or(turnError).first().waitFor();
+    if (await turnError.isVisible()) throw Error(await turnError.innerText());
     const answer = (await reply.innerText()).trim();
-    assert.ok(answer);
+    assert.match(answer, /\bParis\b/i);
     await button("Settings").click();
     await button("Developer inspection").click();
     await page.getByText(/ChatScheduler · Chat workflow completed/).waitFor();

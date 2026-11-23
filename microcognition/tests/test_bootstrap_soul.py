@@ -17,6 +17,7 @@ from backend.components.orchestrator import Orchestrator
 from backend.components.safety import REFUSAL_MESSAGE
 from backend.main import app
 from backend.memory import Memory
+from backend.models.runtime import InferenceStopped
 from tests.test_chat_workflow import _MockRuntime
 
 
@@ -514,6 +515,13 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(self.say("High five!")["response"], "High five!")
         self.assertIn("Omit emojis.", self.rt.prompts[-1])
         self.assertNotIn(smile_guide, self.rt.prompts[-1])
+
+    def test_timeout_on_first_generation_returns_a_retryable_turn(self):
+        with patch.object(self.rt, "complete", side_effect=InferenceStopped()):
+            run = self.say("Why do puddles dry up?")
+        self.assertEqual(run["status"], "budget_exhausted")
+        self.assertIsNone(run["response"])
+        self.assertEqual(run["state"]["history"], [])
 
     def test_chat_uses_the_configured_system_message_verbatim(self):
         from backend.components.chat_knowledge import bundled_soul

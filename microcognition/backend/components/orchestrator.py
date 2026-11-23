@@ -80,7 +80,7 @@ class Orchestrator:
         counts = dict(
             interpretations=0, evaluations=0, generations=0, controller_calls=0
         )
-        hypothesis = candidate = None
+        hypothesis = candidate = prev_candidate = None
         policy = POLICIES[mode]
 
         def event(role, name, data=None):
@@ -492,7 +492,6 @@ class Orchestrator:
                 else:
                     state.status = chat_res["status"]
             feedback = ""
-            prev_candidate = None
             while email_workflow is None and chat_workflow is None and counts["generations"] < settings.max_generations:
                 action("START_GENERATION")
                 counts["generations"] += 1
