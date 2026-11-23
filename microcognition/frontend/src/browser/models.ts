@@ -80,36 +80,90 @@ export type ModelCall = {
   schema?: Record<string, unknown>;
 };
 
+function isStorageSpaceError(error: unknown): boolean {
+  const name = error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name) : "";
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  return name === "QuotaExceededError" || /no space available|quota|storage|FileSystemSyncAccessHandle/i.test(msg);
+}
+
+async function fetchModelBlob(
+  url: string,
+  signal: AbortSignal,
+  progress: (text: string) => void,
+): Promise<Blob> {
+  const response = await fetch(url, { signal });
+  if (!response.ok || !response.body) {
+    throw new Error(`Unable to download Qwen model (HTTP ${response.status}).`);
+  }
+  const totalBytes = Number(response.headers.get("Content-Length") || 0) || modelBytes;
+  const totalMb = Math.round(totalBytes / 1e6);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(new Uint8Array(value));
+      loaded += value.byteLength;
+      progress(`Downloading Qwen · ${Math.round(loaded / 1e6)} / ${totalMb} MB`);
+    }
+  }
+  progress("Initializing Qwen on CPU…");
+  return new Blob(chunks, { type: "application/octet-stream" });
+}
+
+async function clearLegacyWebGlCache(): Promise<void> {
+  if (typeof navigator === "undefined" || !navigator.storage?.getDirectory) return;
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry("webgl-models", { recursive: true });
+  } catch {
+    // Directory already absent or OPFS unavailable.
+  }
+}
+
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void): Promise<string> {
   signal.throwIfAborted();
   if (!loadPromise) {
     loadPromise = (async () => {
+      await clearLegacyWebGlCache();
       const wllama = await getWllama();
       if (!wllama.isModelLoaded()) {
         const modelUrl = new URL("int2-v2/qwen.gguf", document.baseURI).href;
         const mobile = isMobileDevice();
         const threads = cpuThreads();
-        progress(`Loading Qwen on CPU · ${Math.round(modelBytes / 1e6)} MB`);
-        await wllama.loadModelFromUrl(modelUrl, {
-          useCache: true,
+        const baseParams = {
           n_ctx: mobile ? 2048 : 4096,
           n_parallel: 1,
           n_gpu_layers: 0,
           n_threads: threads,
           warmup: false,
-          signal,
-          progressCallback({ loaded, total }) {
-            if (signal.aborted) return;
-            const totalBytes = total || modelBytes;
-            const loadedMb = Math.round(loaded / 1e6);
-            const totalMb = Math.round(totalBytes / 1e6);
-            if (loaded >= totalBytes && totalBytes > 0) {
-              progress("Initializing Qwen on CPU…");
-            } else if (loadedMb > 0) {
-              progress(`Downloading Qwen · ${loadedMb} / ${totalMb} MB`);
-            }
-          },
-        });
+        };
+        progress(`Loading Qwen on CPU · ${Math.round(modelBytes / 1e6)} MB`);
+        try {
+          await wllama.loadModelFromUrl(modelUrl, {
+            ...baseParams,
+            useCache: true,
+            signal,
+            progressCallback({ loaded, total }: { loaded: number; total: number }) {
+              if (signal.aborted) return;
+              const totalBytes = total || modelBytes;
+              const loadedMb = Math.round(loaded / 1e6);
+              const totalMb = Math.round(totalBytes / 1e6);
+              if (loaded >= totalBytes && totalBytes > 0) {
+                progress("Initializing Qwen on CPU…");
+              } else if (loadedMb > 0) {
+                progress(`Downloading Qwen · ${loadedMb} / ${totalMb} MB`);
+              }
+            },
+          });
+        } catch (error) {
+          if (signal.aborted || !isStorageSpaceError(error)) throw error;
+          progress("Cache full — loading Qwen in memory…");
+          const blob = await fetchModelBlob(modelUrl, signal, progress);
+          await wllama.loadModel([blob], baseParams);
+        }
         const actualThreads = wllama.getNumThreads();
         device = wllama.isMultithread() && actualThreads > 1 ? `WASM CPU (${actualThreads} threads)` : "WASM CPU";
       }
