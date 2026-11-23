@@ -5,7 +5,6 @@ let python;
 let database;
 let lastDbStamp = "";
 let sharedBridge;
-let pypdfReady = false;
 let cancellation;
 let activeId;
 // Tracks cancellation even while a request is waiting for another tab's lock.
@@ -70,12 +69,6 @@ async function handle({ id, base, method, path, headers, body, cancelled }) {
   if (self.request_cancelled()) throw new Error("Stopped.");
   if (!python) python = await initialize(base);
   else await restore(python);
-  if (!pypdfReady && (path.startsWith("/api/extract-pdf") || path.startsWith("/api/dataset"))) {
-    const response = await fetch(new URL("browser/pypdf.whl", base).href);
-    if (!response.ok) throw new Error(`Unable to load pypdf.whl (HTTP ${response.status}).`);
-    python.unpackArchive(await response.arrayBuffer(), "zip", { extractDir: "/app" });
-    pypdfReady = true;
-  }
   // SQLite increments the header change counter after a committed write.
   const changeCounter = () => {
     const file = python.FS.open("/workspace.sqlite", "r");

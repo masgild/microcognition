@@ -23,8 +23,6 @@ export function ModelGate({ endpoint, active, onConnect, children }: {
         signal.throwIfAborted();
         const { default: preload } = await import("./browser/preloadModels");
         await preload(signal, text => { if (!signal.aborted) setStatus(text); });
-        if (!signal.aborted && localStorage.getItem("mc-browser-reminders") === "true")
-          (await import("./browser/transport")).startReminderChecks();
       } else {
         const metadata = await localProvider(endpoint).status(signal);
         if (!metadata.ready) throw new Error("The inference service is still starting.");

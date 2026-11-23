@@ -144,7 +144,7 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
             text: "", query: "", passage: "",
             messages,
             max_tokens: shortCasual ? Math.min(configuredMax, 96) : configuredMax,
-            temperature: settings.generator_temperature ?? 0.35,
+            temperature: settings.generator_temperature ?? 0.6,
             seed: 42 + prev.length,
             think: false,
             timeout_ms: (settings.max_processing_seconds ?? 120) * 1000,
@@ -183,8 +183,7 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
         if (fastTurn) activeFastTurns--;
       }
     }
-    const needsModel = ["/api/turn", "/api/dataset-recommend"].includes(path)
-      || (path.endsWith("/step") && ["generate_batch", "preview"].includes(JSON.parse(new TextDecoder().decode(body)).action));
+    const needsModel = path === "/api/turn";
     if (needsModel) {
       const { loadGenerator } = await import("./models");
       const device = await loadGenerator(request.signal, progress);
@@ -221,18 +220,4 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
     request.signal.removeEventListener("abort", abort);
     if (request.method !== "GET") progress("");
   }
-}
-
-let reminderTimer: number | undefined;
-export function startReminderChecks() {
-  if (reminderTimer !== undefined) return;
-  let checking = false;
-  const tick = async () => {
-    if (checking || activeFastTurns || pending.size) return;
-    checking = true;
-    try { await browserFetch(new URL("/_browser/reminders", location.origin)); }
-    catch (error) { console.warn("Browser reminder check failed", error); }
-    finally { checking = false; }
-  };
-  reminderTimer = window.setInterval(tick, 5000);
 }

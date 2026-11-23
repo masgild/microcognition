@@ -64,7 +64,7 @@ function vocabulary() {
 }
 
 export type ModelCall = {
-  op: "devices" | "count" | "rank" | "embed" | "embed_many" | "generate" | "checkPython";
+  op: "devices" | "count" | "rank" | "embed" | "embed_many" | "generate";
   text: string;
   texts?: string[];
   query: string;
@@ -178,7 +178,6 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
 
 export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "devices") return device;
-  if (call.op === "checkPython") return (await import("./codeCheck")).checkPython(call.text, call.timeout_ms, signal);
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
   if (call.op === "embed_many") return (await import("./encoders")).embedMany(call.texts ?? []);
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
@@ -241,12 +240,12 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     const commonParams = {
       messages,
       max_tokens: maxTokens,
-      temperature: call.temperature,
-      top_k: 20,
-      top_p: call.think ? 0.95 : 1,
-      min_p: 0,
-      penalty_present: call.fastChat ? 0 : call.think ? 1.5 : 2,
-      penalty_repeat: 1,
+      temperature: call.temperature || 0.6,
+      top_k: 40,
+      top_p: call.think ? 0.95 : 0.9,
+      min_p: 0.05,
+      penalty_present: call.fastChat ? 0.6 : call.think ? 1.5 : 1.0,
+      penalty_repeat: 1.15,
       seed: call.seed,
       cache_prompt: true,
       chat_template_kwargs: { enable_thinking: call.think },
