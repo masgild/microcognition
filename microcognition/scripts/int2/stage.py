@@ -14,11 +14,8 @@ PUBLIC = "https://masgild.github.io/microcognition"
 
 SMOLLM_DIR = "smollm2-360m-instruct"
 GGUF_REPO = "bartowski/SmolLM2-360M-Instruct-GGUF/resolve/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec"
-TOKENIZER_REPO = "HuggingFaceTB/SmolLM2-360M-Instruct/resolve/a10cc1512eabd3dde888204e902eca88bddb4951"
 GENERATOR_FILES = [
     (GGUF_REPO, "SmolLM2-360M-Instruct-Q8_0.gguf", "c004ac34cce45e03e4452bca472535bc371fcb0d07ae560bba2c57ce4a284b7b"),
-    (TOKENIZER_REPO, "tokenizer.json", "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"),
-    (TOKENIZER_REPO, "tokenizer_config.json", "4ec77d44f62efeb38d7e044a1db318f6a939438425312dfa333b8382dbad98df"),
 ]
 
 ENCODERS = [

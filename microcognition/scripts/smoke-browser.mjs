@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const { chromium, firefox } = createRequire(
+const { chromium, firefox, webkit, devices } = createRequire(
   new URL("../frontend/package.json", import.meta.url),
 )("playwright");
 const dist = fileURLToPath(new URL("../frontend/dist/", import.meta.url));
@@ -45,8 +45,7 @@ async function serveArtifact() {
   return server;
 }
 
-async function checkBrowserChat(browser, url) {
-  const page = await browser.newPage({ reducedMotion: "reduce" });
+async function checkBrowserChat(page, url) {
   page.setDefaultTimeout(180000);
   const unexpected = new Set();
   page.context().on("request", request => {
@@ -64,8 +63,11 @@ async function checkBrowserChat(browser, url) {
   });
   const button = name => page.getByRole("button", { name, exact: true });
   const openChat = async () => {
+    const error = page.getByRole("alert").first();
+    await button("Chat").or(error).first().waitFor();
+    if (await error.isVisible()) throw Error(await error.innerText());
     await button("Chat").click();
-    await page.getByText("CPU · on device", { exact: true }).waitFor();
+    await page.getByText("CPU · on device", { exact: true }).waitFor({ state: "attached" });
   };
   try {
     await page.goto(url);
@@ -97,7 +99,7 @@ async function checkBrowserChat(browser, url) {
     await button("Back").click();
     await page.getByRole("heading", { name: "MicroCognition", exact: true }).waitFor();
     assert.deepEqual([...unexpected], [], "Expected only static assets from the Pages site");
-    console.log(`Passed on ${browser.browserType().name()} at ${url}. Shared pipeline generated and restored: ${answer}`);
+    console.log(`Passed on ${engine.name()} at ${url}. Shared pipeline generated and restored: ${answer}`);
   } catch (error) {
     console.error("Page at failure:", (await page.locator("body").innerText()).slice(0, 2500));
     throw error;
@@ -106,15 +108,19 @@ async function checkBrowserChat(browser, url) {
 
 const server = process.env.PAGES_URL ? undefined : await serveArtifact();
 const url = process.env.PAGES_URL || `http://127.0.0.1:${server.address().port}${prefix}`;
-const useFirefox = process.argv.includes("--firefox");
-let browser;
+const engine = process.argv.includes("--firefox") ? firefox : process.argv.includes("--webkit") ? webkit : chromium;
+let context;
 try {
-  browser = await (useFirefox ? firefox : chromium).launch({
-    executablePath: useFirefox ? undefined : process.env.CHROMIUM_PATH,
-    args: useFirefox ? [] : ["--no-sandbox", "--disable-dev-shm-usage"],
+  const mobile = process.argv.includes("--mobile");
+  const device = engine === webkit ? "iPhone 13" : "Pixel 7";
+  context = await engine.launchPersistentContext("", {
+    ...(mobile ? devices[device] : {}),
+    reducedMotion: "reduce",
+    executablePath: engine === chromium ? process.env.CHROMIUM_PATH : undefined,
+    args: engine === chromium ? ["--no-sandbox", "--disable-dev-shm-usage"] : [],
   });
-  await checkBrowserChat(browser, url);
+  await checkBrowserChat(context.pages()[0] ?? await context.newPage(), url);
 } finally {
-  await browser?.close();
+  await context?.close();
   server?.close();
 }

@@ -168,6 +168,8 @@ class SoulProfile(BaseModel):
             text, re.I,
         ):
             return self.document
+        if self.document == default_soul():
+            return ""
         return re.sub(r"(?m)^- Identity: .*\n?", "", self.document)
 
     def addressed_request(self, text: str) -> str:

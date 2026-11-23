@@ -82,7 +82,7 @@ class BrowserRuntime:
         if result.get("stopped") or cancel.is_set() or request_cancelled():
             raise InferenceStopped()
         self.device = result["device"]
-        metrics = ("model", "device", "token_count", "prompt_tokens", "cached_prompt_tokens", "inference_ms")
+        metrics = ("model", "device", "token_count", "prompt_tokens", "cached_prompt_tokens", "inference_ms", "tokens_per_second")
         self.calls.append({key: result[key] for key in metrics if key in result})
         if on_token:
             on_token(result["text"])

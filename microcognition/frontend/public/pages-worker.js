@@ -1,5 +1,5 @@
 // GitHub Pages cannot set COOP/COEP headers. This worker adds them to
-// same-origin responses, allowing the Python worker to wait for WebGL inference.
+// same-origin responses, enabling multi-threaded CPU inference and the shared-memory Python bridge.
 self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (event) => {

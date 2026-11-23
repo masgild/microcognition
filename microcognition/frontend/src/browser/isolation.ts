@@ -1,4 +1,4 @@
-import { canSuspendPython, requireInferenceBridge } from "./bridge";
+import { requireInferenceBridge } from "./bridge";
 
 // Finish before enabling the workspaces so a compatibility reload cannot interrupt user input.
 export async function prepareIsolation(): Promise<boolean> {
@@ -8,7 +8,7 @@ export async function prepareIsolation(): Promise<boolean> {
 }
 
 async function tryIsolationReload(): Promise<boolean> {
-  if (canSuspendPython || globalThis.crossOriginIsolated) return false;
+  if (globalThis.crossOriginIsolated) return false;
   if (!globalThis.isSecureContext || !navigator.serviceWorker) return false;
   const url = new URL(`${import.meta.env.BASE_URL}pages-worker.js`, document.baseURI);
   const key = `mc-isolation-reload:${url.pathname}`;

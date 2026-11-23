@@ -1,6 +1,7 @@
 import { Wllama } from "@wllama/wllama";
 import Ajv from "ajv";
-import { Tokenizer } from "@huggingface/tokenizers";
+import wasmUrl from "@wllama/wllama/esm/wasm/wllama.wasm?url";
+import compatWasmUrl from "@wllama/wllama-compat/wasm/wllama.wasm?url";
 
 const model = "bartowski/SmolLM2-360M-Instruct-GGUF";
 const modelBytes = 386405280;
@@ -25,42 +26,13 @@ let enginePromise: Promise<Wllama> | undefined;
 let loadPromise: Promise<string> | undefined;
 async function getWllama(): Promise<Wllama> {
   return (enginePromise ??= Promise.resolve().then(() => {
-    const wasmUrl = new URL("wasm/wllama.wasm", document.baseURI).href;
-    return new Wllama(
-      { default: wasmUrl },
+    const wllama = new Wllama(
+      { default: new URL(wasmUrl, document.baseURI).href },
       { suppressNativeLog: true, allowOffline: true, parallelDownloads: 1 },
     );
+    wllama.setCompat({ wasm: new URL(compatWasmUrl, document.baseURI).href });
+    return wllama;
   }));
-}
-
-let tokenizer: Promise<Tokenizer> | undefined;
-
-function vocabulary() {
-  async function file(name: string) {
-    const url = new URL(`${modelDir}/${name}`, document.baseURI).href;
-    let r: Response | undefined;
-    if (typeof caches !== "undefined") {
-      try {
-        const cache = await caches.open("mc-tokenizers-v2");
-        r = await cache.match(url);
-        if (!r) {
-          r = await fetch(url);
-          if (r.ok) void cache.put(url, r.clone()).catch(() => undefined);
-        }
-      } catch {
-        r = undefined;
-      }
-    }
-    r ??= await fetch(url);
-    if (!r.ok) throw new Error("Unable to load the SmolLM2 tokenizer.");
-    return r.json();
-  }
-  return (tokenizer ??= Promise.all([file("tokenizer.json"), file("tokenizer_config.json")])
-    .then(([tokens, config]) => new Tokenizer(tokens, config))
-    .catch((error) => {
-      tokenizer = undefined;
-      throw error;
-    }));
 }
 
 export type ModelCall = {
@@ -202,12 +174,12 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
   if (call.op === "embed_many") return (await import("./encoders")).embedMany(call.texts ?? []);
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
-  if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
 
   await loadGenerator(signal, (text) =>
     window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })),
   );
   const wllama = await getWllama();
+  if (call.op === "count") return (await wllama.tokenize(call.text)).length;
   let schema = call.schema;
   const messages = call.messages.map((m) => ({ role: m.role, content: m.content }));
   if (call.actions?.length) {

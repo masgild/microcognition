@@ -1,4 +1,4 @@
-import { canSuspendPython, requireInferenceBridge } from "./bridge";
+import { requireInferenceBridge } from "./bridge";
 
 // The web lock covers restore, execution and commit across every tab on this site.
 let python;
@@ -14,7 +14,10 @@ const decoder = new TextDecoder();
 self.request_cancelled = () => requests.get(activeId) === true || (!!cancellation && !!Atomics.load(cancellation, 0));
 self.model_call = (json) => {
   if (self.request_cancelled()) throw new Error("Stopped.");
-  if (canSuspendPython) {
+  // Isolated Pages tabs can synchronously bridge Python calls on this worker.
+  // This also avoids crossing a Python callback frame with JSPI on WebKit.
+  if (!self.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+    requireInferenceBridge();
     const { port1, port2 } = new MessageChannel();
     return new Promise((resolve, reject) => {
       port1.onmessage = ({ data }) => {
@@ -25,7 +28,6 @@ self.model_call = (json) => {
       self.postMessage({ type: "model", id: activeId, json, port: port2 }, [port2]);
     });
   }
-  requireInferenceBridge();
   sharedBridge ??= new SharedArrayBuffer(8 + 1024 * 1024);
   const state = new Int32Array(sharedBridge, 0, 2);
   state[0] = 0;

@@ -24,7 +24,11 @@ export default defineConfig({
         await cp(publicDir, dir ?? resolve(publicDir, "../dist"), {
           recursive: true,
           // Exclude retired weights while shipping both encoders and their tokenizers.
-          filter: src => dirname(src) !== encoderDir || ["potion", "tinybert", "tinybert.mci", "potion.mci"].includes(basename(src)),
+          filter: src => {
+            if (dirname(src) === encoderDir) return ["potion", "tinybert", "tinybert.mci", "potion.mci"].includes(basename(src));
+            if (dirname(src) === resolve(publicDir, "smollm2-360m-instruct")) return src.endsWith(".gguf");
+            return true;
+          },
         });
       },
     },

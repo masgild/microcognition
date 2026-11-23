@@ -48,7 +48,6 @@ jobs:
       - name: Install dependencies and build static bundle
         working-directory: microcognition/frontend
         run: |
-          python3 -m pip install numpy==2.2.6
           npm ci
           npm test
           npm run build
@@ -56,9 +55,10 @@ jobs:
       - name: Check the static app at a repository subpath
         working-directory: microcognition/frontend
         run: |
-          npx playwright install --with-deps chromium firefox
+          npx playwright install --with-deps chromium firefox webkit
           npm run test:browser
           npm run test:browser -- --firefox
+          npm run test:browser -- --webkit --mobile
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

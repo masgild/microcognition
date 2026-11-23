@@ -1,0 +1,382 @@
+{
+  "scenario": "Twelve chat UI turns from benchmark-chat.mjs on the same desktop, using the four-sentence system prompt, SmolLM2-360M-Instruct Q8_0 and eight WASM CPU threads. Each version ran once, with four fresh conversations. We measured after model loading. Background load varied.",
+  "runs": {
+    "3.13.0": {
+      "medianFirstTextMs": 2287,
+      "medianCompleteMs": 3240,
+      "passedChecks": 0,
+      "url": "http://127.0.0.1:18243/",
+      "profile": "desktop",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11950H @ 2.60GHz",
+      "chromium": "159.0.8154.6",
+      "conversations": [
+        [
+          {
+            "id": "fact",
+            "prompt": "What is the capital of France? Answer with only the city name.",
+            "expected": "/^Paris[.!]?$/i",
+            "firstMs": 3418.9549999833107,
+            "totalMs": 3958.4199999570847,
+            "text": "The capital of France is Paris.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 8,
+            "promptTokens": 78,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "follow-up",
+            "prompt": "What river runs through that city? Answer with only the river name.",
+            "expected": "/^(?:the )?(?:river Seine|Seine(?: river)?)[.!]?$/i",
+            "firstMs": 1225.2099999785423,
+            "totalMs": 1981.4300000071526,
+            "text": "The river that runs through Paris is the Seine.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 12,
+            "promptTokens": 110,
+            "cachedPromptTokens": 85
+          },
+          {
+            "id": "recall",
+            "prompt": "Which country did I ask about first? Answer with only the country name.",
+            "expected": "/^France[.!]?$/i",
+            "firstMs": 1479.285000026226,
+            "totalMs": 2799.350000023842,
+            "text": "You asked about the country, not the city. The capital of France is Paris.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 18,
+            "promptTokens": 147,
+            "cachedPromptTokens": 121
+          }
+        ],
+        [
+          {
+            "id": "extraction",
+            "prompt": "The Cedar team meets on Tuesday in room 14. Which room is the meeting in? Reply with the number alone.",
+            "expected": "/^14[.!]?$/",
+            "firstMs": 3093.899999976158,
+            "totalMs": 3680.139999985695,
+            "text": "The Cedar team meets on Tuesday in room 14.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 13,
+            "promptTokens": 90,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "correction",
+            "prompt": "The meeting has moved to room 27. Give the new room number alone.",
+            "expected": "/^27[.!]?$/",
+            "firstMs": 952.4499999880791,
+            "totalMs": 1383.7799999713898,
+            "text": "The meeting has moved to room 27.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 11,
+            "promptTokens": 130,
+            "cachedPromptTokens": 102
+          },
+          {
+            "id": "retained-detail",
+            "prompt": "On what day does the Cedar team meet? Reply with the day alone.",
+            "expected": "/^Tuesday[.!]?$/i",
+            "firstMs": 1084.4000000357628,
+            "totalMs": 1608.2650000452995,
+            "text": "The Cedar team meets on Tuesday.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 8,
+            "promptTokens": 167,
+            "cachedPromptTokens": 140
+          }
+        ],
+        [
+          {
+            "id": "arithmetic",
+            "prompt": "I have 12 pencils, give away 5 and buy 3. What is my final pencil count? Reply with a number alone.",
+            "expected": "/^10[.!]?$/",
+            "firstMs": 4134.539999961853,
+            "totalMs": 5056.745000004768,
+            "text": "Your final pencil count is 12 - 5 = 7.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 16,
+            "promptTokens": 94,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "subtraction",
+            "prompt": "Then I lose 4 pencils. What is my pencil count now? Reply with a number alone.",
+            "expected": "/^6[.!]?$/",
+            "firstMs": 1413.6949999928474,
+            "totalMs": 2273.7400000095367,
+            "text": "Your final pencil count is 7 - 4 = 3.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 15,
+            "promptTokens": 141,
+            "cachedPromptTokens": 109
+          },
+          {
+            "id": "missing-info",
+            "prompt": "What color are those pencils? If I didn't specify, reply only with unknown.",
+            "expected": "/^unknown[.!]?$/i",
+            "firstMs": 1240.7750000357628,
+            "totalMs": 2162.350000023842,
+            "text": "These pencils are unknown, as I don't have any information about their colors.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 17,
+            "promptTokens": 183,
+            "cachedPromptTokens": 155
+          }
+        ],
+        [
+          {
+            "id": "explanation",
+            "prompt": "Why does a puddle gradually disappear on a sunny day?",
+            "expected": "/evaporat|water vapou?r/i",
+            "firstMs": 3641.5349999666214,
+            "totalMs": 16795.4849999547,
+            "text": "I'm not sure why you're asking about puddles, but they do eventually disappear on a sunny day, especially if you're lucky enough to be standing in them.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 36,
+            "promptTokens": 76,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "prediction",
+            "prompt": "Would an otherwise identical puddle in the shade usually dry faster or slower?",
+            "expected": "/slower|more slowly|longer/i",
+            "firstMs": 6535.604999959469,
+            "totalMs": 44976.55500000715,
+            "text": "If you're standing in the shade, you might not notice the puddle drying as quickly as you would if you were standing in the sun.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 30,
+            "promptTokens": 137,
+            "cachedPromptTokens": 111
+          },
+          {
+            "id": "grounding",
+            "prompt": "We measured the sunny puddle at 20 minutes and the shaded one at 45 minutes. Summarize our observations in one sentence.",
+            "expected": "/(?=.*sun)(?=.*shad)(?=.*\\b20\\b)(?=.*\\b45\\b)/is",
+            "firstMs": 7233.430000007153,
+            "totalMs": 32649.25,
+            "text": "The sunny puddle is drying faster than the shaded puddle.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 14,
+            "promptTokens": 206,
+            "cachedPromptTokens": 166
+          }
+        ]
+      ],
+      "weights": "SmolLM2-360M-Instruct-Q8_0.gguf"
+    },
+    "4.0.0": {
+      "medianFirstTextMs": 488,
+      "medianCompleteMs": 1029,
+      "passedChecks": 3,
+      "url": "http://127.0.0.1:18244/",
+      "profile": "desktop",
+      "cpu": "11th Gen Intel(R) Core(TM) i9-11950H @ 2.60GHz",
+      "chromium": "159.0.8154.6",
+      "conversations": [
+        [
+          {
+            "id": "fact",
+            "prompt": "What is the capital of France? Answer with only the city name.",
+            "expected": "/^Paris[.!]?$/i",
+            "firstMs": 1496.3650000095367,
+            "totalMs": 1830.4449999928474,
+            "text": "The capital of France is Paris.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 8,
+            "promptTokens": 78,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "follow-up",
+            "prompt": "What river runs through that city? Answer with only the river name.",
+            "expected": "/^(?:the )?(?:river Seine|Seine(?: river)?)[.!]?$/i",
+            "firstMs": 497.4599999785423,
+            "totalMs": 877.8249999880791,
+            "text": "The river that runs through Paris is the Seine.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 12,
+            "promptTokens": 110,
+            "cachedPromptTokens": 85
+          },
+          {
+            "id": "recall",
+            "prompt": "Which country did I ask about first? Answer with only the country name.",
+            "expected": "/^France[.!]?$/i",
+            "firstMs": 478.44999998807907,
+            "totalMs": 896.0550000071526,
+            "text": "The country that you asked about first was France.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 11,
+            "promptTokens": 147,
+            "cachedPromptTokens": 121
+          }
+        ],
+        [
+          {
+            "id": "extraction",
+            "prompt": "The Cedar team meets on Tuesday in room 14. Which room is the meeting in? Reply with the number alone.",
+            "expected": "/^14[.!]?$/",
+            "firstMs": 964.3950000405312,
+            "totalMs": 1413.425000011921,
+            "text": "The Cedar team meets on Tuesday in room 14.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 13,
+            "promptTokens": 90,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "correction",
+            "prompt": "The meeting has moved to room 27. Give the new room number alone.",
+            "expected": "/^27[.!]?$/",
+            "firstMs": 652.6749999523163,
+            "totalMs": 863.5499999523163,
+            "text": "The meeting has moved to room 27.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 11,
+            "promptTokens": 130,
+            "cachedPromptTokens": 102
+          },
+          {
+            "id": "retained-detail",
+            "prompt": "On what day does the Cedar team meet? Reply with the day alone.",
+            "expected": "/^Tuesday[.!]?$/i",
+            "firstMs": 320.93000000715256,
+            "totalMs": 464.1700000166893,
+            "text": "The Cedar team meets on Tuesday.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 8,
+            "promptTokens": 167,
+            "cachedPromptTokens": 140
+          }
+        ],
+        [
+          {
+            "id": "arithmetic",
+            "prompt": "I have 12 pencils, give away 5 and buy 3. What is my final pencil count? Reply with a number alone.",
+            "expected": "/^10[.!]?$/",
+            "firstMs": 882.085000038147,
+            "totalMs": 1187.9800000190735,
+            "text": "Your final pencil count is 12 - 5 = 7.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 16,
+            "promptTokens": 94,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "subtraction",
+            "prompt": "Then I lose 4 pencils. What is my pencil count now? Reply with a number alone.",
+            "expected": "/^6[.!]?$/",
+            "firstMs": 338.3400000333786,
+            "totalMs": 635.9000000357628,
+            "text": "Your pencil count is now 7 - 4 = 3.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 15,
+            "promptTokens": 141,
+            "cachedPromptTokens": 109
+          },
+          {
+            "id": "missing-info",
+            "prompt": "What color are those pencils? If I didn't specify, reply only with unknown.",
+            "expected": "/^unknown[.!]?$/i",
+            "firstMs": 353.2699999809265,
+            "totalMs": 502.1449999809265,
+            "text": "The pencils I have now are unknown.",
+            "pass": false,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 9,
+            "promptTokens": 183,
+            "cachedPromptTokens": 155
+          }
+        ],
+        [
+          {
+            "id": "explanation",
+            "prompt": "Why does a puddle gradually disappear on a sunny day?",
+            "expected": "/evaporat|water vapou?r/i",
+            "firstMs": 932.375,
+            "totalMs": 2567.6650000214577,
+            "text": "I'm not sure what you're asking, but I can explain it anyway. A puddle is a small amount of water that forms when rain or melted snow falls on the ground and evaporates. It's a small amount of water that evaporates quickly, which means it doesn't last long. But even a small amount of water can disappear quickly, especially on a sunny day when it's not raining.",
+            "pass": true,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 82,
+            "promptTokens": 76,
+            "cachedPromptTokens": 0
+          },
+          {
+            "id": "prediction",
+            "prompt": "Would an otherwise identical puddle in the shade usually dry faster or slower?",
+            "expected": "/slower|more slowly|longer/i",
+            "firstMs": 305.59500002861023,
+            "totalMs": 5590.5,
+            "text": "I'm not sure what you're asking, but I can explain it anyway. A puddle is a small amount of water that forms when rain or melted snow falls on the ground and evaporates. It's not a large amount of water, so evaporation can happen quickly. On the other hand, a puddle in the shade is not the same thing as a puddle on a sunny day. In the shade, the sun is not shining directly on the puddle, so evaporation is slower compared to a puddle on a sunny day.",
+            "pass": true,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 109,
+            "promptTokens": 324,
+            "cachedPromptTokens": 291
+          },
+          {
+            "id": "grounding",
+            "prompt": "We measured the sunny puddle at 20 minutes and the shaded one at 45 minutes. Summarize our observations in one sentence.",
+            "expected": "/(?=.*sun)(?=.*shad)(?=.*\\b20\\b)(?=.*\\b45\\b)/is",
+            "firstMs": 471.0799999833107,
+            "totalMs": 1161.1150000095367,
+            "text": "The puddle on the sunny day was dry in 20 minutes, while the puddle in the shade was dry in 45 minutes.",
+            "pass": true,
+            "model": "bartowski/SmolLM2-360M-Instruct-GGUF",
+            "device": "WASM CPU (8 threads)",
+            "generatedTokens": 31,
+            "promptTokens": 331,
+            "cachedPromptTokens": 296
+          }
+        ]
+      ],
+      "weights": "SmolLM2-360M-Instruct-Q8_0.gguf",
+      "bundle": "./assets/index-D0b_WbFe.js"
+    }
+  }
+}

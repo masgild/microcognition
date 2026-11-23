@@ -120,9 +120,9 @@ class BootstrapTests(unittest.TestCase):
             self.assertGreater(self.say(question)["counts"]["generations"], 0)
         self.rt.prompts.clear()
         self.say("I feel overwhelmed.")
-        systems = [prompt.split("<|im_end|>", 1)[0] for prompt in self.rt.prompts]
-        self.assertTrue(any("Drop sarcasm and jokes" in system for system in systems))
-        self.assertTrue(all("kind cat" not in system for system in systems))
+        requests = [prompt.rsplit("<|im_start|>user\n", 1)[-1] for prompt in self.rt.prompts]
+        self.assertTrue(any("Drop sarcasm and jokes" in request for request in requests))
+        self.assertTrue(all("kind cat" not in request for request in requests))
 
     def test_identity_reply_in_approved_language_uses_only_the_profile(self):
         self.rt.responses = ["I'm not a cat."]
@@ -203,10 +203,10 @@ class BootstrapTests(unittest.TestCase):
         ):
             result = self.say(question)
             self.assertGreater(result["counts"]["generations"], 0)
-            system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
+            request = self.rt.prompts[-1].rsplit("<|im_start|>user\n", 1)[-1]
             for fact in ("Piper", "developers and designers", "Meryem fine-tuned me",
                          "adoptive mom", "Meryem loves me like a pet.", "POTION-base-2M", "TinyBERT-L2-v2", "SmolLM2-360M-Instruct"):
-                self.assertIn(fact, system)
+                self.assertIn(fact, request)
         self.say("What models do you use?")
         followup = self.say("Could you elaborate on how the last one helps?")
         self.assertGreater(followup["counts"]["generations"], 0)
@@ -218,9 +218,9 @@ class BootstrapTests(unittest.TestCase):
         self.rt.potion = Mock()
         self.rt.embed = lambda text: ([1.0, 0.0] if "part of you" in text else [0.0, 1.0])
         self.assertGreater(self.say(question)["counts"]["generations"], 0)
-        system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
-        self.assertIn("POTION-base-2M", system)
-        self.assertNotIn("Meryem", system)
+        request = self.rt.prompts[-1].rsplit("<|im_start|>user\n", 1)[-1]
+        self.assertIn("POTION-base-2M", request)
+        self.assertNotIn("Meryem", request)
 
     def test_micros_preferences_are_pet_specific_and_separate_from_user_preferences(self):
         self.say("I prefer dogs.")
@@ -231,8 +231,8 @@ class BootstrapTests(unittest.TestCase):
             answer = self.say(question)["response"]
             self.assertIn("Race and gender don't decide", answer)
         self.say("How often should I brush my dog's coat?")
-        system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
-        self.assertNotIn("Dogs smell bad", system)
+        request = self.rt.prompts[-1].rsplit("<|im_start|>user\n", 1)[-1]
+        self.assertNotIn("Dogs smell bad", request)
 
     def test_confidence_and_respect_after_personalization(self):
         self.say("Call yourself Piper")
@@ -261,12 +261,12 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(interpretation["dialogue_act"], act)
             self.assertFalse(interpretation["continues_previous_objective"])
             self.assertEqual(result["status"], "accepted")
-            system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
-            self.assertIn("their own appearance", system)
-            self.assertIn("Drop sarcasm and jokes", system)
-            self.assertNotIn("quietly vain", system)
+            request = self.rt.prompts[-1].rsplit("<|im_start|>user\n", 1)[-1]
+            self.assertIn("their own appearance", request)
+            self.assertIn("Drop sarcasm and jokes", request)
+            self.assertNotIn("quietly vain", request)
             if act == "correction":
-                self.assertIn("misunderstood who they meant", system)
+                self.assertIn("misunderstood who they meant", request)
                 self.assertIn("You meant how you see yourself.", result["response"])
             else:
                 self.assertIn("how you look", result["response"])
@@ -514,6 +514,15 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(self.say("High five!")["response"], "High five!")
         self.assertIn("Omit emojis.", self.rt.prompts[-1])
         self.assertNotIn(smile_guide, self.rt.prompts[-1])
+
+    def test_chat_uses_the_configured_system_message_verbatim(self):
+        from backend.components.chat_knowledge import bundled_soul
+
+        for question in ("Why do puddles dry up?", "High five!", "List two colors in JSON."):
+            self.say(question)
+            system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
+            self.assertEqual(system, "<|im_start|>system\n" + bundled_soul().instruction)
+            self.assertNotIn("# SOUL.md", self.rt.prompts[-1])
 
     def test_fast_path_cache_and_mode_separation(self):
         for text in ["Hello!", "My model repeats itself.", "Brainstorm three names for a coffee shop."]:

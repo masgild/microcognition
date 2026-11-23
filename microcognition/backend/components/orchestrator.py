@@ -231,14 +231,14 @@ class Orchestrator:
                     subject_text = profile.addressed_request(prior["content"])
             disclosure = appearance_disclosure(subject_text)
             if disclosure:
-                policy["instruction"] = (
+                policy["turn_guidance"] = (
                     "The speaker is describing their own appearance. Respond to how they feel in the second person. "
                     "Take the feeling seriously and be kind. You have no visual evidence to judge their looks. "
                     "Keep the focus on the speaker and address any specific request they make."
                 )
                 repairing = subject_text != text
                 if disclosure == "correction" or repairing:
-                    policy["instruction"] += " Briefly acknowledge that you misunderstood who they meant."
+                    policy["turn_guidance"] += " Briefly acknowledge that you misunderstood who they meant."
                 if appearance_disclosure(subject_text, standalone_statement=True):
                     if repairing:
                         reply = "I missed your point. You were telling me how you feel about your own looks. I take that seriously."

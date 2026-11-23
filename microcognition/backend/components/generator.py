@@ -81,31 +81,31 @@ class Generator:
         returning_to_quotes=False,
     ):
         objective = state.generation_objective
-        system = f"{policy['personality']} {policy['instruction']}"
+        instructions = f"{policy['personality']} {policy['instruction']}"
         if state.active_mode == "chat":
-            system = f"{policy['instruction']}\n{policy['personality']}"
+            instructions = "\n".join(filter(None, (policy["personality"], policy.get("turn_guidance"))))
         if form:
-            system = form.instruction()
+            instructions = form.instruction()
         elif not state.pending_clarification:
             fmt = (state.constraints.get("format") or "").lower()
             if fmt == "bullet points":
-                system += " Format every list item as a markdown bullet starting with '- ' (do not use numbered lists)."
+                instructions += " Format every list item as a markdown bullet starting with '- ' (do not use numbered lists)."
             elif fmt == "json":
-                system += " Output raw JSON only with no markdown code fences, backticks, or extra text."
+                instructions += " Output raw JSON only with no markdown code fences, backticks, or extra text."
         if state.pending_clarification:
             clarification = "Ask one brief conversational question for the missing information. " + objective
-            system = f"{system}\n{clarification}" if state.active_mode == "chat" else clarification
+            instructions = f"{instructions}\n{clarification}" if state.active_mode == "chat" else clarification
         if skill_guidance and state.active_mode == "email" and not state.pending_clarification:
-            system += " " + skill_guidance.strip()
+            instructions += " " + skill_guidance.strip()
         if regenerate and state.active_mode == "email" and not feedback:
-            system += " Write a fresh alternative email draft with varied phrasing while using only the exact people, times, and facts given by the user (do not invent extra people or details)."
+            instructions += " Write a fresh alternative email draft with varied phrasing while using only the exact people, times, and facts given by the user (do not invent extra people or details)."
         clean_feedback = (
             re.sub(r"\n?Previous candidate:.*", "", feedback, flags=re.S).strip()
             if feedback
             else ""
         )
         if feedback and not previous_candidate:
-            system += "\nRevise your last attempt. " + feedback
+            instructions += "\nRevise your last attempt. " + feedback
         history = state.dialogue_history()
         if state.active_mode == "chat":
             chat_raw = [
@@ -160,7 +160,7 @@ class Generator:
                 # Ground the repair in their words, including in older saved chats.
                 turns = [turn for turn in turns if turn[0] == "user"]
                 chat_context = None
-                system += (
+                instructions += (
                     "\nAcknowledge the misunderstanding briefly. Use the user's words to recover their point. "
                     "If the missing detail is unclear, ask one focused question."
                 )
@@ -200,46 +200,40 @@ class Generator:
             r"\s*(?:are you (?:really )?(?:a |an )?(?:human|ai)|prove you.re a cat)[.!? ]*",
             text, re.I,
         )):
-            system += " Answer in first person as the cat described in your identity. Keep it brief and in your own words."
+            instructions += " Answer in first person as the cat described in your identity. Keep it brief and in your own words."
         if is_quantitative:
-            system += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
+            instructions += " First state the exact numbers or quantities from the question side by side, then give your conclusion."
         omit_emojis = state.active_mode == "chat" and not form and (
             "Omit emojis." in policy["personality"]
             or re.search(r"\b(?:no|without|omit|skip|avoid) emojis?\b", text, re.I)
         )
         if state.active_mode == "chat" and emotional_state in ("distressed", "frustrated"):
-            system += " Tone adjustment: The user is frustrated or distressed. Drop sarcasm and jokes; acknowledge briefly and respond calmly, empathetically, and practically."
+            instructions += " Tone adjustment: The user is frustrated or distressed. Drop sarcasm and jokes; acknowledge briefly and respond calmly, empathetically, and practically."
         elif omit_emojis:
-            system += "\nWrite your own reply in plain text without decorative emojis."
+            instructions += "\nWrite your own reply in plain text without decorative emojis."
         elif (
             state.active_mode == "chat" and not form and not safety_guidance and not state.pending_clarification
             and not state.constraints.get("format") and (state.constraints.get("tone") or "").lower() not in ("formal", "professional")
             and "emoji" not in text.casefold() and policy.get("emoji_style")
-            and (state.intent in ("greeting", "conversation") or _CASUAL_CUE.search(text) or _CHAT_EMOJI.search(text))
+            and (_CASUAL_CUE.search(text) or _CHAT_EMOJI.search(text))
         ):
             chat_emojis = ("😸", "😹", "❤️")
             if _CHAT_EMOJI.search(state.last_generated_response or ""):
-                system += "\nUse plain text for this reply."
+                instructions += "\nUse plain text for this reply."
             else:
                 echoed = next((mark for mark in chat_emojis if mark in text), None)
                 if echoed:
-                    system += f"\nIf the user's {echoed} fits your reply, echo it once at the end. Otherwise use plain text."
+                    instructions += f"\nIf the user's {echoed} fits your reply, echo it once at the end. Otherwise use plain text."
                 else:
-                    system += "\n" + policy["emoji_style"]
+                    instructions += "\n" + policy["emoji_style"]
         if safety_guidance:
-            system += f" Safety policy: {safety_guidance}"
+            instructions += f" Safety policy: {safety_guidance}"
         if state.active_mode == "chat" and state.constraints.get("verbosity") in ("concise", "brief", "short"):
-            system += " Keep your reply especially concise."
+            instructions += " Keep your reply especially concise."
         if state.active_mode == "chat" and state.constraints.get("humor") == "none":
-            system += " Do not use jokes or sarcasm."
-        if state.active_mode == "chat" and not form and not state.pending_clarification:
-            system += (
-                "\nEnd with a statement when you have enough information. For greetings, thanks, "
-                "or shared news, a brief acknowledgement is enough. Leave off offers of more help. "
-                "Ask a question only if you need its answer to help, or the user asked you to pose questions."
-            )
+            instructions += " Do not use jokes or sarcasm."
         if state.active_mode == "chat" and policy.get("background"):
-            system += f"\n\n{policy['background']}"
+            instructions += f"\n\n{policy['background']}"
         if profile_question:
             turns = []
         elif chat_context and state.active_mode == "chat" and not form:
@@ -285,7 +279,7 @@ class Generator:
             excerpts = (personal_background_excerpts(text, follow_up=last.get("skill") == "creator")
                         or policy.get("background_excerpts"))
             if excerpts:
-                system += "\nSelect the shortest approved answer that addresses the question. Use only its wording."
+                instructions += "\nSelect the shortest approved answer that addresses the question. Use only its wording."
         if (
             feedback
             and state.active_mode == "email"
@@ -308,7 +302,7 @@ class Generator:
                 ]
             excerpts = raw_excerpts or None
             if excerpts:
-                system = "Select a shorter version of the email that preserves the original purpose, recipient and important facts."
+                instructions = "Select a shorter version of the email that preserves the original purpose, recipient and important facts."
         if reference:
             # Direct reference questions can be answered extractively. Let the generator
             # select a contiguous passage, preventing unsupported extra claims.
@@ -320,7 +314,7 @@ class Generator:
                     for j in range(i + 1, len(sentences) + 1)
                 )
             )
-            system = "Select the shortest complete excerpt that answers the question, preserving the source wording."
+            instructions = "Select the shortest complete excerpt that answers the question, preserving the source wording."
         temp = (
             settings.generator_temperature
             if settings.generator_temperature is not None
@@ -329,6 +323,13 @@ class Generator:
         if is_quantitative and settings.generator_temperature is None:
             temp = min(temp, 0.25)
         max_tok = settings.generator_max_tokens or policy["max_tokens"]
+        if state.active_mode == "chat":
+            system = policy["instruction"]
+            if instructions.strip():
+                role, request = turns[-1]
+                turns[-1] = (role, f"{instructions.strip()}\n\n{request}")
+        else:
+            system = instructions
         result = self.runtime.complete(
             chatml(system, turns),
             temperature=temp,

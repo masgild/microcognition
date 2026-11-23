@@ -476,7 +476,7 @@ class ChatResourceScheduler:
                 last_gen_meta = {"text": best_answer, "output_format": "profile identity", "inference_ms": 0.0}
                 break
 
-            est_text = f"{policy['personality']}\n{text}\n{chat_context}\n{feedback}"
+            est_text = f"{policy['instruction']}\n{policy['personality']}\n{text}\n{chat_context}\n{feedback}"
             est_runtime = None if (budget_state.remaining_tokens > 4000 and len(est_text) < 4000) else self.runtime
             est_in = estimate_tokens(est_text, est_runtime)
             req_out = settings.generator_max_tokens or policy["max_tokens"]

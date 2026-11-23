@@ -18,7 +18,8 @@
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0",
     "@microcognition/int2": "file:int2",
-    "@wllama/wllama": "3.13.0",
+    "@wllama/wllama": "4.0.0",
+    "@wllama/wllama-compat": "4.0.0",
     "ajv": "8.17.1",
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",

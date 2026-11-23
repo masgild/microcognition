@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 
-const { chromium } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
+const { chromium, devices } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
 const [url, output, limit] = process.argv.slice(2);
 if (!url || !output) throw Error("Usage: benchmark-chat.mjs APP_URL RESULTS.json [CONVERSATIONS]");
 
@@ -35,10 +35,11 @@ if (!Number.isInteger(count) || count < 1 || count > conversations.length) {
   throw Error(`CONVERSATIONS must be an integer from 1 to ${conversations.length}`);
 }
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--disable-gpu"] });
-const report = { cpu: cpus()[0].model, chromium: browser.version(), conversations: [] };
+const mobile = process.env.BENCH_MOBILE === "1";
+const report = { url, profile: mobile ? "Pixel 7 emulation" : "desktop", cpu: cpus()[0].model, chromium: browser.version(), conversations: [] };
 try {
   for (const turns of conversations.slice(0, count)) {
-    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const page = await browser.newPage({ ...(mobile ? devices["Pixel 7"] : {}), reducedMotion: "reduce" });
     // Allow the same desktop CPU to exercise the app's smaller thread budgets.
     if (process.env.BENCH_BROWSER_CORES) {
       const cdp = await page.context().newCDPSession(page);
@@ -54,7 +55,8 @@ try {
     await page.goto(url);
     const button = name => page.getByRole("button", { name, exact: true });
     await button("Chat").click();
-    await page.getByText("CPU · on device", { exact: true }).waitFor();
+    report.bundle ??= await page.locator('script[type="module"][src]').first().getAttribute("src");
+    await page.getByText("CPU · on device", { exact: true }).waitFor({ state: "attached" });
     const results = [];
     report.conversations.push(results);
     for (const [id, prompt, expected] of turns) {
@@ -87,12 +89,12 @@ try {
       }).locator("pre").innerText());
       await button("Close").click();
       const generation = trace.flatMap(event => event.data?.calls ?? []).at(-1);
-      if (!generation || !generation.device.startsWith("WASM CPU")) {
+      if (generation && !generation.device.startsWith("WASM CPU")) {
         throw Error(`Missing CPU model trace for ${id}`);
       }
       const row = { id, prompt, expected: expected.toString(), ...timing, pass: expected.test(timing.text),
-        model: generation.model, device: generation.device, generatedTokens: generation.token_count,
-        promptTokens: generation.prompt_tokens, cachedPromptTokens: generation.cached_prompt_tokens };
+        model: generation?.model ?? null, device: generation?.device ?? null, generatedTokens: generation?.token_count ?? 0,
+        promptTokens: generation?.prompt_tokens ?? 0, decodeTokensPerSecond: generation?.tokens_per_second, cachedPromptTokens: generation?.cached_prompt_tokens };
       results.push(row);
       await writeFile(output, JSON.stringify(report, null, 2) + "\n");
       console.log(id, row.firstMs.toFixed(0), row.totalMs.toFixed(0), row.pass, row.text);

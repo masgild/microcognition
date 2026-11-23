@@ -1,8 +1,8 @@
 # MicroCognition
 
-[Open MicroCognition on GitHub Pages](https://masgild.github.io/microcognition/). Chat runs entirely in your browser. Each turn goes through the Python chat orchestrator in a Pyodide worker, with SmolLM2 running on WebAssembly CPU and the conversation saved in browser SQLite.
+[Open MicroCognition on GitHub Pages](https://masgild.github.io/microcognition/). Chat runs entirely in your browser. Each turn goes through the Python chat orchestrator in a Pyodide worker, with SmolLM2 running on the CPU through wllama 4.0.0 and WebAssembly and the conversation saved in browser SQLite.
 
-The default chat instructions and persona live in [SOUL.md](microcognition/configs/SOUL.md). The shared generator builds the system message for each turn using those instructions, the conversation’s approved persona and any applicable task guidance.
+The default chat instructions and persona live in [SOUL.md](microcognition/configs/SOUL.md). The shared generator sends the four chat instructions verbatim as its system message. Identity details, approved preferences and task-specific guidance enter the request only when relevant.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ Use Node.js 22 with npm and Python 3. From the repository root run:
 ./run.sh
 ```
 
-Open **http://127.0.0.1:8100/**. The script builds the exact same static artifact as GitHub Pages and serves it on localhost with HTTP/1.1 Range requests and COOP/COEP headers for multi-threaded WebAssembly. Set `MICROCOGNITION_PORT` to change the port. The first visit downloads the SmolLM2-360M-Instruct Q8_0 weights (386 MB) and `wllama.wasm` (9.8 MB).
+Open **http://127.0.0.1:8100/**. The script builds the exact same static artifact as GitHub Pages and serves it on localhost with HTTP/1.1 Range requests and COOP/COEP headers for multi-threaded WebAssembly. Set `MICROCOGNITION_PORT` to change the port. The first visit downloads the SmolLM2-360M-Instruct Q8_0 weights (386 MB) and the matching wllama runtime (10.8 MB for the main build or 17.6 MB for the compatibility build, before compression).
 
 ## Architecture
 
@@ -25,7 +25,7 @@ Open **http://127.0.0.1:8100/**. The script builds the exact same static artifac
 
 ## GitHub Pages deployment
 
-Choose **GitHub Actions** in the repository’s Pages settings and run [deploy-pages.yml](.github/workflows/deploy-pages.yml). Localhost and GitHub Pages run the exact same 1-to-1 static bundle: `wllama.wasm` for SmolLM2-360M-Instruct CPU inference, JS CPU encoders for POTION and TinyBERT, and Pyodide + SQLite in a worker.
+Choose **GitHub Actions** in the repository’s Pages settings and run [deploy-pages.yml](.github/workflows/deploy-pages.yml). Localhost and GitHub Pages run the exact same 1-to-1 static bundle: `wllama.wasm` for SmolLM2-360M-Instruct CPU inference, JS CPU encoders for POTION and TinyBERT, and Pyodide + SQLite in a worker. On Pages, a service worker enables cross-origin isolation for CPU threads. wllama selects its main or compatibility WASM build for the browser. Both binaries ship with the site.
 
 ## Verification
 
@@ -48,6 +48,15 @@ npm run benchmark:chat -- https://masgild.github.io/microcognition/ chat-results
 ```
 
 The benchmark sends four three-turn conversations through the chat UI in headless Chromium with the GPU disabled. Each conversation starts in a fresh browser context after the workspace reports ready. It times submission to the first visible answer text and to the complete reply on the browser clock. The JSON records the rendered answers, model, thread count and available prompt-cache counters. The first nine prompts have exact short-answer checks. The final three exercise explanation, prediction and summarization.
+
+With the shared pipeline and the four-sentence system prompt, the following desktop measurements used the same GGUF, eight WASM CPU threads and Chromium 159 on an Intel i9-11950H. Times start at submission after model loading. Each build ran once, and background CPU load varied.
+
+| wllama | Median first text | Median complete reply | Exact short answers | Explanation, prediction and summary checks |
+|---|---:|---:|---:|---:|
+| 3.13.0 | 2.29 s | 3.24 s | 0/9 | 0/3 |
+| 4.0.0 | 0.49 s | 1.03 s | 0/9 | 3/3 |
+
+Both builds added prose to short-answer requests and missed the pencil arithmetic. The three longer-answer checks match keywords and quantities. See the [prompts, answers and measurements](microcognition/benchmarks/wllama-v4-comparison.json).
 
 Before the browser shortcut was removed, Chromium 159 on an Intel Core i9-11950H produced the following medians across 12 turns. The content score allows extra wording. The exact-answer score also requires the requested format on the nine short-answer prompts.
 
