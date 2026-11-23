@@ -238,6 +238,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       top_k: 40,
       top_p: 0.9,
       min_p: 0.05,
+      penalty_last_n: 256,
       penalty_present: 0.4,
       penalty_repeat: 1.15,
       seed: call.seed,

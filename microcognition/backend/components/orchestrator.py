@@ -315,7 +315,7 @@ class Orchestrator:
                     state.constraints[key] = match.group(1)
             if request.form:
                 state.constraints.update(request.form.model_dump())
-            if continuing:
+            if continuing and mode != "chat":
                 objective = f"{prev_obj}\nUser update: {text}"
                 if prev_topic:
                     objective += f"\nTopic: {prev_topic}"
