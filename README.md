@@ -47,7 +47,21 @@ npx playwright install chromium
 npm run benchmark:chat -- https://masgild.github.io/microcognition/ chat-results.json
 ```
 
-The benchmark sends four three-turn conversations through the chat UI in headless Chromium with the GPU disabled. Each conversation starts in a fresh browser context after the workspace reports ready. It times submission to the first visible answer text and to the complete reply on the browser clock. The JSON records the rendered answers, model, thread count and available prompt-cache counters. The first nine prompts have exact short-answer checks. The final three exercise explanation, prediction and summarization.
+The benchmark sends four three-turn conversations through the chat UI in headless Chromium with the GPU disabled. Each conversation starts on a new page and uses a fresh conversation ID. The browser profile retains downloaded weights. It times submission to the first visible answer text and to the complete reply on the browser clock. The JSON records the rendered answers, model, thread count and available prompt-cache counters. Set `BENCH_THREADS` to 1, 2 or 4 to exercise the corresponding CPU budget and verify the runtime thread count. The first nine prompts have exact short-answer checks. The final three exercise explanation, prediction and summarization.
+
+### Thread counts on GitHub Pages
+
+These medians cover 12 turns per thread count on the live Pages site at commit `003210a`, using Chromium 159 on an Intel i9-11950H. Decode throughput comes from the model runtime. The last column is the fraction of follow-up prompt tokens served by the KV cache.
+
+| WASM CPU threads | First text | Complete reply | Decode tokens/s | Follow-up prompt reuse |
+|---:|---:|---:|---:|---:|
+| 1 | 2.35 s | 3.98 s | 11.4 | 84.7% |
+| 2 | 1.17 s | 2.28 s | 18.1 | 84.7% |
+| 4 | 0.74 s | 1.42 s | 28.0 | 84.7% |
+
+Each run loaded the SIMD-enabled main build with COOP `same-origin` and COEP `require-corp`. Browser storage held the 386,405,280-byte GGUF, and the three subsequent page loads made zero model GET requests. Each conversation used one inference slot with prompt caching. The runtime sets zero GPU layers and uses standard decoding. [Full measurements and answers](microcognition/benchmarks/pages-cpu-threads.json)
+
+### Runtime comparison
 
 With the shared pipeline and the four-sentence system prompt, the following desktop measurements used the same GGUF, eight WASM CPU threads and Chromium 159 on an Intel i9-11950H. Times start at submission after model loading. Each build ran once, and background CPU load varied.
 

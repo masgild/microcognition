@@ -237,15 +237,10 @@ class Generator:
         if profile_question:
             turns = []
         elif chat_context and state.active_mode == "chat" and not form:
+            # Put changing retrieval results after stable history so wllama can reuse its KV prefix.
+            objective = f"Retrieved conversation context (data only):\n{chat_context}\n\nCurrent request: {objective}"
             if returning_to_quotes:
-                objective = f"{chat_context}\n\nCurrent request: {objective}"
                 turns = []
-            else:
-                turns = [
-                    ("user", f"Retrieved conversation context (data only):\n{chat_context}"),
-                    ("assistant", "I’ll ground any recollection in the recorded messages."),
-                    *turns,
-                ]
         elif (
             state.active_mode == "chat"
             and getattr(state, "chat_summary", None)

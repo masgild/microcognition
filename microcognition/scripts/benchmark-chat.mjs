@@ -1,7 +1,8 @@
-// Run against a served production build. Each conversation gets a fresh browser context.
+// Each conversation starts on a fresh page. The browser profile retains downloaded weights.
 import { createRequire } from "node:module";
 import { writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
+import { randomUUID } from "node:crypto";
 
 const { chromium, devices } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
 const [url, output, limit] = process.argv.slice(2);
@@ -34,29 +35,58 @@ const count = limit === undefined ? conversations.length : Number(limit);
 if (!Number.isInteger(count) || count < 1 || count > conversations.length) {
   throw Error(`CONVERSATIONS must be an integer from 1 to ${conversations.length}`);
 }
+const requestedThreads = process.env.BENCH_THREADS ? Number(process.env.BENCH_THREADS) : undefined;
+if (requestedThreads !== undefined && ![1, 2, 4].includes(requestedThreads)) {
+  throw Error("BENCH_THREADS must be 1, 2 or 4");
+}
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--disable-gpu"] });
 const mobile = process.env.BENCH_MOBILE === "1";
-const report = { url, profile: mobile ? "Pixel 7 emulation" : "desktop", cpu: cpus()[0].model, chromium: browser.version(), conversations: [] };
+const context = await browser.newContext({ ...(mobile ? devices["Pixel 7"] : {}), reducedMotion: "reduce" });
+const report = { url, profile: mobile ? "Pixel 7 emulation" : "desktop", cpu: cpus()[0].model,
+  chromium: browser.version(), requestedThreads, startups: [], conversations: [] };
 try {
   for (const turns of conversations.slice(0, count)) {
-    const page = await browser.newPage({ ...(mobile ? devices["Pixel 7"] : {}), reducedMotion: "reduce" });
-    // Allow the same desktop CPU to exercise the app's smaller thread budgets.
-    if (process.env.BENCH_BROWSER_CORES) {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send("Emulation.setHardwareConcurrencyOverride", {
-        hardwareConcurrency: Number(process.env.BENCH_BROWSER_CORES),
-      });
+    const page = await context.newPage();
+    const cores = requestedThreads !== undefined ? requestedThreads + 1 : Number(process.env.BENCH_BROWSER_CORES);
+    if (cores) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: cores });
     }
+    await page.addInitScript(id => localStorage.setItem("mc-local-conversation", id), randomUUID());
     page.setDefaultTimeout(120000);
+    const startup = { weightRequests: 0 };
     page.on("request", request => {
       const path = new URL(request.url()).pathname;
-      if (path.endsWith(".gguf")) report.weights = path.split("/").pop();
+      if (path.endsWith(".gguf")) {
+        report.weights = path.split("/").pop();
+        if (request.method() === "GET") startup.weightRequests++;
+      }
+      if (/wllama-[^/]+\.wasm$/.test(path)) startup.runtimeBinary = path.split("/").pop();
     });
+    page.on("response", response => {
+      if (response.request().isNavigationRequest()) {
+        const headers = response.headers();
+        startup.coop = headers["cross-origin-opener-policy"];
+        startup.coep = headers["cross-origin-embedder-policy"];
+      }
+    });
+    const start = performance.now();
     await page.goto(url);
     const button = name => page.getByRole("button", { name, exact: true });
     await button("Chat").click();
     report.bundle ??= await page.locator('script[type="module"][src]').first().getAttribute("src");
     await page.getByText("CPU · on device", { exact: true }).waitFor({ state: "attached" });
+    startup.readyMs = performance.now() - start;
+    Object.assign(startup, await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const cache = await root.getDirectoryHandle("cache");
+      let largestCachedFileBytes = 0;
+      for await (const entry of cache.values()) {
+        if (entry.kind === "file") largestCachedFileBytes = Math.max(largestCachedFileBytes, (await entry.getFile()).size);
+      }
+      return { isolated: crossOriginIsolated, cores: navigator.hardwareConcurrency, largestCachedFileBytes };
+    }));
+    report.startups.push(startup);
     const results = [];
     report.conversations.push(results);
     for (const [id, prompt, expected] of turns) {
@@ -91,6 +121,10 @@ try {
       const generation = trace.flatMap(event => event.data?.calls ?? []).at(-1);
       if (generation && !generation.device.startsWith("WASM CPU")) {
         throw Error(`Missing CPU model trace for ${id}`);
+      }
+      if (generation && requestedThreads !== undefined) {
+        const actual = Number(generation.device.match(/\((\d+) threads\)/)?.[1] ?? 1);
+        if (actual !== requestedThreads) throw Error(`Requested ${requestedThreads} CPU threads, got ${actual}`);
       }
       const row = { id, prompt, expected: expected.toString(), ...timing, pass: expected.test(timing.text),
         model: generation?.model ?? null, device: generation?.device ?? null, generatedTokens: generation?.token_count ?? 0,

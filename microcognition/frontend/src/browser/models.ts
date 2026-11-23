@@ -128,7 +128,8 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
         const baseParams = {
           n_ctx: mobile ? 2048 : 4096,
           n_parallel: 1,
-          n_gpu_layers: 0,
+          n_gpu_layers: 0, // wllama v4 also skips WebGPU initialization in this mode.
+          spec_type: "none",
           n_threads: threads,
           flash_attn: true,
           warmup: false,

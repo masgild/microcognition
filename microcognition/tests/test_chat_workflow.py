@@ -23,7 +23,8 @@ from backend.components.chat_scheduler import (
     compact_chat_ledger_snapshot,
     select_chat_execution_path,
 )
-from backend.components.orchestrator import Orchestrator
+from backend.components.generator import Generator, chatml
+from backend.components.orchestrator import Orchestrator, POLICIES
 from backend.components.safety import (
     CRISIS_SUPPORT_MESSAGE,
     REFUSAL_MESSAGE,
@@ -79,6 +80,23 @@ class _MockRuntime:
     def relevance(self, query: str, passage: str):
         self.relevance_calls += 1
         return -0.2, 0.4
+
+
+def test_retrieved_memory_preserves_the_prior_chat_prefix():
+    runtime = _MockRuntime()
+    generator = Generator(runtime)
+    history = [("user", "The meeting is on Friday."), ("assistant", "Understood.")]
+    question = "Which room did we book?"
+    state = Conversation(generation_objective=question, history=[
+        {"role": role, "mode": "chat", "content": content} for role, content in history
+    ])
+    policy = {**POLICIES["chat"], "personality": ""}
+    prefix = chatml(policy["instruction"], history).removesuffix("<|im_start|>assistant\n")
+    for memory in ("Room 6", "Room 12"):
+        generator.generate(state, question, policy, Settings(), deadline=0, cancel=None, chat_context=memory)
+        prompt = runtime.prompts[-1]
+        assert prompt.startswith(prefix + "<|im_start|>user\n")
+        assert prompt.index(memory) < prompt.index(question)
 
 
 def test_conversation_continuity_and_topic_return():

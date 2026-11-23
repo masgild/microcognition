@@ -48,8 +48,10 @@ async function serveArtifact() {
 async function checkBrowserChat(page, url) {
   page.setDefaultTimeout(180000);
   const unexpected = new Set();
+  let weightRequests = 0;
   page.context().on("request", request => {
     const asset = new URL(request.url());
+    if (asset.pathname.endsWith(".gguf") && request.method() === "GET") weightRequests++;
     if (asset.protocol === "http:" || asset.protocol === "https:") {
       if (!asset.href.startsWith(url) || asset.pathname.includes("/api/") || request.method() === "POST") {
         unexpected.add(request.url());
@@ -72,6 +74,7 @@ async function checkBrowserChat(page, url) {
   try {
     await page.goto(url);
     await openChat();
+    assert.ok(await page.evaluate(() => crossOriginIsolated), "Expected an isolated Pages workspace");
     await button("Earlier conversation").click();
     await page.getByText("Saved chat before model setup", { exact: true }).waitFor();
     await button("Close").click();
@@ -94,8 +97,11 @@ async function checkBrowserChat(page, url) {
     assert.ok(trace.some(event => event.data?.calls?.some(call =>
       call.model.includes("SmolLM2") && call.device.startsWith("WASM CPU") && call.token_count > 0
     )), "Expected a real SmolLM2 generation from the shared chat pipeline");
+    const coldRequests = weightRequests;
+    assert.ok(coldRequests > 0, "Expected a cold model download");
     await page.reload();
     await openChat();
+    assert.equal(weightRequests, coldRequests, "A reload downloaded the cached GGUF again");
     await page.getByText(question, { exact: true }).waitFor();
     assert.equal(await reply.innerText(), answer);
     await button("Back").click();
