@@ -10,10 +10,10 @@ index d600bc5..a4ba37e 100644
      return {
          size: blob.size,
          read: async (offset, length) => {
-diff --git a/node_modules/webgllm/dist/engine.js b/node_modules/webgllm/dist/engine.js
-index 10d35c6..975c6dc 100644
---- a/node_modules/webgllm/dist/engine.js
-+++ b/node_modules/webgllm/dist/engine.js
+diff --git a/a/node_modules/webgllm/dist/engine.js b/b/node_modules/webgllm/dist/engine.js
+index 10d35c6..80c6c0d 100644
+--- a/a/node_modules/webgllm/dist/engine.js
++++ b/b/node_modules/webgllm/dist/engine.js
 @@ -19,6 +19,8 @@ import * as K from "./gpu/kernels.js";
  import { panelLayout } from "./panels.js";
  import { MAX_SEEN_ROWS } from "./penalty-window.js";
@@ -51,7 +51,29 @@ index 10d35c6..975c6dc 100644
                      if (row)
                          this.embeddingSamples.set(id, row);
                  }
-@@ -1552,7 +1555,8 @@ export class Engine {
+@@ -1487,6 +1490,8 @@ export class Engine {
+             if (stop())
+                 throw new Stopped();
+             for (let c = 1; c < candidates.length; c++) {
++                if (stop())
++                    throw new Stopped();
+                 this.tuned[key] = candidates[c];
+                 await sample();
+             }
+@@ -1517,8 +1522,11 @@ export class Engine {
+                     this.tuned[key] = candidates[c];
+                     await this.gpu.finish();
+                     const t = performance.now();
+-                    for (let r = 0; r < reps; r++)
++                    for (let r = 0; r < reps; r++) {
++                        if (stop())
++                            throw new Stopped();
+                         await sample();
++                    }
+                     await this.gpu.finish();
+                     rounds[c].push(performance.now() - t);
+                 }
+@@ -1552,7 +1560,8 @@ export class Engine {
              // Byte-weight f16 matmuls already use bounded weight chunks. Keep
              // their existing split instead of timing another full-model prompt.
              // Native RGBA4 matmuls retain the original split calibration.
@@ -61,7 +83,7 @@ index 10d35c6..975c6dc 100644
                  ? await choose("shortSplit", [TUNING.quadMaxSplit, TUNING.quadMaxSplit === 2 ? 4 : 2], () => run(short))
                  : (before.shortSplit ?? null);
              this.tuned.shortSplit = shortSplit;
-@@ -1566,7 +1570,7 @@ export class Engine {
+@@ -1566,7 +1575,7 @@ export class Engine {
              // between a prompt's small dependent passes. Forwards need the cache:
              // if the caller keeps something in it (`keepCache`), these choices
              // are left for another time (undefined).
@@ -70,7 +92,7 @@ index 10d35c6..975c6dc 100644
              const free = !options.keepCache;
              let f16Matmul = this.promptMatmulMeasured
                  ? before.f16Matmul
-@@ -1622,7 +1626,7 @@ export class Engine {
+@@ -1622,7 +1631,7 @@ export class Engine {
              // or a thread a texel (see TUNING.lanes), timed on a token's forward
              // through every layer (a layer's matmuls alone came out even on a Mac
              // whose whole token ran 31% faster). Forwards need the cache.
@@ -79,7 +101,7 @@ index 10d35c6..975c6dc 100644
                  ? null
                  : free
                      ? await choose("lanes", [TUNING.lanes, TUNING.lanes > 0 ? 0 : 32768], async () => {
-@@ -1862,6 +1866,11 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(uPrev,p,0)*0.5;for(
+@@ -1862,6 +1871,11 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(uPrev,p,0)*0.5;for(
          return w.packed ? K.withPackedScales(source) : source;
      }
      matrix(m) {
@@ -91,7 +113,7 @@ index 10d35c6..975c6dc 100644
          const gm = this.allocateMatrix(m.N, m.K, m.bits, !!m.zeros, m.bits === 4 && this.rgba4Layers, true);
          this.writeMatrix(gm, m, 0);
          this.storeQuants(gm);
-@@ -2708,6 +2717,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+@@ -2708,6 +2722,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
      q6SplitWasm = undefined;
      /** Writes `m`'s rows into rows [row0, row0 + m.N) of `gm` (row0 a multiple of 4). */
      writeMatrix(gm, m, row0) {
@@ -99,7 +121,7 @@ index 10d35c6..975c6dc 100644
          if (gm.q6Split)
              return this.writeQ6Split(gm, m, row0);
          // Raw MatMulNBits rows go into RGBA4 as they are (16-byte runs moved
-@@ -4168,6 +4178,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+@@ -4168,6 +4183,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
      }
      /** out (a pair tensor) = a · wᵀ for `rows` tokens of h2 activations. */
      async matmul(a, w, out, rows) {
@@ -107,7 +129,7 @@ index 10d35c6..975c6dc 100644
          const bits = w.bits;
          if (bits === 6)
              throw new GpuError("Q6_K weights are only read as the output head.");
-@@ -4428,6 +4439,8 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+@@ -4428,6 +4444,8 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
      splitPartials(a, w, rows, norm, 
      /** The output's first texel column (another matmul's slices beside it: see linearAttend). */
      x0 = 0) {
@@ -116,7 +138,7 @@ index 10d35c6..975c6dc 100644
          // RGBA4 and 4-bit byte texels have the split kernel that folds norms;
          // the generic one folds the add's prescaled input (see foldEach).
          const own = w.rgba4 || (w.bits === 4 && w.bytes) || !!w.stored;
-@@ -6578,6 +6591,10 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+@@ -6578,6 +6596,10 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
              throw new Error("The last batch kept only its last token's hidden state (row 0; see TUNING.lastRowOnly).");
          const b = this.buffers;
          const e = this.embedding;
@@ -127,7 +149,7 @@ index 10d35c6..975c6dc 100644
          if (this.headScaled) {
              // The last add drew h2(x · final norm weights): no norm pass.
              return e.rgba4
-@@ -6587,6 +6604,10 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+@@ -6587,6 +6609,10 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
                      : this.headQ6K(e, rows, sum, row0);
          }
          this.normToH2(b.residual[0], this.finalNorm, b.lastNormed, rows, row0);
@@ -138,7 +160,7 @@ index 10d35c6..975c6dc 100644
          if (e.rgba4)
              return this.headRgba4(e, rows, undefined, sum);
          if (e.q6Split)
-@@ -6968,7 +6989,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+@@ -6968,7 +6994,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
          // (foldEach: 8-bit matrices fold the prescaled input too, and each of a
          // layer's two norms folds where its own matmuls can.)
          const each = prescaled && TUNING.foldEach > 0;
@@ -147,7 +169,7 @@ index 10d35c6..975c6dc 100644
          const canFold = rows <= SPLIT_ROWS && TUNING.foldNorm > 0 && !probe;
          const opFolds = (l) => folds(l.conv?.inProj ?? l.attention?.qkvg ?? l.linear?.inProj) &&
              (!l.linear || folds(l.linear.ba));
-@@ -6987,9 +7008,14 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
+@@ -6987,9 +7013,14 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=vec4(0);for(int i=0;i<64;i++){
          // The last add draws the final norm's scaled input for the head.
          this.headScaled =
              prescaled &&
@@ -178,7 +200,7 @@ index 4106b26..71bf566 100644
                  maxTextureDimension2D: want("maxTextureDimension2D"),
                  maxStorageTexturesPerShaderStage: want("maxStorageTexturesPerShaderStage"),
 diff --git a/a/node_modules/webgllm/dist/handler.js b/b/node_modules/webgllm/dist/handler.js
-index 559ae8e..aed8ef8 100644
+index 559ae8e..31dbbbd 100644
 --- a/a/node_modules/webgllm/dist/handler.js
 +++ b/b/node_modules/webgllm/dist/handler.js
 @@ -15,14 +15,15 @@ import { GpuError } from "./gpu/gl.js";
@@ -342,7 +364,7 @@ index 559ae8e..aed8ef8 100644
  let queue = Promise.resolve();
 +let pendingWork = 0;
 +let tuneTimer = null;
-+function scheduleBackgroundTune(loaded, delayMs = 1500) {
++function scheduleBackgroundTune(loaded, delayMs = 12000) {
 +    if (!loaded?.needsTuning || current !== loaded)
 +        return;
 +    if (tuneTimer !== null)
@@ -368,7 +390,7 @@ index 559ae8e..aed8ef8 100644
 +                    post({ type: "log", text: `background tuning: ${JSON.stringify(loaded.engine.tuneReport)}` });
 +                }
 +                else if (current === loaded) {
-+                    scheduleBackgroundTune(loaded, 3000);
++                    scheduleBackgroundTune(loaded, 10000);
 +                }
 +            }
 +            catch {
@@ -391,7 +413,7 @@ index 559ae8e..aed8ef8 100644
 +                    backend: loaded.engine.gpu.limits.renderer.startsWith("WebGPU ") ? "WebGPU" : "WebGL 2",
                      ...(loaded !== before && { timings: loaded.timings })
                  });
-+                scheduleBackgroundTune(loaded, 1500);
++                scheduleBackgroundTune(loaded, 12000);
              }, (error) => {
                  if (!(error instanceof Superseded))
                      post({ type: "load-error", model, loadId, message: errorMessage(error), code: errorCode(error) });
@@ -415,7 +437,7 @@ index 559ae8e..aed8ef8 100644
              stopped.delete(data.id);
              aborts.delete(data.id);
 +            if (pendingWork === 0 && current?.needsTuning)
-+                scheduleBackgroundTune(current, 3000);
++                scheduleBackgroundTune(current, 10000);
          });
      }
  }

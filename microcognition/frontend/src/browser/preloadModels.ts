@@ -1,6 +1,6 @@
 import { localProvider } from "../localProvider";
 import { detectGpu } from "./gpu";
-import { loadGenerator, warmFastChat } from "./models";
+import { loadGenerator } from "./models";
 
 export default async function preloadModels(signal: AbortSignal, report: (text: string) => void) {
   signal.throwIfAborted();
@@ -17,8 +17,7 @@ export default async function preloadModels(signal: AbortSignal, report: (text: 
     await encoders.rank("Ready", "Ready");
   }).catch(() => undefined);
 
-  // 3. Load Qwen3.5-0.8B INT2-v2 on the detected GPU backend, then warm up chat in the background.
+  // 3. Load Qwen3.5-0.8B INT2-v2 on the detected GPU backend.
   report(`Using ${gpu.backend} · Loading Qwen…`);
   await loadGenerator(signal, report);
-  void warmFastChat(signal).catch(() => undefined);
 }

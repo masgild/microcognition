@@ -121,8 +121,8 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
         const payload = JSON.parse(new TextDecoder().decode(body)) as Record<string, unknown>;
         const convId = String(payload.conversation_id ?? "");
         turnConvId = convId;
-        const prev = chatHistories.get(convId);
-        if (prev && canUseFastChat(payload, prev)) {
+        const prev = chatHistories.get(convId) ?? [];
+        if (canUseFastChat(payload, prev)) {
           fastTurn = true;
           activeFastTurns++;
           const text = String(payload.text).trim();
@@ -204,7 +204,9 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
         if (request.method === "DELETE") chatHistories.delete(convMatch[1]);
         else if (request.method === "GET") {
           void response.clone().json().then(d => {
-            if (Array.isArray(d?.history)) chatHistories.set(convMatch[1], d.history);
+            if (Array.isArray(d?.history) && (d.history.length > 0 || !chatHistories.has(convMatch[1]))) {
+              chatHistories.set(convMatch[1], d.history);
+            }
           }).catch(() => undefined);
         }
       } else if (path === "/api/turn" && turnConvId) {
