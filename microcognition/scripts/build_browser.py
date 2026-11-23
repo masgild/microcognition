@@ -56,6 +56,11 @@ def main():
                 if path.is_file():
                     entry = ZipInfo(path.relative_to(ROOT).as_posix())
                     archive.writestr(entry, path.read_bytes(), compress_type=ZIP_DEFLATED)
+    wasm_src = ROOT / "frontend/node_modules/@wllama/wllama/esm/wasm/wllama.wasm"
+    if wasm_src.exists():
+        wasm_dir = ROOT / "frontend/public/wasm"
+        wasm_dir.mkdir(parents=True, exist_ok=True)
+        (wasm_dir / "wllama.wasm").write_bytes(wasm_src.read_bytes())
 
 
 if __name__ == "__main__":

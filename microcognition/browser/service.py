@@ -13,7 +13,7 @@ from pyodide.ffi import run_sync
 from backend.models.runtime import InferenceStopped, MODEL_CONFIG
 from backend.goals.reminders import tick
 
-gpu_policy = "WebGPU / WebGL 2"
+gpu_policy = "WASM CPU"
 from backend import main
 from backend.components import tool_registry
 

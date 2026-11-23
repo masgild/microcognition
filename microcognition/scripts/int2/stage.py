@@ -35,6 +35,9 @@ GPU_DIGESTS = {
 PRUNED_DIGESTS = {
     "qwen.gguf": "87e0c7753d991328a883739b837410be9d36dbdfebc76136a9864260b5d0e0e6",
 }
+WASM_Q4_DIGESTS = {
+    "qwen.gguf": "c72c34d41b5d0906e1a7bcab7ba2bc243227306513cdd37f351f777b46dc4ce0",
+}
 
 
 def checksum(path):
@@ -59,8 +62,9 @@ def stage(from_source=False):
         dest = folder / name
         gpu_digest = GPU_DIGESTS.get(name)
         pruned_digest = PRUNED_DIGESTS.get(name)
-        target_digest = pruned_digest or gpu_digest or digest
-        accepted = tuple(d for d in (digest, *OLD_GPU_DIGESTS, gpu_digest, pruned_digest) if d) if gpu_digest else (digest,)
+        q4_digest = WASM_Q4_DIGESTS.get(name)
+        target_digest = q4_digest or pruned_digest or gpu_digest or digest
+        accepted = tuple(d for d in (digest, *OLD_GPU_DIGESTS, gpu_digest, pruned_digest, q4_digest) if d) if gpu_digest else (digest,)
         actual = None
         if dest.exists():
             actual = checksum(dest)
@@ -84,16 +88,21 @@ def stage(from_source=False):
                         download("https://github.com/masgild/microcognition/releases/download/int2-weights-v2/qwen.gguf", candidate, accepted)
                 else:
                     download(f"{PUBLIC}/int2-v2/{name}", candidate, accepted)
-            if gpu_digest and checksum(candidate) not in (gpu_digest, pruned_digest):
+            if gpu_digest and checksum(candidate) not in (gpu_digest, pruned_digest, q4_digest):
                 from repack_gpu_layout import repack_gpu_layout
                 _, _, converted = repack_gpu_layout(candidate, candidate)
                 if converted != gpu_digest:
                     raise ValueError(f"Repacked {name} checksum mismatch")
-            if pruned_digest and checksum(candidate) != pruned_digest:
+            if pruned_digest and checksum(candidate) not in (pruned_digest, q4_digest):
                 from prune_vocab import prune_gguf_to_existing_tokenizer
                 prune_gguf_to_existing_tokenizer(candidate, folder / "tokenizer.json")
                 if checksum(candidate) != pruned_digest:
                     raise ValueError(f"Vocab-pruned {name} checksum mismatch")
+            if q4_digest and checksum(candidate) != q4_digest:
+                from export_q4_0 import convert_to_q4_0
+                convert_to_q4_0(candidate, candidate)
+                if checksum(candidate) != q4_digest:
+                    raise ValueError(f"WASM Q4_0 {name} checksum mismatch")
             candidate.replace(dest)
 
 

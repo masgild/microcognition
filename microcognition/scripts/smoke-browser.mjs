@@ -26,7 +26,7 @@ const server = createServer(async (req, res) => {
   const file = resolve(dist, path.slice(prefix.length) || "index.html");
   // Hold the model step at the test server, including browser module preloads.
   if (path.startsWith(prefix + "assets/preloadModels-") && path.endsWith(".js")) {
-    res.writeHead(200, {"Content-Type": "text/javascript"});
+    res.writeHead(200, { "Content-Type": "text/javascript" });
     res.end(`export default async function preload(signal) {
       await new Promise(resolve => { window.finishWarmup = resolve; });
     }`);
@@ -49,39 +49,39 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 async function checkBrowserWorkspace(browser, url) {
-  const local = await browser.newPage({serviceWorkers: "block"});
+  const local = await browser.newPage({ serviceWorkers: "block" });
   local.setDefaultTimeout(90000);
   // A fresh Pages visitor has no backend address. Exercise Python and SQLite
   // over the browser transport without downloading the generator weights in CI.
   await local.addInitScript(() => {
     localStorage.setItem("mc-qwen-chats", JSON.stringify([{
-      id: "saved", title: "Earlier conversation", messages: [{role: "user", content: "Saved chat before model setup"}],
+      id: "saved", title: "Earlier conversation", messages: [{ role: "user", content: "Saved chat before model setup" }],
     }]));
   });
-  const button = name => local.getByRole("button", {name, exact: true});
-  await local.emulateMedia({reducedMotion:"reduce"});
+  const button = name => local.getByRole("button", { name, exact: true });
+  await local.emulateMedia({ reducedMotion: "reduce" });
   await local.goto(url);
   assert.equal(await local.locator(".home-loading-track").evaluate(el => getComputedStyle(el, "::after").animationName), "none");
   await local.waitForFunction(() => !!window.finishWarmup);
   assert.equal(await button("Chat").count(), 0);
   await local.evaluate(() => window.finishWarmup());
   await button("Chat").click();
-  await local.getByText("GPU · on device", {exact: true}).waitFor();
+  await local.getByText("CPU · on device", { exact: true }).waitFor();
   await button("Earlier conversation").click();
-  await local.getByText("Saved chat before model setup", {exact: true}).waitFor();
+  await local.getByText("Saved chat before model setup", { exact: true }).waitFor();
   await button("Close").click();
   await button("Back").click();
   await button("Help Me Set Goals").click();
   await button("Add goal").click();
-  await local.getByLabel("Title", {exact:true}).fill("Learn French");
+  await local.getByLabel("Title", { exact: true }).fill("Learn French");
   await button("Save goal").click();
-  await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
+  await local.getByRole("heading", { name: "Learn French", exact: true }).waitFor();
   await local.reload();
   await local.waitForFunction(() => !!window.finishWarmup);
   assert.equal(await button("Chat").count(), 0);
   await local.evaluate(() => window.finishWarmup());
   await button("Help Me Set Goals").click();
-  await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
+  await local.getByRole("heading", { name: "Learn French", exact: true }).waitFor();
   assert.equal(await local.evaluate(() => crossOriginIsolated), false);
   console.log("Saved chat access, goal creation and SQLite persistence passed after the chat warm-up gate at the Pages subpath.");
   await local.close();
@@ -100,7 +100,7 @@ async function checkChromium(browser, url) {
   page.on("request", (r) => assets.push(r.url()));
   let serviceOnline = false;
   await page.route("**/api/status", (route) =>
-    serviceOnline ? route.fulfill({json: {ready:true, defaults:{}, policies:{}}}) : route.fulfill({status:503, body:"offline"}),
+    serviceOnline ? route.fulfill({ json: { ready: true, defaults: {}, policies: {} } }) : route.fulfill({ status: 503, body: "offline" }),
   );
   const home = async () => {
     await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -111,10 +111,10 @@ async function checkChromium(browser, url) {
     serviceOnline = false;
     await page.goto(url + suffix);
     await page.getByRole("alert").waitFor();
-    for (const name of tools) assert.equal(await page.getByRole("button", {name, exact:true}).count(), 0);
+    for (const name of tools) assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0);
     serviceOnline = true;
-    await page.getByRole("button", {name:"Retry"}).click();
-    await page.getByRole("button", {name:"Chat", exact:true}).waitFor();
+    await page.getByRole("button", { name: "Retry" }).click();
+    await page.getByRole("button", { name: "Chat", exact: true }).waitFor();
     serviceOnline = false;
     await page.getByRole("heading", { name: "MicroCognition", exact: true }).waitFor();
     assert.equal(await page.getByRole("button").count(), tools.length);
@@ -184,9 +184,11 @@ async function checkChromium(browser, url) {
   const history = ["email", "analyze", "chat"].map((mode) => ({
     mode, role: "assistant", content: "A paragraph of generated text.\n\n".repeat(100),
   }));
-  await page.route("**/api/status", (route) => route.fulfill({ json: {
-    ready: true, defaults: {}, policies: Object.fromEntries(history.map(({ mode }) => [mode, { temperature: 0.5, max_tokens: 256 }])),
-  } }));
+  await page.route("**/api/status", (route) => route.fulfill({
+    json: {
+      ready: true, defaults: {}, policies: Object.fromEntries(history.map(({ mode }) => [mode, { temperature: 0.5, max_tokens: 256 }])),
+    }
+  }));
   await page.route("**/api/conversations/*", (route) => route.fulfill({ json: { history } }));
   await page.goto(url);
   await page.setViewportSize({ width: 1024, height: 540 });
@@ -223,10 +225,10 @@ let browser;
 try {
   const url = `http://127.0.0.1:${server.address().port}${prefix}`;
   if (process.argv.includes("--firefox")) {
-    browser = await firefox.launch({firefoxUserPrefs: {"dom.serviceWorkers.enabled": false}});
+    browser = await firefox.launch({ firefoxUserPrefs: { "dom.serviceWorkers.enabled": false } });
     await checkBrowserWorkspace(browser, url);
   } else {
-    browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     await checkChromium(browser, url);
     await checkBrowserWorkspace(browser, url);
   }

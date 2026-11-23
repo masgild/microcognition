@@ -2,18 +2,18 @@ interpreter:
   checkpoint: minishlab/potion-base-2M
   revision: 389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da
   directory: potion
-  backend: WebGPU / WebGL 2
+  backend: WASM CPU
   artifact: potion.mci
 evaluator:
   checkpoint: cross-encoder/ms-marco-TinyBERT-L2-v2
   revision: 81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc
   directory: tinybert
-  backend: WebGPU / WebGL 2
+  backend: WASM CPU
   artifact: tinybert.mci
 shared:
-  checkpoint: microcognition/Qwen3.5-0.8B-MCI2-v2
+  checkpoint: microcognition/Qwen3.5-0.8B-Q4_0-WASM
   directory: int2-v2
-  backend: WebGPU / WebGL 2
+  backend: WASM CPU
   artifact: qwen.gguf
   chat_format: qwen3_nothink
   context_tokens: 4096

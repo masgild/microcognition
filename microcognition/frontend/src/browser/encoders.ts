@@ -1,8 +1,8 @@
 import { Tokenizer } from "@huggingface/tokenizers";
 
 import { encoderTensors, decodeVector, palette, readWord } from "@microcognition/int2/format.js";
-import { detectGpu } from "./gpu";
-import { int2Root } from "./profile";
+
+const int2Root = new URL("int2-v2/", document.baseURI).href.replace(/\/$/, "");
 
 type CpuPotion = {
   tokenizer: Tokenizer;
@@ -16,7 +16,7 @@ type CpuTinyBert = {
 };
 
 export async function encoderDevice() {
-  return (await detectGpu()).backend;
+  return "WASM CPU";
 }
 
 let potionPromise: Promise<CpuPotion> | undefined;

@@ -1,15 +1,9 @@
 import { localProvider } from "../localProvider";
-import { detectGpu } from "./gpu";
 import { loadGenerator } from "./models";
 
 export default async function preloadModels(signal: AbortSignal, report: (text: string) => void) {
   signal.throwIfAborted();
-  // 1. Check GPU support (WebGPU -> WebGL 2) before downloading Pyodide, encoders, or Qwen.
-  report("Checking GPU support…");
-  const gpu = await detectGpu();
-  signal.throwIfAborted();
-
-  // 2. Start Pyodide + SQLite and text encoders in the background once GPU support is confirmed.
+  // Start Pyodide + SQLite and CPU text encoders in the background.
   void localProvider("").status().catch(() => { /* Workspace tools retry on demand. */ });
   void import("./encoders").then(async encoders => {
     signal.throwIfAborted();
@@ -17,7 +11,7 @@ export default async function preloadModels(signal: AbortSignal, report: (text: 
     await encoders.rank("Ready", "Ready");
   }).catch(() => undefined);
 
-  // 3. Load Qwen3.5-0.8B INT2-v2 on the detected GPU backend.
-  report(`Using ${gpu.backend} · Loading Qwen…`);
+  // Load Qwen3.5-0.8B Q4_0 on pure WASM CPU.
+  report("Loading Qwen on CPU…");
   await loadGenerator(signal, report);
 }

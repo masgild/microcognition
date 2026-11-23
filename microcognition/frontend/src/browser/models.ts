@@ -1,160 +1,210 @@
-import { WebGLLM, type ChatCompletionMessageParam } from "webgllm";
-import { FAST_CHAT_SYSTEM } from "./fastChat";
+import { Wllama } from "@wllama/wllama";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
-import { chatModel, chatModelBytes, registerChatModels } from "./modelProfile";
-import { detectGpu } from "./gpu";
-import { int2Root } from "./profile";
+const model = "microcognition/Qwen3.5-0.8B-Q4_0-WASM";
+const modelBytes = 321959296;
+const assetTag = "v=wasm-q4-64k";
 
-const model = chatModel;
-const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), { type: "module" });
-registerChatModels(int2Root);
-const halfHead = new URLSearchParams(location.search).get("int2Math") === "f16";
-worker.postMessage({ type: "int2-assets", root: int2Root, halfHead });
-let device = "Browser GPU";
-worker.addEventListener("message", ({ data }) => {
-  if (data?.type === "ready" && data.backend) device = data.backend;
-});
-let enginePromise: Promise<WebGLLM> | undefined;
-async function getEngine(): Promise<WebGLLM> {
-  return enginePromise ??= (async () => {
-    const gpu = await detectGpu();
-    device = gpu.backend;
-    return new WebGLLM({
-      worker,
-      webgpu: gpu.useWebGPU ? "auto" : false,
-      contextLength: gpu.contextLength,
-    });
-  })().catch(error => {
-    enginePromise = undefined;
-    throw error;
-  });
+function isMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return (
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  );
 }
+
+function cpuThreads(): number {
+  const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
+  return Math.max(1, Math.min(4, cores - 1 || 1));
+}
+
+let device = "WASM CPU";
+let enginePromise: Promise<Wllama> | undefined;
+let loadPromise: Promise<string> | undefined;
+
+async function getWllama(): Promise<Wllama> {
+  return (enginePromise ??= Promise.resolve().then(() => {
+    const wasmUrl = new URL("wasm/wllama.wasm", document.baseURI).href;
+    return new Wllama(
+      { default: wasmUrl },
+      { suppressNativeLog: true, allowOffline: true, parallelDownloads: 1 },
+    );
+  }));
+}
+
 let tokenizer: Promise<Tokenizer> | undefined;
 
 function vocabulary() {
   async function file(name: string) {
-    const url = new URL("int2-v2/" + name, document.baseURI).href;
+    const url = new URL(`int2-v2/${name}?${assetTag}`, document.baseURI).href;
     let r: Response | undefined;
     if (typeof caches !== "undefined") {
       try {
-        const cache = await caches.open("mc-tokenizers-v1");
+        const cache = await caches.open("mc-tokenizers-v2");
         r = await cache.match(url);
         if (!r) {
           r = await fetch(url);
           if (r.ok) void cache.put(url, r.clone()).catch(() => undefined);
         }
-      } catch { r = undefined; }
+      } catch {
+        r = undefined;
+      }
     }
     r ??= await fetch(url);
     if (!r.ok) throw new Error("Unable to load the Qwen tokenizer.");
     return r.json();
   }
-  return tokenizer ??= Promise.all([file("tokenizer.json"), file("tokenizer_config.json")])
+  return (tokenizer ??= Promise.all([file("tokenizer.json"), file("tokenizer_config.json")])
     .then(([tokens, config]) => new Tokenizer(tokens, config))
-    .catch(error => { tokenizer = undefined; throw error; });
+    .catch((error) => {
+      tokenizer = undefined;
+      throw error;
+    }));
 }
 
 export type ModelCall = {
   op: "devices" | "count" | "rank" | "embed" | "embed_many" | "generate" | "checkPython";
-  text: string; texts?: string[]; query: string; passage: string;
+  text: string;
+  texts?: string[];
+  query: string;
+  passage: string;
   messages: { role: "system" | "assistant" | "user"; content: string }[];
-  max_tokens: number; timeout_ms: number; temperature: number; seed: number;
-  think: boolean; fastChat?: boolean; actions?: string[]; schema?: Record<string, unknown>;
+  max_tokens: number;
+  timeout_ms: number;
+  temperature: number;
+  seed: number;
+  think: boolean;
+  fastChat?: boolean;
+  actions?: string[];
+  schema?: Record<string, unknown>;
 };
 
-export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void) {
-  const engine = await getEngine();
-  await engine.loadModel(model, {
-    signal, onProgress(p) {
-      if (p.phase === "download") {
-        const mb = Math.round((p.loadedBytes ?? 0) / 1e6);
-        const size = Math.round(chatModelBytes / 1e6);
-        progress(mb ? `Downloading model files · ${mb} MB` : `Loading Qwen · ${size} MB`);
-      } else {
-        const pct = p.cached
-          ? Math.round(Math.max(0, Math.min(1, p.progress)) * 100)
-          : Math.round(Math.max(0, Math.min(1, (p.progress - 0.9) / 0.1)) * 100);
-        if (pct >= 99) progress("Compiling Qwen shaders…");
-        else if (pct > 0) progress(`Preparing Qwen · ${pct}%`);
-        else progress("Preparing Qwen…");
-      }
-    }
-  });
-  return device;
-}
-
-export async function warmFastChat(signal: AbortSignal) {
-  const engine = await getEngine();
+export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void): Promise<string> {
   signal.throwIfAborted();
-  await engine.chat.completions.create({
-    model, messages: [{ role: "system", content: FAST_CHAT_SYSTEM }, { role: "user", content: "." }],
-    cache_prompt: true, max_tokens: 1, temperature: 0, reasoning: { effort: "none" },
-  }, { signal });
+  if (!loadPromise) {
+    loadPromise = (async () => {
+      const wllama = await getWllama();
+      if (!wllama.isModelLoaded()) {
+        const modelUrl = new URL(`int2-v2/qwen.gguf?${assetTag}`, document.baseURI).href;
+        const mobile = isMobileDevice();
+        const threads = cpuThreads();
+        progress(`Loading Qwen on CPU · ${Math.round(modelBytes / 1e6)} MB`);
+        await wllama.loadModelFromUrl(modelUrl, {
+          useCache: true,
+          n_ctx: mobile ? 2048 : 4096,
+          n_parallel: 1,
+          n_gpu_layers: 0,
+          n_threads: threads,
+          warmup: false,
+          signal,
+          progressCallback({ loaded, total }) {
+            if (signal.aborted) return;
+            const totalBytes = total || modelBytes;
+            const loadedMb = Math.round(loaded / 1e6);
+            const totalMb = Math.round(totalBytes / 1e6);
+            if (loaded >= totalBytes && totalBytes > 0) {
+              progress("Initializing Qwen on CPU…");
+            } else if (loadedMb > 0) {
+              progress(`Downloading Qwen · ${loadedMb} / ${totalMb} MB`);
+            }
+          },
+        });
+        const actualThreads = wllama.getNumThreads();
+        device = wllama.isMultithread() && actualThreads > 1 ? `WASM CPU (${actualThreads} threads)` : "WASM CPU";
+      }
+      return device;
+    })().catch((error) => {
+      loadPromise = undefined;
+      throw error;
+    });
+  }
+  return loadPromise;
 }
 
 export async function infer(call: ModelCall, signal: AbortSignal) {
-  if (call.op === "devices") return (await import("./encoders")).encoderDevice();
+  if (call.op === "devices") return device;
   if (call.op === "checkPython") return (await import("./codeCheck")).checkPython(call.text, call.timeout_ms, signal);
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
   if (call.op === "embed_many") return (await import("./encoders")).embedMany(call.texts ?? []);
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
 
-
-  await loadGenerator(signal, text => window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })));
-  const engine = await getEngine();
+  await loadGenerator(signal, (text) =>
+    window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })),
+  );
+  const wllama = await getWllama();
   let schema = call.schema;
-  const messages: ChatCompletionMessageParam[] = [...call.messages];
+  const messages = call.messages.map((m) => ({ role: m.role, content: m.content }));
   if (call.actions?.length) {
-    // References can be long passages. Constrain the index so selection cannot rewrite them.
     messages.push({
-      role: "user", content: "Choose the best option. Return its index.\n" +
-        call.actions.map((action, index) => index + ". " + action).join("\n")
+      role: "user",
+      content:
+        "Choose the best option. Return its index.\n" +
+        call.actions.map((action, index) => `${index}. ${action}`).join("\n"),
     });
     schema = {
-      type: "object", properties: { index: { enum: call.actions.map((_, i) => i) } },
-      required: ["index"], additionalProperties: false
+      type: "object",
+      properties: { index: { enum: call.actions.map((_, i) => i) } },
+      required: ["index"],
+      additionalProperties: false,
     };
   }
+
   const controller = new AbortController();
   const stop = () => controller.abort();
   signal.addEventListener("abort", stop, { once: true });
   const timer = setTimeout(stop, call.timeout_ms);
   const start = performance.now();
+
   try {
     signal.throwIfAborted();
     const isAction = Boolean(call.actions?.length);
     const maxTokens = isAction ? Math.min(call.max_tokens, 16) : call.max_tokens;
-    // The Hub checkpoint has no generation_config.json. Carry over the WebGL Qwen sampling defaults.
-    const params = {
-      top_k: 20, top_p: call.think ? 0.95 : 1, presence_penalty: call.fastChat ? 0 : call.think ? 1.5 : 2,
-      min_p: 0, repetition_penalty: 1, model, messages, max_tokens: maxTokens, temperature: call.temperature,
-      seed: call.seed, reasoning: call.think ? { effort: "low" as const, max_tokens: Math.min(96, Math.floor(maxTokens / 2)) } : { effort: "none" as const }
-    };
-    // Validate a direct answer first for complex schemas, but constrain tiny action-index
-    // selections immediately so controller calls never waste a full second generation pass.
+
     if (schema) {
       const fields = schema.properties;
-      if (messages[0]?.role === "system" &&
-        fields && typeof fields === "object" && "answer" in fields && "suggestions" in fields) {
-        // Keep the actual planning request last. A second user turn containing only
-        // the schema caused the small model to copy schema keywords into proposals.
-        const instruction = "Return a JSON object with a short answer, and suggested changes. Here is the schema: " +
-          JSON.stringify(schema) + "\nWrite literal values for the user. Do not repeat schema keywords. Output JSON only.";
+      if (
+        messages[0]?.role === "system" &&
+        fields &&
+        typeof fields === "object" &&
+        "answer" in fields &&
+        "suggestions" in fields
+      ) {
+        const instruction =
+          "Return a JSON object with a short answer, and suggested changes. Here is the schema: " +
+          JSON.stringify(schema) +
+          "\nWrite literal values for the user. Do not repeat schema keywords. Output JSON only.";
         messages[0] = { ...messages[0], content: messages[0].content + "\n\n" + instruction };
       } else if (!isAction) {
-        messages.push({ role: "user", content: "Return only JSON matching this schema: " + JSON.stringify(schema) });
+        messages.push({
+          role: "user",
+          content: "Return only JSON matching this schema: " + JSON.stringify(schema),
+        });
       }
     }
+
+    const commonParams = {
+      messages,
+      max_tokens: maxTokens,
+      temperature: call.temperature,
+      top_k: 20,
+      top_p: call.think ? 0.95 : 1,
+      min_p: 0,
+      penalty_present: call.fastChat ? 0 : call.think ? 1.5 : 2,
+      penalty_repeat: 1,
+      seed: call.seed,
+      cache_prompt: true,
+      chat_template_kwargs: { enable_thinking: call.think },
+      abortSignal: controller.signal,
+    };
+
     let text = "";
     let reasoning = "";
     let promptTokens = 0;
     let completionTokens = 0;
     let firstTokenMs: number | null = null;
-    let decodeTps = 0;
-    let inferenceMs = 0;
+
     if (!schema) {
       let pendingFrame = 0;
       let latestText = "";
@@ -171,25 +221,24 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       };
       dispatchStream("");
       try {
-        const stream = await engine.chat.completions.create(
-          { ...params, stream: true, stream_options: { include_usage: true } },
-          { signal: controller.signal },
-        );
+        const stream = await wllama.createChatCompletion({
+          ...commonParams,
+          stream: true,
+        });
         for await (const chunk of stream) {
-          const delta = chunk.choices[0]?.delta;
+          const delta = chunk.choices?.[0]?.delta as
+            | { content?: string | null; reasoning_content?: string | null }
+            | undefined;
           if (delta?.reasoning_content) reasoning += delta.reasoning_content;
           if (delta?.content) {
+            if (firstTokenMs === null) firstTokenMs = performance.now() - start;
             text += delta.content;
+            completionTokens++;
             emitStream(text);
           }
           if (chunk.usage) {
-            promptTokens = chunk.usage.prompt_tokens;
-            completionTokens = chunk.usage.completion_tokens;
-          }
-          if (chunk.timings) {
-            firstTokenMs = chunk.timings.first_token_ms;
-            decodeTps = chunk.timings.decode_tokens_per_second;
-            inferenceMs = chunk.timings.prompt_ms + chunk.timings.decode_ms;
+            promptTokens = chunk.usage.prompt_tokens ?? promptTokens;
+            completionTokens = chunk.usage.completion_tokens ?? completionTokens;
           }
         }
       } finally {
@@ -198,52 +247,67 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       }
       text = text.trim();
     } else {
-      let result = await engine.chat.completions.create(
-        isAction
-          ? { ...params, response_format: { type: "json_schema", json_schema: { name: "result", schema } } }
-          : params,
-        { signal: controller.signal },
-      );
-      text = result.choices[0].message.content?.trim() || "";
-      reasoning = result.choices[0].message.reasoning_content || "";
+      let result = await wllama.createChatCompletion({
+        ...commonParams,
+        stream: false,
+        response_format: {
+          type: "json_schema",
+          json_schema: { name: "result", schema },
+        },
+      });
+      text = result.choices[0]?.message?.content?.trim() || "";
+      const msgWithReasoning = result.choices[0]?.message as
+        | { reasoning_content?: string | null }
+        | undefined;
+      reasoning = msgWithReasoning?.reasoning_content || "";
       const validate = new Ajv({ strict: false }).compile(schema);
       const checked = (raw: string) => {
         try {
           const value = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/gi, ""));
           return validate(value) ? JSON.stringify(value) : null;
-        } catch { return null; }
+        } catch {
+          return null;
+        }
       };
-      let valid = checked(text);
-      if (!valid && !isAction) {
-        result = await engine.chat.completions.create({
-          ...params,
-          response_format: { type: "json_schema", json_schema: { name: "result", schema } }
-        },
-          { signal: controller.signal });
-        valid = checked(result.choices[0].message.content || "");
-        reasoning = result.choices[0].message.reasoning_content || "";
+      const valid = checked(text);
+      if (!valid) {
+        throw new Error("The model did not finish a valid structured reply. Try a shorter request.");
       }
-      if (!valid) throw new Error("The model did not finish a valid structured reply. Try a shorter request.");
       text = valid;
-      promptTokens = result.usage.prompt_tokens;
-      completionTokens = result.usage.completion_tokens;
-      firstTokenMs = result.timings.first_token_ms;
-      decodeTps = result.timings.decode_tokens_per_second;
-      inferenceMs = result.timings.prompt_ms + result.timings.decode_ms;
+      promptTokens = result.usage?.prompt_tokens ?? 0;
+      completionTokens = result.usage?.completion_tokens ?? 0;
+      firstTokenMs = performance.now() - start;
     }
+
     if (call.actions?.length) {
       const index = JSON.parse(text).index;
-      if (!Number.isInteger(index) || !call.actions[index]) throw new Error("Invalid model selection.");
+      if (!Number.isInteger(index) || !call.actions[index]) {
+        throw new Error("Invalid model selection.");
+      }
       text = call.actions[index];
     }
-    if (call.think && reasoning)
+    if (call.think && reasoning) {
       text = "<think>" + reasoning + "</think>\n" + text;
+    }
+
+    const elapsedMs = performance.now() - start;
+    const decodeMs = firstTokenMs !== null ? Math.max(1, elapsedMs - firstTokenMs) : elapsedMs;
+    const decodeTps = completionTokens > 0 ? (completionTokens * 1000) / decodeMs : 0;
+
     return {
-      text, model, device, prompt_tokens: promptTokens,
-      token_count: completionTokens, ttft_ms: firstTokenMs,
-      tokens_per_second: decodeTps, inference_ms: inferenceMs,
-      processing_ms: performance.now() - start, generation_wall_ms: performance.now() - start,
-      temperature: call.temperature, max_tokens: maxTokens, prompt_truncated: false
+      text,
+      model,
+      device,
+      prompt_tokens: promptTokens,
+      token_count: completionTokens,
+      ttft_ms: firstTokenMs,
+      tokens_per_second: decodeTps,
+      inference_ms: elapsedMs,
+      processing_ms: elapsedMs,
+      generation_wall_ms: elapsedMs,
+      temperature: call.temperature,
+      max_tokens: maxTokens,
+      prompt_truncated: false,
     };
   } catch (error) {
     if (controller.signal.aborted) return { stopped: true };
