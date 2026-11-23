@@ -4,7 +4,7 @@ import { Tokenizer } from "@huggingface/tokenizers";
 import { FAST_CHAT_SYSTEM } from "./fastChat";
 
 const model = "bartowski/SmolLM2-360M-Instruct-GGUF";
-const modelBytes = 229733280;
+const modelBytes = 386405280;
 const modelDir = "smollm2-360m-instruct";
 
 function isMobileDevice(): boolean {
@@ -134,7 +134,7 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
       await clearLegacyWebGlCache();
       const wllama = await getWllama();
       if (!wllama.isModelLoaded()) {
-        const modelUrl = new URL(`${modelDir}/SmolLM2-360M-Instruct-Q4_0.gguf`, document.baseURI).href;
+        const modelUrl = new URL(`${modelDir}/SmolLM2-360M-Instruct-Q8_0.gguf`, document.baseURI).href;
         const mobile = isMobileDevice();
         const threads = cpuThreads();
         const baseParams = {
@@ -294,6 +294,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     let reasoning = "";
     let promptTokens = 0;
     let cachedPromptTokens: number | undefined;
+    let nativeDecodeTps: number | undefined;
     let completionTokens = 0;
     let firstTokenMs: number | null = null;
 
@@ -332,6 +333,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
             cachedPromptTokens = chunk.timings.cache_n;
             promptTokens = cachedPromptTokens + chunk.timings.prompt_n;
             completionTokens = chunk.timings.predicted_n;
+            nativeDecodeTps = chunk.timings.predicted_per_second;
           }
           if (chunk.usage) {
             cachedPromptTokens = chunk.usage.prompt_tokens_details?.cached_tokens ?? cachedPromptTokens;
@@ -390,8 +392,8 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     }
 
     const elapsedMs = performance.now() - start;
-    const decodeMs = firstTokenMs !== null ? Math.max(1, elapsedMs - firstTokenMs) : elapsedMs;
-    const decodeTps = completionTokens > 0 ? (completionTokens * 1000) / decodeMs : 0;
+    // Structured replies arrive in one piece. Use end-to-end throughput if no decode timing is available.
+    const decodeTps = nativeDecodeTps ?? (completionTokens * 1000) / Math.max(1, elapsedMs);
 
     return {
       text,

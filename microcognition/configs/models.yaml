@@ -14,6 +14,6 @@ shared:
   checkpoint: bartowski/SmolLM2-360M-Instruct-GGUF
   directory: smollm2-360m-instruct
   backend: WASM CPU
-  artifact: SmolLM2-360M-Instruct-Q4_0.gguf
+  artifact: SmolLM2-360M-Instruct-Q8_0.gguf
   chat_format: chatml
   context_tokens: 4096

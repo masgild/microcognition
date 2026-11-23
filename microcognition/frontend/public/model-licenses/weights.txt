@@ -1,6 +1,6 @@
 MicroCognition browser model weights
 
-SmolLM2-360M-Instruct by Hugging Face, Q4_0 quantization by bartowski
+SmolLM2-360M-Instruct by Hugging Face, Q8_0 quantization by bartowski
 https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct
 https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/tree/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec
 Apache License 2.0, see Apache-2.0.txt

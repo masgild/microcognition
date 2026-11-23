@@ -4,13 +4,13 @@ import { writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 
 const { chromium } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
-const [url, output] = process.argv.slice(2);
-if (!url || !output) throw Error("Usage: benchmark-chat.mjs APP_URL RESULTS.json");
+const [url, output, limit] = process.argv.slice(2);
+if (!url || !output) throw Error("Usage: benchmark-chat.mjs APP_URL RESULTS.json [CONVERSATIONS]");
 
 const conversations = [
   [
     ["fact", "What is the capital of France? Answer with only the city name.", /^Paris[.!]?$/i],
-    ["follow-up", "What river runs through that city? Answer with only the river name.", /^(?:the )?Seine(?: river)?[.!]?$/i],
+    ["follow-up", "What river runs through that city? Answer with only the river name.", /^(?:the )?(?:river Seine|Seine(?: river)?)[.!]?$/i],
     ["recall", "Which country did I ask about first? Answer with only the country name.", /^France[.!]?$/i],
   ],
   [
@@ -30,11 +30,22 @@ const conversations = [
   ],
 ];
 
+const count = limit === undefined ? conversations.length : Number(limit);
+if (!Number.isInteger(count) || count < 1 || count > conversations.length) {
+  throw Error(`CONVERSATIONS must be an integer from 1 to ${conversations.length}`);
+}
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ["--disable-gpu"] });
 const report = { cpu: cpus()[0].model, chromium: browser.version(), conversations: [] };
 try {
-  for (const turns of conversations) {
+  for (const turns of conversations.slice(0, count)) {
     const page = await browser.newPage({ reducedMotion: "reduce" });
+    // Allow the same desktop CPU to exercise the app's smaller thread budgets.
+    if (process.env.BENCH_BROWSER_CORES) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setHardwareConcurrencyOverride", {
+        hardwareConcurrency: Number(process.env.BENCH_BROWSER_CORES),
+      });
+    }
     page.setDefaultTimeout(120000);
     page.on("request", request => {
       const path = new URL(request.url()).pathname;
@@ -59,7 +70,7 @@ try {
             const replies = log.querySelectorAll(".reply-content .markdown");
             if (replies.length <= existing || !replies[existing].textContent.trim()) return;
             firstMs ??= performance.now() - start;
-            if (log.querySelector(".pending-user-message")) return;
+            if (log.querySelector(".pending-user-message, .typing-caret")) return;
             clearTimeout(timer);
             observer.disconnect();
             resolve({ firstMs, totalMs: performance.now() - start, text: replies[existing].innerText.trim() });

@@ -1,0 +1,661 @@
+{
+  "date": "2026-11-23",
+  "measurement": "Headless Chromium with GPU disabled, local isolated production build, wllama 3.13.0, 4096-token context. One measured pass per configuration. Four fresh browser contexts each ran three consecutive turns. Each follow-up received the actual previous answers. Timing begins at UI submission after workspace readiness. Medians are across prompts.",
+  "scoring": "Manually reviewed content against the expected answer on each turn. Extra wording was allowed. The missing-information question requires identifying the color as unknown. An answer about pencil count or identity gets no credit. Exact short-answer scoring for the first nine prompts uses the benchmark script regexes.",
+  "settings": "The Qwen baseline is the original working build including its original fast-chat prompt and sampling. Added passive prompt-cache telemetry for this run. SmolLM2 uses the updated fast-chat prompt, background warm-up, and no repeat/presence penalty on fast chat. All runs use temperature 0.6 and seeds 42, 44, 46. The four-thread Q8 run exposed eight logical cores to Chromium on the same physical CPU.",
+  "cases": [
+    {
+      "id": "fact",
+      "conversation": 1,
+      "turn": 1,
+      "prompt": "What is the capital of France? Answer with only the city name.",
+      "expected": "Paris"
+    },
+    {
+      "id": "follow-up",
+      "conversation": 1,
+      "turn": 2,
+      "prompt": "What river runs through that city? Answer with only the river name.",
+      "expected": "Seine"
+    },
+    {
+      "id": "recall",
+      "conversation": 1,
+      "turn": 3,
+      "prompt": "Which country did I ask about first? Answer with only the country name.",
+      "expected": "France"
+    },
+    {
+      "id": "extraction",
+      "conversation": 2,
+      "turn": 1,
+      "prompt": "The Cedar team meets on Tuesday in room 14. Which room is the meeting in? Reply with the number alone.",
+      "expected": "14"
+    },
+    {
+      "id": "correction",
+      "conversation": 2,
+      "turn": 2,
+      "prompt": "The meeting has moved to room 27. Give the new room number alone.",
+      "expected": "27"
+    },
+    {
+      "id": "retained-detail",
+      "conversation": 2,
+      "turn": 3,
+      "prompt": "On what day does the Cedar team meet? Reply with the day alone.",
+      "expected": "Tuesday"
+    },
+    {
+      "id": "arithmetic",
+      "conversation": 3,
+      "turn": 1,
+      "prompt": "I have 12 pencils, give away 5 and buy 3. What is my final pencil count? Reply with a number alone.",
+      "expected": "10"
+    },
+    {
+      "id": "subtraction",
+      "conversation": 3,
+      "turn": 2,
+      "prompt": "Then I lose 4 pencils. What is my pencil count now? Reply with a number alone.",
+      "expected": "6"
+    },
+    {
+      "id": "missing-info",
+      "conversation": 3,
+      "turn": 3,
+      "prompt": "What color are those pencils? If I didn't specify, reply only with unknown.",
+      "expected": "Color was unspecified"
+    },
+    {
+      "id": "explanation",
+      "conversation": 4,
+      "turn": 1,
+      "prompt": "Why does a puddle gradually disappear on a sunny day?",
+      "expected": "Sunlight warms the water and it evaporates"
+    },
+    {
+      "id": "prediction",
+      "conversation": 4,
+      "turn": 2,
+      "prompt": "Would an otherwise identical puddle in the shade usually dry faster or slower?",
+      "expected": "Slower in the shade"
+    },
+    {
+      "id": "grounding",
+      "conversation": 4,
+      "turn": 3,
+      "prompt": "We measured the sunny puddle at 20 minutes and the shaded one at 45 minutes. Summarize our observations in one sentence.",
+      "expected": "20 minutes in sun and 45 minutes in shade"
+    }
+  ],
+  "runs": [
+    {
+      "model": "Qwen3.5-0.8B Q4_0",
+      "threads": 4,
+      "ggufBytes": 373152608,
+      "sha256": "7702b96f18686eed3324ecc9322cf6239372fe1838bb2dc0f310d56c2b25397b",
+      "summary": {
+        "medianFirstTextMs": 4980,
+        "medianFollowupFirstTextMs": 4678,
+        "medianCompleteMs": 6299,
+        "contentCorrectOf12": 7,
+        "exactShortAnswersOf9": 2
+      },
+      "turns": [
+        {
+          "id": "fact",
+          "text": "The capital of France is Paris.",
+          "firstTextMs": 5283,
+          "completeMs": 6273,
+          "promptTokens": 51,
+          "cachedPromptTokens": 0,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "follow-up",
+          "text": "The Seine runs through Paris.",
+          "firstTextMs": 4787,
+          "completeMs": 6325,
+          "promptTokens": 82,
+          "cachedPromptTokens": 47,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "recall",
+          "text": "France.",
+          "firstTextMs": 4998,
+          "completeMs": 5362,
+          "promptTokens": 113,
+          "cachedPromptTokens": 78,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "extraction",
+          "text": "Room 14.",
+          "firstTextMs": 8751,
+          "completeMs": 9714,
+          "promptTokens": 62,
+          "cachedPromptTokens": 0,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "correction",
+          "text": "Room 27.",
+          "firstTextMs": 4984,
+          "completeMs": 5925,
+          "promptTokens": 94,
+          "cachedPromptTokens": 58,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "retained-detail",
+          "text": "Tuesday.",
+          "firstTextMs": 4570,
+          "completeMs": 4945,
+          "promptTokens": 124,
+          "cachedPromptTokens": 90,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "arithmetic",
+          "text": "5 + 3 = 8.",
+          "firstTextMs": 8068,
+          "completeMs": 9448,
+          "promptTokens": 66,
+          "cachedPromptTokens": 0,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "subtraction",
+          "text": "8 - 4 = 4.",
+          "firstTextMs": 4240,
+          "completeMs": 5478,
+          "promptTokens": 104,
+          "cachedPromptTokens": 62,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "missing-info",
+          "text": "I don't know which pencils you mean.",
+          "firstTextMs": 4305,
+          "completeMs": 5680,
+          "promptTokens": 139,
+          "cachedPromptTokens": 100,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "explanation",
+          "text": "Because the sun's heat evaporates the water, leaving the dry ground.",
+          "firstTextMs": 4975,
+          "completeMs": 7243,
+          "promptTokens": 49,
+          "cachedPromptTokens": 0,
+          "contentCorrect": true
+        },
+        {
+          "id": "prediction",
+          "text": "It would dry faster in the shade because the sun's heat evaporates the water, while the shade keeps it moist.",
+          "firstTextMs": 4422,
+          "completeMs": 7978,
+          "promptTokens": 89,
+          "cachedPromptTokens": 45,
+          "contentCorrect": false
+        },
+        {
+          "id": "grounding",
+          "text": "We observed that the puddle in the shade dried significantly faster than the sunny one, indicating that shade slows evaporation.",
+          "firstTextMs": 9559,
+          "completeMs": 14894,
+          "promptTokens": 153,
+          "cachedPromptTokens": 85,
+          "contentCorrect": false
+        }
+      ]
+    },
+    {
+      "model": "SmolLM2-360M-Instruct Q4_0",
+      "threads": 8,
+      "ggufBytes": 229733280,
+      "sha256": "c3608933eb6e5763b87f769bda40c204dc158333668c7af214644fe39da58627",
+      "summary": {
+        "medianFirstTextMs": 1885,
+        "medianFollowupFirstTextMs": 1944,
+        "medianCompleteMs": 2796,
+        "contentCorrectOf12": 6,
+        "exactShortAnswersOf9": 0
+      },
+      "turns": [
+        {
+          "id": "fact",
+          "text": "The capital of France is Paris.",
+          "firstTextMs": 1519,
+          "completeMs": 2055,
+          "promptTokens": 49,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "follow-up",
+          "text": "The river that runs through Paris is the Seine.",
+          "firstTextMs": 1868,
+          "completeMs": 2776,
+          "promptTokens": 81,
+          "cachedPromptTokens": 56,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "recall",
+          "text": "The country that you asked about first was France.",
+          "firstTextMs": 1903,
+          "completeMs": 2796,
+          "promptTokens": 118,
+          "cachedPromptTokens": 92,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "extraction",
+          "text": "The Cedar team meets in room 14.",
+          "firstTextMs": 2178,
+          "completeMs": 3034,
+          "promptTokens": 61,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "correction",
+          "text": "The meeting has moved to room 27.",
+          "firstTextMs": 2187,
+          "completeMs": 3107,
+          "promptTokens": 99,
+          "cachedPromptTokens": 71,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "retained-detail",
+          "text": "The meeting has moved to day 12.",
+          "firstTextMs": 1984,
+          "completeMs": 2795,
+          "promptTokens": 136,
+          "cachedPromptTokens": 109,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "arithmetic",
+          "text": "You have 12 pencils left.",
+          "firstTextMs": 1660,
+          "completeMs": 2170,
+          "promptTokens": 65,
+          "cachedPromptTokens": 29,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "subtraction",
+          "text": "You have 12 pencils left.",
+          "firstTextMs": 2005,
+          "completeMs": 2509,
+          "promptTokens": 105,
+          "cachedPromptTokens": 73,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "missing-info",
+          "text": "If I didn't specify, the pencils are unknown.",
+          "firstTextMs": 1477,
+          "completeMs": 2251,
+          "promptTokens": 141,
+          "cachedPromptTokens": 113,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "explanation",
+          "text": "A puddle gradually disappears on a sunny day because it evaporates over time as it absorbs sunlight. This process is called evaporation, which is caused by heat from the sun's rays. As the sun's rays heat the water in the puddle, it evaporates into the atmosphere, leaving the puddle with no water in its current state.",
+          "firstTextMs": 945,
+          "completeMs": 6072,
+          "promptTokens": 47,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true
+        },
+        {
+          "id": "prediction",
+          "text": "An otherwise identical puddle in the shade would usually dry faster than one in the sun. This is because the shade provides a more stable environment, reducing the amount of heat energy that can evaporate the water. As a result, the puddle in the shade would dry more quickly than the one in the sun.",
+          "firstTextMs": 1340,
+          "completeMs": 5682,
+          "promptTokens": 140,
+          "cachedPromptTokens": 114,
+          "contentCorrect": false
+        },
+        {
+          "id": "grounding",
+          "text": "The sun-exposed puddle was observed to dry faster than the shaded one at 20 minutes.",
+          "firstTextMs": 2022,
+          "completeMs": 3548,
+          "promptTokens": 242,
+          "cachedPromptTokens": 202,
+          "contentCorrect": false
+        }
+      ]
+    },
+    {
+      "model": "SmolLM2-360M-Instruct Q8_0",
+      "threads": 4,
+      "ggufBytes": 386405280,
+      "sha256": "c004ac34cce45e03e4452bca472535bc371fcb0d07ae560bba2c57ce4a284b7b",
+      "summary": {
+        "medianFirstTextMs": 1548,
+        "medianFollowupFirstTextMs": 1548,
+        "medianCompleteMs": 2318,
+        "contentCorrectOf12": 9,
+        "exactShortAnswersOf9": 3
+      },
+      "turns": [
+        {
+          "id": "fact",
+          "text": "Paris",
+          "firstTextMs": 1494,
+          "completeMs": 1499,
+          "promptTokens": 49,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "follow-up",
+          "text": "The River Seine",
+          "firstTextMs": 1574,
+          "completeMs": 1788,
+          "promptTokens": 75,
+          "cachedPromptTokens": 50,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "recall",
+          "text": "France",
+          "firstTextMs": 1480,
+          "completeMs": 1481,
+          "promptTokens": 105,
+          "cachedPromptTokens": 79,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "extraction",
+          "text": "The Cedar team meets in room 14.",
+          "firstTextMs": 1615,
+          "completeMs": 2165,
+          "promptTokens": 61,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "correction",
+          "text": "The Cedar team meets in room 27.",
+          "firstTextMs": 1469,
+          "completeMs": 2072,
+          "promptTokens": 99,
+          "cachedPromptTokens": 71,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "retained-detail",
+          "text": "The Cedar team meets on Tuesday.",
+          "firstTextMs": 1521,
+          "completeMs": 1941,
+          "promptTokens": 136,
+          "cachedPromptTokens": 109,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "arithmetic",
+          "text": "I have 12 pencils, give away 5, and buy 3. My final pencil count is 12 - 5 + 3 = 10.",
+          "firstTextMs": 1843,
+          "completeMs": 4115,
+          "promptTokens": 65,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "subtraction",
+          "text": "I have 12 pencils, give away 5, and buy 3. My final pencil count is 12 - 5 + 3 = 14.",
+          "firstTextMs": 1805,
+          "completeMs": 4414,
+          "promptTokens": 133,
+          "cachedPromptTokens": 101,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "missing-info",
+          "text": "I have 14 pencils, give away 4, and buy 3. My final pencil count is unknown.",
+          "firstTextMs": 1604,
+          "completeMs": 3181,
+          "promptTokens": 197,
+          "cachedPromptTokens": 169,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "explanation",
+          "text": "A puddle gradually disappears on a sunny day because the sun heats the surface of the puddle, causing the water molecules to evaporate and float away from the puddle's surface.",
+          "firstTextMs": 871,
+          "completeMs": 2996,
+          "promptTokens": 47,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true
+        },
+        {
+          "id": "prediction",
+          "text": "An otherwise identical puddle in the shade usually dries faster than one in the sun.",
+          "firstTextMs": 1339,
+          "completeMs": 2472,
+          "promptTokens": 109,
+          "cachedPromptTokens": 83,
+          "contentCorrect": false
+        },
+        {
+          "id": "grounding",
+          "text": "The puddle in the sun took 20 minutes to dry, while the one in the shade took 45 minutes.",
+          "firstTextMs": 2738,
+          "completeMs": 4981,
+          "promptTokens": 166,
+          "cachedPromptTokens": 126,
+          "contentCorrect": true
+        }
+      ]
+    },
+    {
+      "model": "SmolLM2-360M-Instruct Q8_0",
+      "threads": 8,
+      "ggufBytes": 386405280,
+      "sha256": "c004ac34cce45e03e4452bca472535bc371fcb0d07ae560bba2c57ce4a284b7b",
+      "summary": {
+        "medianFirstTextMs": 1330,
+        "medianFollowupFirstTextMs": 1349,
+        "medianCompleteMs": 2067,
+        "contentCorrectOf12": 9,
+        "exactShortAnswersOf9": 3
+      },
+      "turns": [
+        {
+          "id": "fact",
+          "text": "Paris",
+          "firstTextMs": 883,
+          "completeMs": 897,
+          "promptTokens": 49,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "follow-up",
+          "text": "The River Seine",
+          "firstTextMs": 1358,
+          "completeMs": 1559,
+          "promptTokens": 75,
+          "cachedPromptTokens": 50,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "recall",
+          "text": "France",
+          "firstTextMs": 1343,
+          "completeMs": 1345,
+          "promptTokens": 105,
+          "cachedPromptTokens": 79,
+          "contentCorrect": true,
+          "exactShortAnswer": true
+        },
+        {
+          "id": "extraction",
+          "text": "The Cedar team meets in room 14.",
+          "firstTextMs": 1627,
+          "completeMs": 2246,
+          "promptTokens": 61,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "correction",
+          "text": "The Cedar team meets in room 27.",
+          "firstTextMs": 1442,
+          "completeMs": 2092,
+          "promptTokens": 99,
+          "cachedPromptTokens": 71,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "retained-detail",
+          "text": "The Cedar team meets on Tuesday.",
+          "firstTextMs": 1308,
+          "completeMs": 1768,
+          "promptTokens": 136,
+          "cachedPromptTokens": 109,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "arithmetic",
+          "text": "I have 12 pencils, give away 5, and buy 3. My final pencil count is 12 - 5 + 3 = 10.",
+          "firstTextMs": 1317,
+          "completeMs": 3561,
+          "promptTokens": 65,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "subtraction",
+          "text": "I have 12 pencils, give away 5, and buy 3. My final pencil count is 12 - 5 + 3 = 14.",
+          "firstTextMs": 1355,
+          "completeMs": 3606,
+          "promptTokens": 133,
+          "cachedPromptTokens": 101,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "missing-info",
+          "text": "I have 14 pencils, give away 4, and buy 3. My final pencil count is unknown.",
+          "firstTextMs": 1019,
+          "completeMs": 2231,
+          "promptTokens": 197,
+          "cachedPromptTokens": 169,
+          "contentCorrect": false,
+          "exactShortAnswer": false
+        },
+        {
+          "id": "explanation",
+          "text": "A puddle gradually disappears on a sunny day because the sun heats the surface of the puddle, causing the water molecules to evaporate and float away from the puddle's surface.",
+          "firstTextMs": 536,
+          "completeMs": 2041,
+          "promptTokens": 47,
+          "cachedPromptTokens": 29,
+          "contentCorrect": true
+        },
+        {
+          "id": "prediction",
+          "text": "An otherwise identical puddle in the shade usually dries faster than one in the sun.",
+          "firstTextMs": 916,
+          "completeMs": 1627,
+          "promptTokens": 109,
+          "cachedPromptTokens": 83,
+          "contentCorrect": false
+        },
+        {
+          "id": "grounding",
+          "text": "The puddle in the sun took 20 minutes to dry, while the one in the shade took 45 minutes.",
+          "firstTextMs": 1387,
+          "completeMs": 2845,
+          "promptTokens": 166,
+          "cachedPromptTokens": 126,
+          "contentCorrect": true
+        }
+      ]
+    }
+  ],
+  "cpu": "11th Gen Intel(R) Core(TM) i9-11950H @ 2.60GHz",
+  "chromium": "159.0.8154.6",
+  "additionalIndexedSelectionCheck": {
+    "model": "SmolLM2-360M-Instruct Q8_0",
+    "threads": 8,
+    "temperature": 0,
+    "seed": 42,
+    "system": "Choose the correct answer.",
+    "note": "Separate from the 12 fast-chat prompts. These used the production constrained action selector.",
+    "cases": [
+      {
+        "prompt": "Which color is green grass?",
+        "options": [
+          "red",
+          "green"
+        ],
+        "expected": "green",
+        "selected": "red"
+      },
+      {
+        "prompt": "Which color is green grass?",
+        "options": [
+          "green",
+          "red"
+        ],
+        "expected": "green",
+        "selected": "green"
+      },
+      {
+        "prompt": "Which animal says meow?",
+        "options": [
+          "dog",
+          "cat"
+        ],
+        "expected": "cat",
+        "selected": "dog"
+      }
+    ]
+  }
+}

@@ -11,7 +11,7 @@ export default async function preloadModels(signal: AbortSignal, report: (text: 
     await encoders.rank("Ready", "Ready");
   }).catch(() => undefined);
 
-  // Load SmolLM2-360M-Instruct Q4_0 on pure WASM CPU, then warm the system prompt prefix in the background.
+  // Load SmolLM2-360M-Instruct Q8_0 on pure WASM CPU, then warm the system prompt prefix in the background.
   report("Loading SmolLM2 on CPU…");
   await loadGenerator(signal, report);
   signal.throwIfAborted();

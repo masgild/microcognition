@@ -35,7 +35,7 @@ jobs:
           path: |
             microcognition/frontend/public/smollm2-360m-instruct/
             microcognition/frontend/public/int2-v2/*.mci
-          key: microcognition-smollm2-q4_0-${{ hashFiles('microcognition/scripts/int2/stage.py') }}
+          key: microcognition-smollm2-q8_0-${{ hashFiles('microcognition/scripts/int2/stage.py') }}
 
       - name: Fetch the tested encoder weight files
         if: steps.weights.outputs.cache-hit != 'true'
