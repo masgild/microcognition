@@ -177,10 +177,10 @@ index 4106b26..71bf566 100644
              requiredLimits: {
                  maxTextureDimension2D: want("maxTextureDimension2D"),
                  maxStorageTexturesPerShaderStage: want("maxStorageTexturesPerShaderStage"),
-diff --git a/node_modules/webgllm/dist/handler.js b/node_modules/webgllm/dist/handler.js
-index 559ae8e..45fcb49 100644
---- a/node_modules/webgllm/dist/handler.js
-+++ b/node_modules/webgllm/dist/handler.js
+diff --git a/a/node_modules/webgllm/dist/handler.js b/b/node_modules/webgllm/dist/handler.js
+index 559ae8e..aed8ef8 100644
+--- a/a/node_modules/webgllm/dist/handler.js
++++ b/b/node_modules/webgllm/dist/handler.js
 @@ -15,14 +15,15 @@ import { GpuError } from "./gpu/gl.js";
  import { WebGpu } from "./gpu/webgpu.js";
  import { loadGguf } from "./load-gguf.js";
@@ -268,7 +268,37 @@ index 559ae8e..45fcb49 100644
          post({ type: "progress", model, progress: cached ? 0 : 0.9, cached });
          // Room for it first: the page unloads other runtimes' models past the
          // memory budget. An estimate until it's loaded (then the textures it
-@@ -551,7 +563,7 @@ webgl = false) {
+@@ -466,17 +478,9 @@ webgl = false) {
+             timings.layoutRgba4PrefillMs = engine.layoutChoice.rgba4PrefillMs;
+         if (engine.layoutChoice?.bytesPrefillMs != null)
+             timings.layoutBytesPrefillMs = engine.layoutChoice.bytesPrefillMs;
+-        // Resolve all kernel choices during initial loading, then warm the
+-        // selected variants. No calibration work races with user generations.
+-        if (!note?.calibrated) {
+-            // tune warms its measured variants itself. Warm the final choices
+-            // once, instead of running a second complete startup warm-up.
+-            await engine.tune(() => signal.aborted, { alreadyBusy: true });
+-            if (signal.aborted)
+-                throw new Superseded();
+-            post({ type: "log", text: `startup tuning: ${JSON.stringify(engine.tuneReport)}` });
+-            lap("initialTuning");
+-        }
++        // Defer kernel tuning to idle background time so startup finishes immediately
++        // with the default kernels and switches seamlessly once tuning completes.
++        const needsTuning = !note?.calibrated;
+         await engine.warmUp();
+         lap("warmUp");
+         timings.programs = engine.gpu.compiled.count;
+@@ -501,7 +505,7 @@ webgl = false) {
+             ? {
+                 layout: engine.layoutChoice.layout,
+                 selfCheck: error,
+-                calibrated: true,
++                calibrated: !needsTuning,
+                 pacing: note?.pacing,
+                 head: engine.headChoice ?? undefined,
+                 tuned: { ...engine.tuned },
+@@ -551,7 +555,7 @@ webgl = false) {
              images: new ImageCache(),
              prefixes: new PrefixStore((saved) => engine.freePrefix(saved)),
              // A file is for these weights (their files as stored), these kernels and settings, on this GPU.
@@ -277,7 +307,15 @@ index 559ae8e..45fcb49 100644
                  disk: new PrefixDisk(opfsFolder(model), [
                      code, scope, engine.contextLength,
                      ...weightFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`)
-@@ -570,8 +582,10 @@ webgl = false) {
+@@ -560,6 +564,7 @@ webgl = false) {
+             claimed: engine.gpu.bytes,
+             noteKey,
+             note: measured ?? note,
++            needsTuning,
+             timings
+         };
+     }
+@@ -570,8 +575,10 @@ webgl = false) {
          if (reusedTuning && !signal.aborted && error instanceof GpuError)
              return load(model, signal, contextLength, plain, false, webgl);
          // Whatever WebGPU couldn't do, WebGL 2 may.
@@ -289,7 +327,7 @@ index 559ae8e..45fcb49 100644
          throw error;
      }
  }
-@@ -684,7 +698,7 @@ async function downloadModel(model, id) {
+@@ -684,7 +691,7 @@ async function downloadModel(model, id) {
      // Its "stop" aborts it; a load or another download of the same files goes on (see shared-download.ts).
      const signal = abortFor(id);
      try {
@@ -298,14 +336,89 @@ index 559ae8e..45fcb49 100644
          post({ type: "progress", model, progress: 1, cached });
          post({ type: "downloaded", model, id });
      }
-@@ -1792,6 +1806,7 @@ function receive(data) {
+@@ -1765,6 +1772,47 @@ function resetChat(request) {
+  * so one must finish (or stop) before the next reads its prompt.
+  */
+ let queue = Promise.resolve();
++let pendingWork = 0;
++let tuneTimer = null;
++function scheduleBackgroundTune(loaded, delayMs = 1500) {
++    if (!loaded?.needsTuning || current !== loaded)
++        return;
++    if (tuneTimer !== null)
++        clearTimeout(tuneTimer);
++    tuneTimer = setTimeout(() => {
++        tuneTimer = null;
++        if (!loaded.needsTuning || current !== loaded || pendingWork > 0)
++            return;
++        queue = queue.then(async () => {
++            if (!loaded.needsTuning || current !== loaded || pendingWork > 0 || loaded.engine.gpu.isLost)
++                return;
++            const interrupted = () => pendingWork > 0 || current !== loaded || loaded.engine.gpu.isLost;
++            try {
++                await loaded.engine.tune(interrupted, { alreadyBusy: true });
++                loaded.cached.length = 0;
++                loaded.engine.reset();
++                if (!interrupted()) {
++                    loaded.needsTuning = false;
++                    if (loaded.note) {
++                        loaded.note = { ...loaded.note, calibrated: true, tuned: { ...loaded.engine.tuned }, at: Date.now() };
++                        void writeGpuNote(loaded.noteKey, loaded.note);
++                    }
++                    post({ type: "log", text: `background tuning: ${JSON.stringify(loaded.engine.tuneReport)}` });
++                }
++                else if (current === loaded) {
++                    scheduleBackgroundTune(loaded, 3000);
++                }
++            }
++            catch {
++                try {
++                    loaded.cached.length = 0;
++                    loaded.engine.reset();
++                }
++                catch { /* ignore */ }
++            }
++        });
++    }, delayMs);
++}
+ function receive(data) {
+     if (data.type === "frames") {
+         pacingEngine?.gpu.observeFrames(data.intervalMs, data.expectedMs, data.frames, data.startedAt, data.meanMs);
+@@ -1792,8 +1840,10 @@ function receive(data) {
                      model,
                      loadId,
                      contextLength: loaded.engine.contextLength,
 +                    backend: loaded.engine.gpu.limits.renderer.startsWith("WebGPU ") ? "WebGPU" : "WebGL 2",
                      ...(loaded !== before && { timings: loaded.timings })
                  });
++                scheduleBackgroundTune(loaded, 1500);
              }, (error) => {
+                 if (!(error instanceof Superseded))
+                     post({ type: "load-error", model, loadId, message: errorMessage(error), code: errorCode(error) });
+@@ -1823,6 +1873,11 @@ function receive(data) {
+         });
+     }
+     else if (data.type === "generate" || data.type === "forward") {
++        pendingWork++;
++        if (tuneTimer !== null) {
++            clearTimeout(tuneTimer);
++            tuneTimer = null;
++        }
+         queue = queue
+             .then(() => (data.type === "generate" ? generate(data) : forwardTokens(data)))
+             .catch((error) => {
+@@ -1844,8 +1899,11 @@ function receive(data) {
+             post({ type: "error", id: data.id, message: errorMessage(error), code: lost ? "gpu-context-lost" : errorCode(error) });
+         })
+             .finally(() => {
++            pendingWork = Math.max(0, pendingWork - 1);
+             stopped.delete(data.id);
+             aborts.delete(data.id);
++            if (pendingWork === 0 && current?.needsTuning)
++                scheduleBackgroundTune(current, 3000);
+         });
+     }
+ }
 diff --git a/node_modules/webgllm/dist/load-gguf.js b/node_modules/webgllm/dist/load-gguf.js
 index 0b4cde7..c336a52 100644
 --- a/node_modules/webgllm/dist/load-gguf.js

@@ -32,6 +32,9 @@ OLD_GPU_DIGESTS = (
 GPU_DIGESTS = {
     "qwen.gguf": "bc22185784f4b7e053e3ae11fba4db9e9ecd6919d63525b52bbf4e9678f00e25",
 }
+PRUNED_DIGESTS = {
+    "qwen.gguf": "87e0c7753d991328a883739b837410be9d36dbdfebc76136a9864260b5d0e0e6",
+}
 
 
 def checksum(path):
@@ -55,11 +58,13 @@ def stage(from_source=False):
     for name, digest, remote, original in FILES:
         dest = folder / name
         gpu_digest = GPU_DIGESTS.get(name)
-        accepted = (digest, *OLD_GPU_DIGESTS, gpu_digest) if gpu_digest else (digest,)
+        pruned_digest = PRUNED_DIGESTS.get(name)
+        target_digest = pruned_digest or gpu_digest or digest
+        accepted = tuple(d for d in (digest, *OLD_GPU_DIGESTS, gpu_digest, pruned_digest) if d) if gpu_digest else (digest,)
         actual = None
         if dest.exists():
             actual = checksum(dest)
-            if actual == (gpu_digest or digest):
+            if actual == target_digest:
                 continue
         with TemporaryDirectory(dir=folder) as tmp:
             candidate = Path(tmp) / name
@@ -79,11 +84,16 @@ def stage(from_source=False):
                         download("https://github.com/masgild/microcognition/releases/download/int2-weights-v2/qwen.gguf", candidate, accepted)
                 else:
                     download(f"{PUBLIC}/int2-v2/{name}", candidate, accepted)
-            if gpu_digest and checksum(candidate) != gpu_digest:
+            if gpu_digest and checksum(candidate) not in (gpu_digest, pruned_digest):
                 from repack_gpu_layout import repack_gpu_layout
                 _, _, converted = repack_gpu_layout(candidate, candidate)
                 if converted != gpu_digest:
                     raise ValueError(f"Repacked {name} checksum mismatch")
+            if pruned_digest and checksum(candidate) != pruned_digest:
+                from prune_vocab import prune_gguf_to_existing_tokenizer
+                prune_gguf_to_existing_tokenizer(candidate, folder / "tokenizer.json")
+                if checksum(candidate) != pruned_digest:
+                    raise ValueError(f"Vocab-pruned {name} checksum mismatch")
             candidate.replace(dest)
 
 
