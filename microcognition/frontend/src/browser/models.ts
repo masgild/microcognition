@@ -86,7 +86,7 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
     loadPromise = (async () => {
       const wllama = await getWllama();
       if (!wllama.isModelLoaded()) {
-        const modelUrl = new URL(`int2-v2/qwen.gguf?${assetTag}`, document.baseURI).href;
+        const modelUrl = new URL("int2-v2/qwen.gguf", document.baseURI).href;
         const mobile = isMobileDevice();
         const threads = cpuThreads();
         progress(`Loading Qwen on CPU · ${Math.round(modelBytes / 1e6)} MB`);
