@@ -50,7 +50,7 @@ export type Workspace = {
 };
 
 export function backendAddress(): string {
-  return sessionStorage.getItem("mc-inference-origin") ?? (import.meta.env.VITE_BACKEND_URL || "");
+  return sessionStorage.getItem("mc-inference-origin") ?? "";
 }
 
 export async function goalRequest<T>(path: string, body?: unknown, method?: string): Promise<T> {

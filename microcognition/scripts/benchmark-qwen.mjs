@@ -11,7 +11,7 @@ const ts = require("typescript");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const mode = process.env.BENCH_MODE || "runtime";
 const output = resolve(process.env.BENCH_OUTPUT || `${root}/.cache/qwen-${mode}.json`);
-const model = process.env.MICROCOGNITION_TEST_MODEL || resolve(root,".cache/models/qwen2.5-0.5b-instruct-q4_k_m.gguf");
+const model = process.env.MICROCOGNITION_TEST_MODEL || resolve(root,"microcognition/frontend/public/int2-v2/qwen.gguf");
 if (!existsSync(model)) throw new Error("Set MICROCOGNITION_TEST_MODEL to the existing GGUF.");
 const modules = {};
 const baselineRequests = JSON.parse(readFileSync(resolve(root,"microcognition/benchmarks/baseline-requests.json"),"utf8"));

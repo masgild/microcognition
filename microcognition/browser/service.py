@@ -46,7 +46,7 @@ async def inline(fn, *args, **options):
     return fn(*args)
 
 
-# Starlette sync routes and the native app's to_thread calls run on this worker.
+# Starlette sync routes and to_thread calls run inline on this worker.
 asyncio.to_thread = inline
 anyio.to_thread.run_sync = inline
 
