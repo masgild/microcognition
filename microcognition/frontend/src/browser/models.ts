@@ -3,15 +3,14 @@ import { FAST_CHAT_SYSTEM } from "./fastChat";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
-import { packedProfiles, originalModel, registerPackedModel } from "./modelProfile";
+import { packedProfiles, originalModel, registerChatModels } from "./modelProfile";
 import { packedWeights, packedVersion, preferWebGPU, int2Root } from "./profile";
 
 const model = packedWeights ? packedProfiles[packedVersion].model : originalModel;
 const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), { type: "module" });
-if (packedWeights) {
-  registerPackedModel(int2Root, packedVersion);
-  worker.postMessage({ type: "int2-assets", root: int2Root, version: packedVersion });
-}
+registerChatModels(int2Root, packedVersion);
+const halfHead = new URLSearchParams(location.search).get("int2Math") === "f16";
+worker.postMessage({ type: "int2-assets", root: int2Root, version: packedVersion, halfHead });
 let device = "Browser GPU";
 worker.addEventListener("message", ({ data }) => {
   if (data?.type === "ready" && data.backend) device = data.backend;
@@ -55,7 +54,7 @@ let tokenizer: Promise<Tokenizer> | undefined;
 
 function vocabulary() {
   async function file(name: string) {
-    const url = "https://huggingface.co/Qwen/Qwen3.5-0.8B/resolve/main/" + name;
+    const url = new URL("int2-v2/" + name, document.baseURI).href;
     let r: Response | undefined;
     if (typeof caches !== "undefined") {
       try {
@@ -105,26 +104,13 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
   return device;
 }
 
-let warmup: Promise<void> | undefined;
-let warmupAbort: AbortController | undefined;
-export function warmFastChat(signal: AbortSignal) {
-  return warmup ??= (async () => {
-    const engine = await getEngine();
-    signal.throwIfAborted();
-    const own = new AbortController();
-    warmupAbort = own;
-    const stop = () => own.abort();
-    signal.addEventListener("abort", stop, { once: true });
-    try {
-      await engine.chat.completions.create({
-        model, messages: [{ role: "system", content: FAST_CHAT_SYSTEM }, { role: "user", content: "." }],
-        max_tokens: 1, temperature: 0, reasoning: { effort: "none" },
-      }, { signal: own.signal });
-    } finally {
-      signal.removeEventListener("abort", stop);
-      if (warmupAbort === own) warmupAbort = undefined;
-    }
-  })().catch(() => { warmup = undefined; });
+export async function warmFastChat(signal: AbortSignal) {
+  const engine = await getEngine();
+  signal.throwIfAborted();
+  await engine.chat.completions.create({
+    model, messages: [{ role: "system", content: FAST_CHAT_SYSTEM }, { role: "user", content: "." }],
+    cache_prompt: true, max_tokens: 1, temperature: 0, reasoning: { effort: "none" },
+  }, { signal });
 }
 
 export async function infer(call: ModelCall, signal: AbortSignal) {
@@ -135,7 +121,6 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "rank") return (await import("./encoders")).rank(call.query, call.passage);
   if (call.op === "count") return (await vocabulary()).encode(call.text).ids.length;
 
-  warmupAbort?.abort();
 
   await loadGenerator(signal, text => window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })));
   const engine = await getEngine();

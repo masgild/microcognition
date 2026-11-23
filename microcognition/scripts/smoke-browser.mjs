@@ -27,9 +27,8 @@ const server = createServer(async (req, res) => {
   // Hold the model step at the test server, including browser module preloads.
   if (path.startsWith(prefix + "assets/preloadModels-") && path.endsWith(".js")) {
     res.writeHead(200, {"Content-Type": "text/javascript"});
-    res.end(`export default async function preload(signal, report) {
-      report("Preparing test models");
-      await new Promise(resolve => { window.finishModelLoad = resolve; });
+    res.end(`export default async function preload(signal) {
+      await new Promise(resolve => { window.finishWarmup = resolve; });
     }`);
     return;
   }
@@ -54,23 +53,23 @@ async function checkBrowserWorkspace(browser, url) {
   local.setDefaultTimeout(90000);
   // A fresh Pages visitor has no backend address. Exercise Python and SQLite
   // over the browser transport without downloading the generator weights in CI.
-  await local.addInitScript(() => sessionStorage.setItem("mc-pages-isolation:/microcognition/pages-worker.js", "pending"));
+  await local.addInitScript(() => {
+    localStorage.setItem("mc-qwen-chats", JSON.stringify([{
+      id: "saved", title: "Earlier conversation", messages: [{role: "user", content: "Saved chat before model setup"}],
+    }]));
+  });
   const button = name => local.getByRole("button", {name, exact: true});
-  async function finishLoading() {
-    const alert = local.getByRole("alert");
-    await Promise.race([
-      local.getByRole("status").filter({hasText:"Preparing test models"}).waitFor(),
-      alert.waitFor().then(async () => { throw Error(await alert.innerText()); }),
-    ]);
-    for (const name of tools) assert.equal(await button(name).count(), 0);
-    await local.emulateMedia({reducedMotion:"reduce"});
-    assert.equal(await local.locator(".home-loading-track").evaluate(el => getComputedStyle(el, "::after").animationName), "none");
-    await local.evaluate(() => window.finishModelLoad());
-  }
+  await local.emulateMedia({reducedMotion:"reduce"});
   await local.goto(url);
-  await finishLoading();
+  assert.equal(await local.locator(".home-loading-track").evaluate(el => getComputedStyle(el, "::after").animationName), "none");
+  await local.waitForFunction(() => !!window.finishWarmup);
+  assert.equal(await button("Chat").count(), 0);
+  await local.evaluate(() => window.finishWarmup());
   await button("Chat").click();
   await local.getByText("GPU · on device", {exact: true}).waitFor();
+  await button("Earlier conversation").click();
+  await local.getByText("Saved chat before model setup", {exact: true}).waitFor();
+  await button("Close").click();
   await button("Back").click();
   await button("Help Me Set Goals").click();
   await button("Add goal").click();
@@ -78,11 +77,13 @@ async function checkBrowserWorkspace(browser, url) {
   await button("Save goal").click();
   await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
   await local.reload();
-  await finishLoading();
+  await local.waitForFunction(() => !!window.finishWarmup);
+  assert.equal(await button("Chat").count(), 0);
+  await local.evaluate(() => window.finishWarmup());
   await button("Help Me Set Goals").click();
   await local.getByRole("heading", {name:"Learn French", exact:true}).waitFor();
   assert.equal(await local.evaluate(() => crossOriginIsolated), false);
-  console.log("Chat startup, goal creation and SQLite persistence passed without isolation at the Pages subpath.");
+  console.log("Saved chat access, goal creation and SQLite persistence passed after the chat warm-up gate at the Pages subpath.");
   await local.close();
 }
 

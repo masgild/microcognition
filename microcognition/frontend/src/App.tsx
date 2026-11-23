@@ -1,3 +1,4 @@
+import { chatHistories } from "./browser/chatHistory";
 import { Settings as SettingsIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MODE_LABELS, ModeIcon } from "./controls";
@@ -23,12 +24,13 @@ import { MicroMascot } from "./MicroMascot";
 import { CONVERSATION_ENDED_MESSAGE, isHarmfulRequest } from "./safety";
 import { readChats } from "./storage";
 
-function conversationId() {
+function conversationId(browser: boolean) {
   const key = "mc-local-conversation";
   const saved = localStorage.getItem(key);
   if (saved && /^[a-f0-9-]{36}$/i.test(saved)) return saved;
   const id = crypto.randomUUID();
   localStorage.setItem(key, id);
+  if (browser) chatHistories.set(id, []);
   return id;
 }
 
@@ -104,7 +106,7 @@ export default function App() {
 function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
   mode: Mode; hidden: boolean; onBack: () => void; endpoint: string; onConnect: (address: string) => void;
 }) {
-  const [id] = useState(conversationId);
+  const [id] = useState(() => conversationId(!endpoint));
   const [legacyChats] = useState(() => readChats().chats);
   const dialog = useRef<HTMLDialogElement>(null);
   const endedDialog = useRef<HTMLDialogElement>(null);
@@ -145,6 +147,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
       return null;
     }
   }, [endpoint]);
+  const freshBrowserChat = useRef(!endpoint && chatHistories.get(id)?.length === 0);
   const [meta, setMeta] = useState<Metadata | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [drafts, setDrafts] = useState<Partial<Record<Mode, string>>>({});
@@ -168,6 +171,8 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
+    if (endpoint) freshBrowserChat.current = false;
+    const skipHistory = !endpoint && freshBrowserChat.current;
     setMeta(null);
     setError("");
     (async () => {
@@ -178,12 +183,12 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
             : "Connect your MicroCognition inference service in Settings to begin.",
         );
       const metadata = await provider.status();
-      const dialogue = await provider.history(id);
+      const dialogue = skipHistory ? undefined : await provider.history(id);
       if (live) {
         setMeta(metadata);
-        setHistory(dialogue.history);
+        if (dialogue) setHistory(dialogue.history);
         setSettings(metadata.defaults);
-        setConversationEnded(dialogue.status === "conversation_ended");
+        if (dialogue) setConversationEnded(dialogue.status === "conversation_ended");
       }
     })().catch((err) => {
       if (live) setError(String(err.message));
@@ -224,15 +229,16 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
     }
   }
 
+  const chatReady = !!meta || (!endpoint && freshBrowserChat.current && mode === "chat");
   async function send(
     input = text,
     form?: FormOptions,
     options?: { regenerate?: boolean; variation?: number },
   ) {
-    if (!provider || !input.trim() || !meta || controller.current || conversationEnded) return;
+    if (!provider || !input.trim() || !chatReady || controller.current || conversationEnded) return;
     const trimmed = input.trim();
     let effectiveSettings = settings;
-    if (mode === "email") {
+    if (mode === "email" && meta) {
       const budgetKeys = [
         "max_iterations",
         "max_interpretations",
@@ -549,7 +555,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
               {busy ? (
                 <button key="stop" type="button" onClick={(event) => { event.preventDefault(); controller.current?.abort(); }}>Stop</button>
               ) : (
-                <button key="send" type="submit" disabled={!meta || !text.trim() || conversationEnded}>Send</button>
+                <button key="send" type="submit" disabled={!chatReady || !text.trim() || conversationEnded}>Send</button>
               )}
             </form>
           </section>

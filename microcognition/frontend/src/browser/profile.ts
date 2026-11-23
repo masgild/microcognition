@@ -21,4 +21,4 @@ async function preferOriginal() {
   }
 }
 
-export const packedWeights = weights !== "original" && !((!weights || weights === "auto") && await preferOriginal());
+export const packedWeights = weights !== "original" && !(((!weights && import.meta.env.MODE !== "ffn3072") || weights === "auto") && await preferOriginal());

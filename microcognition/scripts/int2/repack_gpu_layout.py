@@ -10,14 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from pack import gguf_entries, string
-
-SKIP_SUFFIXES = (
-    ".attn_q.weight",
-    ".attn_k.weight",
-    ".ssm_in.weight",
-)
-
+from pack import gguf_entries, gpu_projection, string
 
 def repack_gpu_layout(src: Path, dest: Path) -> tuple[int, int, str]:
     converted = 0
@@ -82,14 +75,7 @@ def repack_gpu_layout(src: Path, dest: Path) -> tuple[int, int, str]:
             for d in t_dims:
                 size *= d
             byte_len = tables * 16 + ((size + group - 1) // group) * (1 + group // 4)
-            eligible = (
-                not already_gpu
-                and group == 4
-                and len(t_dims) == 2
-                and t_dims[0] % 8 == 0
-                and t_dims[1] % 4 == 0
-                and not name.endswith(SKIP_SUFFIXES)
-            )
+            eligible = not already_gpu and gpu_projection(name, t_dims, group)
             if eligible or already_gpu:
                 new_layout[name] = [t_dims, group, tables, "gpu"]
                 if eligible:

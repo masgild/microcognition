@@ -14,4 +14,6 @@ https://huggingface.co/cross-encoder/ms-marco-TinyBERT-L2-v2/tree/81d1926f67cb8e
 Apache License 2.0, see Apache-2.0.txt
 
 MicroCognition converted these pretrained tensors to a groupwise two-bit
-codebook format and pruned values near zero. Tokenizers come from upstream.
+codebook format and pruned values near zero. The experimental INT2-v2 build also removes 512
+feed-forward channels per layer from Qwen before quantization. Tokenizers
+come from upstream.

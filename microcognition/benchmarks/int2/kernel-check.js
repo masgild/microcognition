@@ -2,7 +2,7 @@
 import {GL, Gpu} from "../../frontend/node_modules/webgllm/dist/gpu/gl.js";
 import {WebGpu} from "../../frontend/node_modules/webgllm/dist/gpu/webgpu.js";
 import {COPY, HEADER, PAIR_TO_F32} from "../../frontend/node_modules/webgllm/dist/gpu/kernels.js";
-import {allocate, loadMatrix, upload} from "../../frontend/int2/qwen-weights.js";
+import {allocate, loadMatrix, setHalfHeadEnabled, upload} from "../../frontend/int2/qwen-weights.js";
 import {draw} from "../../frontend/int2/qwen-kernels.js";
 
 export async function verify(backend) {
@@ -22,7 +22,7 @@ async function checkGroup(backend, groupSize) {
     const bytes = new Map(), expected = [];
     const parts = [{name: "a", rows: 4, perm: [2, 0, 3, 1]}, {name: "b", rows: 8}];
     for (const [partIndex, part] of parts.entries()) {
-      const centers = Array.from({length: 4 * tables}, (_, i) => ((i % 7) - 3) * (partIndex + 1));
+      const centers = Array.from({length: 4 * tables}, (_, i) => ((i % 7) - 3) * (partIndex + 1) / 32);
       const raw = new Uint8Array(tables * 16 + part.rows * K / groupSize * (1 + groupSize / 4));
       // The uploaded f32 values round back to the oracle centers in binary16.
       new Float32Array(raw.buffer, 0, tables * 4).set(centers.map(v => v * (1 + 2 ** -14)));
@@ -60,7 +60,9 @@ async function checkGroup(backend, groupSize) {
     }
     const m = await loadMatrix(K, parts, name => ({dims: [K, parts.find(p => p.name === name).rows], int2:{tables, group:groupSize, gpuReady: groupSize === 4 && name === "b"}}),
       {take: name => bytes.get(name), release() {}});
+    setHalfHeadEnabled(true);
     const w = allocate(gpu, GL, m, N);
+    setHalfHeadEnabled(false);
     upload(gpu, GL, w, m, 0);
     const layer = allocate(gpu, GL, m, N, true);
     upload(gpu, GL, layer, m, 0);
@@ -72,14 +74,33 @@ async function checkGroup(backend, groupSize) {
     });
     const a = gpu.texture(GL.RGBA32UI, K/8, rows, {format: GL.RGBA_INTEGER, type: GL.UNSIGNED_INT, pixels: input});
     const engine = {gpu, logitRows: 2, slicing: new Map(), glColumnBands: () => ({})};
+    // Mirror the residual add's padded layout. Row zero is unused so a head
+    // reading a nonzero source row must still write to output row zero.
+    const rmsColumns = 64, rmsOffset = K / 4, actOffset = rmsOffset + rmsColumns;
+    const pitch = actOffset + K / 8;
+    const scaled = new Uint32Array((rows + 1) * pitch * 4);
+    const residual = new Float32Array(scaled.length);
+    const factor = row => row % 2 + 1;
+    for (let row = 0; row < rows; row++) {
+      const base = (row + 1) * pitch;
+      scaled.set(input.subarray(row * K / 2, (row + 1) * K / 2), (base + actOffset) * 4);
+      const sums = ((32 / factor(row)) ** 2 - 1) * K;
+      residual[(base + rmsOffset) * 4] = sums / 2;
+      residual[(base + rmsOffset + 1) * 4] = sums / 2;
+    }
+    const h = gpu.texture(GL.RGBA32F, pitch, rows + 1, {format: GL.RGBA, type: GL.FLOAT, pixels: residual});
+    const prescaled = gpu.texture(GL.RGBA32UI, pitch, rows + 1, {format: GL.RGBA_INTEGER, type: GL.UNSIGNED_INT, pixels: scaled});
+    Object.assign(engine, { config: {normEps: 1}, parts: 2, scaledOf: () => prescaled, sumsInOne: () => false });
     const errors = {};
-    for (const mode of ["split","head","pair"]) {
+    for (const variant of ["split","head","pair","split-folded","head-folded"]) {
+      const [mode, folded] = variant.split("-");
       const width = mode === "head" ? 2 : N/4;
       const slices = mode === "split" ? 2 : 1;
       const height = mode === "pair" ? Math.ceil(rows / 2) : rows * (mode === "head" ? 2 : slices);
       const format = mode === "pair" ? GL.RGBA32UI : mode === "split" ? GL.RGBA16F : GL.RGBA32F;
       let out = gpu.texture(format, width, height);
-      await draw(engine, HEADER, mode, mode === "head" ? w : layer, a, out, rows, 0, slices);
+      await draw(engine, HEADER, mode, mode === "head" ? w : layer, folded ? h : a, out, rows, 0, slices,
+        folded ? { row0: 1, rmsColumns } : undefined);
       if (mode === "pair") {
         const floats = gpu.texture(GL.RGBA32F, width, rows);
         gpu.run({program:gpu.program(PAIR_TO_F32), inputs:{uX:out}, output:floats});
@@ -98,10 +119,10 @@ async function checkGroup(backend, groupSize) {
           sum += data[row * stride + split * width * 4 + n];
         }
         const cpu = expected[n].reduce((acc,x,k) => acc + x * activation(row,k), 0);
-        max = Math.max(max, Math.abs(cpu - sum));
+        max = Math.max(max, Math.abs(cpu * (folded ? factor(row) : 1) - sum));
       }
-      if (max !== 0) throw Error(mode + " projection disagrees with CPU by " + max);
-      errors[mode] = max;
+      if (max !== 0) throw Error(variant + " projection disagrees with CPU by " + max);
+      errors[variant] = max;
     }
     return errors;
   } finally { gpu.dispose(); }

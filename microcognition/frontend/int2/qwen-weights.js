@@ -1,5 +1,10 @@
 import { describe, palette, permutationCodes, readWord } from "./format.js";
 
+let halfHeadEnabled = false;
+export function setHalfHeadEnabled(enabled) {
+  halfHeadEnabled = enabled;
+}
+
 export function readLayout(header) {
   const json = header.metadata.get("microcognition.int2.v1");
   if (json === undefined) return false;
@@ -39,8 +44,19 @@ function matrix(K, parts) {
     const tables = centers.length / 4;
     scales.set(centers, base * 4);
     if (group === 4 && gpuReady) {
-      if (perm) throw Error("GPU-ready projection cannot have a row permutation");
-      new Uint8Array(quants.buffer, row0 * stride * 4, rows * stride * 4).set(bytes);
+      const dest = new Uint8Array(quants.buffer, row0 * stride * 4, rows * stride * 4);
+      if (!perm) dest.set(bytes);
+      else {
+        // Qwen Q and gate rows form contiguous whole heads in alternating order.
+        for (let r = 0; r < rows;) {
+          const src = perm[r];
+          let end = r + 1;
+          while (end < rows && perm[end] === src + end - r) end++;
+          if ((src | r | (end - r)) & 3) throw Error("Unaligned GPU-ready row permutation");
+          dest.set(bytes.subarray(src * stride * 4, (src + end - r) * stride * 4), r * stride * 4);
+          r = end;
+        }
+      }
     } else if (group === 4) {
       const aligned = (bytes.byteOffset & 1) === 0;
       const words16 = aligned ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >>> 1) : null;
@@ -155,7 +171,9 @@ export function allocate(gpu, gl, m, N, layer = false) {
     ? gpu.storage(m.scales.length * 2, m.tableWidth, paletteRows)
     : gpu.texture(gl.RGBA16F, m.tableWidth, paletteRows, { format: gl.RGBA, type: gl.FLOAT, pixels: m.scales });
   if (buffered) gpu.device.queue.writeBuffer(scales.tex, 0, new Float16Array(m.scales));
-  return { buffered, N, K: m.K, bits: 2, group: m.group, bounds: m.bounds, groups: N / 4, blocks: m.K / 32, quants, scales };
+  // Four half products can sum to at most 65504 even for maximal h2 inputs.
+  const halfDot = halfHeadEnabled && !layer && !!gpu.device?.features.has("shader-f16") && m.scales.every(x => Math.abs(x) <= 0.25);
+  return { buffered, halfDot, N, K: m.K, bits: 2, group: m.group, bounds: m.bounds, groups: N / 4, blocks: m.K / 32, quants, scales };
 }
 
 export function upload(gpu, gl, w, m, row0) {

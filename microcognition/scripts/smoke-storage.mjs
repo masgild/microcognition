@@ -3,9 +3,17 @@ import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const {chromium, firefox} = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
 
-const [url, mode = "low"] = process.argv.slice(2);
+const [address, mode = "low"] = process.argv.slice(2);
+const target = address && new URL(address);
+if (target) target.searchParams.set("weights", "int2-v2");
+const url = target?.href;
 if (!url || !["low", "during-download", "firefox-write", "normal"].includes(mode))
   throw Error("Usage: smoke-storage.mjs APP_URL [low|during-download|firefox-write|normal]");
+const modelFile = await fetch(new URL("int2-v2/qwen.gguf", url), {method: "HEAD"});
+assert.ok(modelFile.ok);
+const fileBytes = Number(modelFile.headers.get("content-length"));
+const weightPath = fileBytes === 375198000 ? "qwen.gguf?ffn=3072-533bf473" : "qwen.gguf";
+const weightKey = weightPath.replace(/[^\w.@-]+/g, "_");
 const useFirefox = mode === "firefox-write";
 const context = useFirefox ? await firefox.launchPersistentContext("", {
   headless:false, serviceWorkers:"block", firefoxUserPrefs: {
@@ -23,7 +31,7 @@ try {
   const quota = 96 * 1024 ** 2;
   const limit = () => cdp.send("Storage.overrideQuotaForOrigin", {origin, quotaSize: quota});
   let weightRequests = 0;
-  await context.route("**/int2-v2/qwen.gguf", async route => {
+  await context.route(url => url.pathname.endsWith("/int2-v2/qwen.gguf"), async route => {
     weightRequests++;
     if (mode === "during-download" && weightRequests === 1) await limit();
     await route.continue();
@@ -31,17 +39,17 @@ try {
   if (useFirefox) {
     // Inject the write failure inside the real model worker. All network, OPFS reads,
     // GPU inference and workspace persistence still run in Firefox.
-    await context.addInitScript(() => {
+    await context.addInitScript(key => {
       const NativeWorker = window.Worker;
       window.Worker = class extends NativeWorker {
         constructor(url, options) {
           if (!/generator\.worker-[^/]+\.js$/.test(String(url))) { super(url, options); return; }
-          const inject = () => {
+          const inject = name => {
             const modelHandles = new WeakSet();
             const open = FileSystemFileHandle.prototype.createSyncAccessHandle;
             FileSystemFileHandle.prototype.createSyncAccessHandle = async function (...args) {
               const access = await open.apply(this, args);
-              if (this.name.endsWith("qwen.gguf")) modelHandles.add(access);
+              if (this.name.endsWith(name)) modelHandles.add(access);
               return access;
             };
             const write = FileSystemSyncAccessHandle.prototype.write;
@@ -51,27 +59,27 @@ try {
               return write.call(this, data, options);
             };
           };
-          const script = "import " + JSON.stringify(new URL(url, location.href).href) + ";(" + inject + ")();";
+          const script = "import " + JSON.stringify(new URL(url, location.href).href) + ";(" + inject + ")(" + JSON.stringify(key) + ");";
           super(URL.createObjectURL(new Blob([script], {type:"text/javascript"})), options);
         }
       };
-    });
+    }, weightKey);
   }
   if (mode === "low") {
     await limit();
     await page.goto(new URL("favicon.svg", url).href);
-    // Reopen a site with an unfinished checkpoint from the previous release.
-    await page.evaluate(async appUrl => {
+    // Reopen a site with an unfinished checkpoint for this model URL.
+    await page.evaluate(async ({appUrl, path}) => {
       const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("webgl-models", {create:true});
       const repo = new URL("int2-v2", appUrl).href;
-      const key = (repo + "@main/qwen.gguf").replace(/[^\w.@-]+/g, "_");
+      const key = (repo + "@main/" + path).replace(/[^\w.@-]+/g, "_");
       const partial = await (await dir.getFileHandle(key, {create:true})).createWritable();
       await partial.truncate(32 * 1024 ** 2);
       await partial.close();
       const etag = await (await dir.getFileHandle(key + ".etag", {create:true})).createWritable();
       await etag.write('"old-version"');
       await etag.close();
-    }, url);
+    }, {appUrl: url, path: weightPath});
   }
   const encodersRequested = new Set();
   page.on("request", request => {
@@ -97,16 +105,16 @@ try {
   const {usage, quota: actualQuota} = useFirefox ? await page.evaluate(() => navigator.storage.estimate()) :
     await cdp.send("Storage.getUsageAndQuota", {origin});
   if (!useFirefox && mode !== "normal") assert.equal(actualQuota, quota);
-  const files = await page.evaluate(async () => {
+  const files = await page.evaluate(async key => {
     const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("webgl-models");
     const entries = [];
     for await (const [name, h] of folder.entries())
-      if (name.includes("qwen.gguf")) entries.push([name, (await h.getFile()).size]);
+      if (name.includes(key)) entries.push([name, (await h.getFile()).size]);
     return entries;
-  });
-  assert.ok(files.some(([name]) => name.endsWith("qwen.gguf")));
+  }, weightKey);
+  assert.ok(files.some(([name]) => name.endsWith(weightKey)));
   if (mode === "normal") {
-    assert.ok(files.some(([name, size]) => name.endsWith("qwen.gguf") && size === 394070704));
+    assert.ok(files.some(([name, size]) => name.endsWith(weightKey) && size === fileBytes));
     assert.ok(files.some(([name]) => name.endsWith(".done")));
   } else assert.ok(files.every(([name, bytes]) => !name.endsWith(".done") && bytes < 1024), JSON.stringify(files));
   const requestsBeforeReload = weightRequests;

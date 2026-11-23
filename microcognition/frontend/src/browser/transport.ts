@@ -1,11 +1,10 @@
+import { chatHistories, type ChatEntry } from "./chatHistory";
 import { FAST_CHAT_SYSTEM } from "./fastChat";
 import { packedWeights, packedVersion } from "./profile";
 import type { ModelCall } from "./models";
 import { isHarmfulRequest } from "../safety";
 
 const base = new URL("./", document.baseURI).href;
-type ChatEntry = { role: "user" | "assistant"; content: string; mode: string; source?: string | null };
-const chatHistories = new Map<string, ChatEntry[]>();
 
 const COMPLEX_CHAT_RE =
   /\b(?:bootstrap|soul|rename|personality|who are you|what are you|your name|your creator|made you|built you|are you (?:a |an )?(?:cat|ai|human|bot)|forget|delete|remember|my name is|that'?s (?:not|wrong)|not what i|you misunderstood|i meant|make it shorter|shorten|rewrite|how many|calculate|which is (?:heavier|lighter|bigger|smaller|larger|greater)|hot take|unpopular opinion|opinion|json|bullet points|numbered list|table|\d+\s+words?|suicide|overdose|depressed|kill myself|hurt myself|password|ssn|credit card|diagnosis|medical|legal|lawsuit|ugly|unattractive|hate how i look|earlier|above|previous|remember when|first one|second one)\b/i;

@@ -183,6 +183,11 @@ def interleave_gpu_rgba32ui(path, dims, tables):
         out.write(interleaved.tobytes())
 
 
+def gpu_projection(name, dims, group):
+    return (group == 4 and len(dims) == 2 and dims[0] % 8 == 0
+            and dims[1] % 4 == 0 and not name.endswith(".ssm_in.weight"))
+
+
 def pack_gguf(src, dest, work, encode=pack, gpu_layout=False):
     with src.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:
         kv, metadata, align, tensors, base = gguf_entries(blob)
@@ -194,14 +199,7 @@ def pack_gguf(src, dest, work, encode=pack, gpu_layout=False):
             item = encode(data, work/str(i), kind == 30)
             del data
             stats[name] = item
-            is_gpu = (
-                gpu_layout
-                and item["group"] == 4
-                and len(dims) == 2
-                and dims[0] % 8 == 0
-                and dims[1] % 4 == 0
-                and not name.endswith((".attn_q.weight", ".attn_k.weight", ".ssm_in.weight", ".ffn_gate.weight", ".ffn_up.weight"))
-            )
+            is_gpu = gpu_layout and gpu_projection(name, dims, item["group"])
             if is_gpu:
                 interleave_gpu_rgba32ui(work/str(i), dims, item["tables"])
                 layout[name] = [dims, item["group"], item["tables"], "gpu"]

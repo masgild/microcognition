@@ -3,7 +3,6 @@ import argparse
 import json
 import math
 import mmap
-import shutil
 import struct
 import sys
 from itertools import permutations
@@ -41,30 +40,36 @@ def chunks(blob, offset, size, group, tables, gpu_stride=None):
 
 
 def decode_gguf(original, packed, output):
-    with output.open("xb") as target, original.open("rb") as source:
-        shutil.copyfileobj(source, target)
-    with packed.open("rb") as pf, output.open("r+b") as of, mmap.mmap(pf.fileno(), 0, access=mmap.ACCESS_READ) as p, mmap.mmap(of.fileno(), 0) as o:
-        _, _, _, original_entries, base = gguf_entries(o)
-        _, meta, _, entries, start = gguf_entries(p)
+    with original.open("rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as o, packed.open("rb") as pf, mmap.mmap(pf.fileno(), 0, access=mmap.ACCESS_READ) as p:
+        _, _, _, original_entries, _ = gguf_entries(o)
+        kv, meta, align, entries, start = gguf_entries(p)
         key = string("microcognition.int2.v1") + struct.pack("<I", 8)
-        hdr = meta.index(key) + len(key)
+        field = meta.index(key)
+        hdr = field + len(key)
         length = struct.unpack_from("<Q", meta, hdr)[0]
         layout = json.loads(meta[hdr+8:hdr+8+length])
+        metadata = meta[:field] + meta[hdr+8+length:]
+        directory, plan, offset = bytearray(), [], 0
         for src, entry in zip(original_entries, entries, strict=True):
-            name, dims, kind, off = src
+            name, dims, kind, _ = src
             shape, group, tables, *order = layout[name]
-            gpu_stride = shape[0] // 8 if order == ["gpu"] else None
-            if name != entry[0] or shape != dims:
+            if name != entry[0] or len(shape) != len(dims) or any(a > b for a, b in zip(shape, dims)):
                 raise ValueError("Incompatible reference tensor " + name)
-            dest = np.frombuffer(o, {0:"<f4", 1:"<f2", 30:"<u2"}[kind], math.prod(dims), base+off)
-            i = 0
-            for values in chunks(p, start+entry[3], len(dest), group, tables, gpu_stride):
-                if kind == 30:
-                    bits = values.view(np.uint32)
-                    values = (bits + 32767 + ((bits >> 16) & 1)) >> 16
-                dest[i:i+len(values)] = values
-                i += len(values)
-            del dest
+            dtype = np.dtype({0:"<f4", 1:"<f2", 30:"<u2"}[kind])
+            directory.extend(string(name) + struct.pack("<I", len(shape)))
+            directory.extend(struct.pack("<" + "Q" * len(shape), *shape) + struct.pack("<IQ", kind, offset))
+            size = math.prod(shape)
+            plan.append((start + entry[3], size, group, tables, shape[0] // 8 if order == ["gpu"] else None, kind, dtype))
+            offset += (size * dtype.itemsize + align - 1) // align * align
+        with output.open("xb") as out:
+            out.write(b"GGUF" + struct.pack("<IQQ", 3, len(entries), kv - 1) + metadata + directory)
+            for pos, size, group, tables, stride, kind, dtype in plan:
+                out.write(bytes(-out.tell() % align))
+                for values in chunks(p, pos, size, group, tables, stride):
+                    if kind == 30:
+                        bits = values.view(np.uint32)
+                        values = (bits + 32767 + ((bits >> 16) & 1)) >> 16
+                    out.write(values.astype(dtype, copy=False).tobytes())
 
 
 if __name__ == "__main__":
