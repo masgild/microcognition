@@ -21,7 +21,6 @@ export function ModelGate({ endpoint, active, onConnect, children }: {
         const { prepareIsolation } = await import("./browser/isolation");
         if (await prepareIsolation()) return; // The isolated page resumes startup after reload.
         signal.throwIfAborted();
-        void localProvider("").status().catch(() => { /* Workspace tools retry on demand. */ });
         const { default: preload } = await import("./browser/preloadModels");
         await preload(signal, text => { if (!signal.aborted) setStatus(text); });
         if (!signal.aborted && localStorage.getItem("mc-browser-reminders") === "true")

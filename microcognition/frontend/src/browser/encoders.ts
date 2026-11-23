@@ -1,7 +1,8 @@
 import { Tokenizer } from "@huggingface/tokenizers";
 
 import { encoderTensors, decodeVector, palette, readWord } from "@microcognition/int2/format.js";
-import { preferWebGPU, int2Root } from "./profile";
+import { detectGpu } from "./gpu";
+import { int2Root } from "./profile";
 
 type CpuPotion = {
   tokenizer: Tokenizer;
@@ -14,19 +15,8 @@ type CpuTinyBert = {
   weights: Record<string, Float32Array>;
 };
 
-let setup: Promise<string> | undefined;
-export function encoderDevice() {
-  return setup ??= detectDevice().catch(error => { setup = undefined; throw error; });
-}
-async function detectDevice() {
-  if (preferWebGPU && typeof navigator !== "undefined" && navigator.gpu) {
-    try {
-      const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-      const fallback = (adapter as (GPUAdapter & { isFallbackAdapter?: boolean }) | null)?.isFallbackAdapter === true;
-      if (adapter && !fallback) return "WebGPU";
-    } catch { /* Fall back to WebGL 2 reporting. */ }
-  }
-  return "WebGL 2";
+export async function encoderDevice() {
+  return (await detectGpu()).backend;
 }
 
 let potionPromise: Promise<CpuPotion> | undefined;

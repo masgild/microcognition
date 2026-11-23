@@ -4,7 +4,8 @@ import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
 
 import { chatModel, chatModelBytes, registerChatModels } from "./modelProfile";
-import { preferWebGPU, int2Root } from "./profile";
+import { detectGpu } from "./gpu";
+import { int2Root } from "./profile";
 
 const model = chatModel;
 const worker = new Worker(new URL("./generator.worker.ts", import.meta.url), { type: "module" });
@@ -18,37 +19,17 @@ worker.addEventListener("message", ({ data }) => {
 let enginePromise: Promise<WebGLLM> | undefined;
 async function getEngine(): Promise<WebGLLM> {
   return enginePromise ??= (async () => {
-    let useWebGPU = preferWebGPU;
-    let contextLength = 4096;
-    if (useWebGPU && typeof navigator !== "undefined" && navigator.gpu) {
-      try {
-        type Adapter = GPUAdapter & { info?: { isFallbackAdapter?: boolean }; isFallbackAdapter?: boolean };
-        const adapter: Adapter | null = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-        const fallback = adapter?.info?.isFallbackAdapter === true || adapter?.isFallbackAdapter === true;
-        if (!adapter || fallback) {
-          useWebGPU = false;
-        } else {
-          const limits = adapter.limits;
-          if (limits.maxBufferSize < 512 * 1024 * 1024 || limits.maxComputeWorkgroupStorageSize < 32768) {
-            contextLength = 2048;
-          }
-        }
-      } catch {
-        useWebGPU = false;
-      }
-    } else {
-      useWebGPU = false;
-    }
-    if (!useWebGPU && typeof OffscreenCanvas !== "undefined") {
-      try {
-        const gl = new OffscreenCanvas(1, 1).getContext("webgl2");
-        if (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE) <= 8192) {
-          contextLength = 2048;
-        }
-      } catch { /* Keep default context length. */ }
-    }
-    return new WebGLLM({ worker, webgpu: useWebGPU ? "auto" : false, contextLength });
-  })();
+    const gpu = await detectGpu();
+    device = gpu.backend;
+    return new WebGLLM({
+      worker,
+      webgpu: gpu.useWebGPU ? "auto" : false,
+      contextLength: gpu.contextLength,
+    });
+  })().catch(error => {
+    enginePromise = undefined;
+    throw error;
+  });
 }
 let tokenizer: Promise<Tokenizer> | undefined;
 
