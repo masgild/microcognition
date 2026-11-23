@@ -13,7 +13,6 @@ from backend.components.chat_knowledge import (
     appearance_disclosure, assistant_background, background_topic, is_bare_correction, preference_background,
 )
 from backend.components.chat_soul import identity_question
-from backend.components.email_scheduler import EmailResourceScheduler
 from backend.components.compactor import compact_chat_context
 from backend.components.evaluator import (
     Evaluator,
@@ -30,7 +29,6 @@ from backend.components.safety import (
     is_harmful_request,
 )
 from backend.models.runtime import InferenceStopped, ROOT
-from backend.references import ReferenceIndex
 from backend.schemas.messages import Action
 
 POLICIES = yaml.safe_load((ROOT / "configs/modes.yaml").read_text())
@@ -44,19 +42,10 @@ class Orchestrator:
         self.interpreter = Interpreter(runtime) if runtime.potion is not None else None
         self.evaluator = Evaluator(runtime)
         self.generator = Generator(runtime)
-        self.references = ReferenceIndex()
-        self.email_scheduler = EmailResourceScheduler(
-            runtime, self.evaluator, self.generator, memory
-        )
         self.chat_scheduler = ChatResourceScheduler(
             runtime, self.evaluator, self.generator, memory
         )
         self.pool = ThreadPoolExecutor(max_workers=1)
-
-    def discuss_goals(self, owner, request, operation_id=None):
-        from backend.goals.assistance import discuss
-
-        return discuss(self, owner, request, operation_id)
 
     def close(self):
         self.pool.shutdown()
@@ -351,13 +340,7 @@ class Orchestrator:
                     else ""
                 )
                 objective += f"{topic_hint} Offer a different perspective from your previous answer. User feedback: {text}"
-            reference = self.references.find(text) if mode == "analyze" and not request.form else None
-            if reference:
-                event("Orchestrator", "Local reference retrieved", reference)
-                objective += (
-                    "\nAnswer using this published source. Preserve its explanation and omit unsupported details.\n"
-                    + reference["text"]
-                )
+            reference = None
             state.generation_objective = objective
             action("UPDATE_OBJECTIVE")
             fast = (
@@ -461,36 +444,7 @@ class Orchestrator:
 
             email_workflow = None
             chat_workflow = None
-            if mode == "email" and variant != "direct" and not state.pending_clarification:
-                action("START_GENERATION")
-                email_res = self.email_scheduler.run_email_turn(
-                    request,
-                    state,
-                    previous,
-                    policy,
-                    settings,
-                    deadline,
-                    cancel,
-                    is_correction=(act == "correction"),
-                )
-                counts["generations"] = email_res["ledger"]["metrics"]["model_calls"]
-                candidate = email_res.get("generation")
-                email_workflow = {
-                    "execution_path": email_res["ledger"]["execution_path"],
-                    "ledger_snapshot": email_res.get("ledger_snapshot"),
-                    "quality": email_res.get("quality"),
-                    "draft_id": (email_res.get("draft") or {}).get("draft_id"),
-                    "plan": email_res.get("plan"),
-                }
-                event("EmailScheduler", "Email workflow completed", email_workflow)
-                if email_res["status"] == "accepted" and email_res.get("response"):
-                    action("ACCEPT_RESPONSE")
-                    commit_answer(email_res["response"])
-                elif email_res["status"] in ("cancelled", "budget_exhausted"):
-                    state.status = email_res["status"]
-                else:
-                    state.status = email_res["status"]
-            elif mode == "chat" and (variant != "direct" or identity_answer) and not state.pending_clarification:
+            if mode == "chat" and (variant != "direct" or identity_answer) and not state.pending_clarification:
                 action("START_GENERATION")
                 chat_res = self.chat_scheduler.run_chat_turn(
                     chat_request,

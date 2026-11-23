@@ -11,7 +11,6 @@ OUT = ROOT / "frontend/public/browser"
 CACHE = ROOT.parent / ".cache/pages-assets"
 PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.29.3/full/"
 PACKAGES = ["fastapi", "sqlite3", "numpy", "pyyaml", "tzdata", "ssl", "httpx", "httpcore", "certifi"]
-PDF = "https://files.pythonhosted.org/packages/fe/dd/8f03e0a5788a5d1feb4550617c3e6db5e9099eaee248a3e482ddaeacbbb0/pypdf-6.13.1-py3-none-any.whl"
 
 
 def asset(url, name, digest=None):
@@ -47,11 +46,10 @@ def main():
     for name in sorted(names):
         item = packages[name]
         jobs.append((PYODIDE + item["file_name"], item["file_name"], item["sha256"]))
-    jobs.append((PDF, "pypdf.whl", "e555e4ce3f561ef069307622f1374136ba964ca6ca24f24158701decaf83ed9b"))
     with ThreadPoolExecutor(max_workers=6) as pool:
         list(pool.map(lambda args: asset(*args), jobs))
     with ZipFile(OUT / "app.zip", "w", compression=ZIP_DEFLATED) as archive:
-        for pattern in ("backend/**/*.py", "configs/*", "references/*.json", "browser/*.py"):
+        for pattern in ("backend/**/*.py", "configs/*", "browser/*.py"):
             for path in sorted(ROOT.glob(pattern)):
                 if path.is_file():
                     entry = ZipInfo(path.relative_to(ROOT).as_posix())

@@ -11,11 +11,9 @@ from js import model_call, request_cancelled
 from pyodide.ffi import run_sync
 
 from backend.models.runtime import InferenceStopped, MODEL_CONFIG
-from backend.goals.reminders import tick
 
 gpu_policy = "WASM CPU"
 from backend import main
-from backend.components import tool_registry
 
 
 class InlineExecutor:
@@ -91,14 +89,8 @@ class BrowserRuntime:
         return result
 
 
-def check_python(code, timeout):
-    return model("checkPython", text=code, timeout_ms=int(timeout * 1000))
-
-
-tool_registry.browser_python_check = check_python
 runtime = BrowserRuntime()
 main.app.state.lock = asyncio.Lock()
-main.app.state.goal_bot = None
 main.app.state.memory = main.Memory("/workspace.sqlite")
 
 
@@ -157,9 +149,6 @@ async def _asgi_request(method, path, headers, payload):
 
 async def dispatch(method, path, headers, body):
     main.app.state.memory.soul_profile.cache_clear()
-    tick(main.app.state.memory, None, time.time())
-    if path == "/_browser/reminders":
-        return json.dumps([200, "{}"])
     if path == "/_browser/sync-chat":
         payload = json.loads(body.to_py().tobytes().decode("utf-8"))
         conv_id = payload["conversation_id"]
