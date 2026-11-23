@@ -1,134 +1,64 @@
-// Exercise a real OPFS quota in isolated browser storage through the Chat UI.
+// Run against a served production build in an isolated Chromium profile.
 import assert from "node:assert/strict";
-import {createRequire} from "node:module";
-const {chromium, firefox} = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 
-const [address, mode = "low"] = process.argv.slice(2);
-const target = address && new URL(address);
-if (target) target.searchParams.set("weights", "int2-v2");
-const url = target?.href;
-if (!url || !["low", "during-download", "firefox-write", "normal"].includes(mode))
-  throw Error("Usage: smoke-storage.mjs APP_URL [low|during-download|firefox-write|normal]");
-const modelFile = await fetch(new URL("int2-v2/qwen.gguf", url), {method: "HEAD"});
-assert.ok(modelFile.ok);
-const fileBytes = Number(modelFile.headers.get("content-length"));
-const weightPath = fileBytes === 375198000 ? "qwen.gguf?ffn=3072-533bf473" : "qwen.gguf";
-const weightKey = weightPath.replace(/[^\w.@-]+/g, "_");
-const useFirefox = mode === "firefox-write";
-const context = useFirefox ? await firefox.launchPersistentContext("", {
-  headless:false, serviceWorkers:"block", firefoxUserPrefs: {
-    "dom.webgpu.enabled":false
-  }
-}) : await chromium.launchPersistentContext("", {serviceWorkers:"block", headless:false, executablePath:process.env.CHROME_BIN,
-  args: process.env.NVIDIA_VULKAN === "1" ? ["--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE",
-    "--use-angle=vulkan", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] : []});
+const { chromium } = createRequire(new URL("../frontend/package.json", import.meta.url))("playwright");
+if (!process.argv[2]) throw Error("Usage: smoke-storage.mjs APP_URL");
+const base = new URL("./", process.argv[2]).href;
+const retired = new URL("int2-v2/qwen.gguf", base).href;
+const current = new URL("smollm2-360m-instruct/SmolLM2-360M-Instruct-Q8_0.gguf", base).href;
+const cacheKey = url => createHash("sha1").update(url).digest("hex") + "_" + url.split("/").pop();
+const complete = cacheKey(retired);
+const partial = cacheKey(retired + "?v=wasm-q4-64k");
+const other = new URL("other-app/int2-v2/qwen.gguf", base).href;
+const otherKey = cacheKey(other);
+const retiredTokenizer = new URL("int2-v2/tokenizer.json?v=old", base).href;
+const currentTokenizer = new URL("smollm2-360m-instruct/tokenizer.json", base).href;
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
-  const page = await context.newPage();
-  page.on("console", m => { if (m.type() === "warning" || m.type() === "error") console.log(m.text().slice(0, 360)); });
-  page.setDefaultTimeout(180000);
-  const cdp = useFirefox ? null : await context.newCDPSession(page);
-  const origin = new URL(url).origin;
-  const quota = 96 * 1024 ** 2;
-  const limit = () => cdp.send("Storage.overrideQuotaForOrigin", {origin, quotaSize: quota});
-  let weightRequests = 0;
-  await context.route(url => url.pathname.endsWith("/int2-v2/qwen.gguf"), async route => {
-    weightRequests++;
-    if (mode === "during-download" && weightRequests === 1) await limit();
-    await route.continue();
-  });
-  if (useFirefox) {
-    // Inject the write failure inside the real model worker. All network, OPFS reads,
-    // GPU inference and workspace persistence still run in Firefox.
-    await context.addInitScript(key => {
-      const NativeWorker = window.Worker;
-      window.Worker = class extends NativeWorker {
-        constructor(url, options) {
-          if (!/generator\.worker-[^/]+\.js$/.test(String(url))) { super(url, options); return; }
-          const inject = name => {
-            const modelHandles = new WeakSet();
-            const open = FileSystemFileHandle.prototype.createSyncAccessHandle;
-            FileSystemFileHandle.prototype.createSyncAccessHandle = async function (...args) {
-              const access = await open.apply(this, args);
-              if (this.name.endsWith(name)) modelHandles.add(access);
-              return access;
-            };
-            const write = FileSystemSyncAccessHandle.prototype.write;
-            FileSystemSyncAccessHandle.prototype.write = function (data, options) {
-              if (modelHandles.has(this) && options?.at >= 4 * 1024 ** 2)
-                throw new DOMException("No space available for this operation", "QuotaExceededError");
-              return write.call(this, data, options);
-            };
-          };
-          const script = "import " + JSON.stringify(new URL(url, location.href).href) + ";(" + inject + ")(" + JSON.stringify(key) + ");";
-          super(URL.createObjectURL(new Blob([script], {type:"text/javascript"})), options);
-        }
-      };
-    }, weightKey);
-  }
-  if (mode === "low") {
-    await limit();
-    await page.goto(new URL("favicon.svg", url).href);
-    // Reopen a site with an unfinished checkpoint for this model URL.
-    await page.evaluate(async ({appUrl, path}) => {
-      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("webgl-models", {create:true});
-      const repo = new URL("int2-v2", appUrl).href;
-      const key = (repo + "@main/" + path).replace(/[^\w.@-]+/g, "_");
-      const partial = await (await dir.getFileHandle(key, {create:true})).createWritable();
-      await partial.truncate(32 * 1024 ** 2);
-      await partial.close();
-      const etag = await (await dir.getFileHandle(key + ".etag", {create:true})).createWritable();
-      await etag.write('"old-version"');
-      await etag.close();
-    }, {appUrl: url, path: weightPath});
-  }
-  const encodersRequested = new Set();
+  const page = await browser.newPage();
+  const requested = new Set();
   page.on("request", request => {
-    const asset = new URL(request.url()).pathname.split("/").pop();
-    if (asset.endsWith(".mci")) encodersRequested.add(asset);
+    if (new URL(request.url()).pathname.endsWith(".gguf")) requested.add(request.url());
   });
-  await page.goto(url);
-  const button = name => page.getByRole("button", {name, exact: true});
-  const message = page.getByLabel("Message", {exact:true});
-  const startupAlert = page.getByRole("alert").first();
-  await Promise.race([button("Chat").waitFor(), startupAlert.waitFor().then(async () => {
-    throw Error(await startupAlert.innerText());
-  })]);
-  assert.deepEqual([...encodersRequested].sort(), ["potion.mci", "tinybert.mci"]);
-  if (!useFirefox) assert.ok(weightRequests >= 1);
-  await button("Chat").click();
-  await page.getByText("GPU · on device", {exact:true}).waitFor();
-  await message.fill("What is the capital of France? Answer in one word.");
-  await button("Send").click();
-  const answer = page.getByRole("article").last().getByText(/Paris/i);
-  const alert = page.getByRole("alert").first();
-  await Promise.race([answer.waitFor(), alert.waitFor().then(async () => {throw Error(await alert.innerText());})]);
-  const {usage, quota: actualQuota} = useFirefox ? await page.evaluate(() => navigator.storage.estimate()) :
-    await cdp.send("Storage.getUsageAndQuota", {origin});
-  if (!useFirefox && mode !== "normal") assert.equal(actualQuota, quota);
-  const files = await page.evaluate(async key => {
-    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle("webgl-models");
-    const entries = [];
-    for await (const [name, h] of folder.entries())
-      if (name.includes(key)) entries.push([name, (await h.getFile()).size]);
-    return entries;
-  }, weightKey);
-  assert.ok(files.some(([name]) => name.endsWith(weightKey)));
-  if (mode === "normal") {
-    assert.ok(files.some(([name, size]) => name.endsWith(weightKey) && size === fileBytes));
-    assert.ok(files.some(([name]) => name.endsWith(".done")));
-  } else assert.ok(files.every(([name, bytes]) => !name.endsWith(".done") && bytes < 1024), JSON.stringify(files));
-  const requestsBeforeReload = weightRequests;
-  await page.reload();
-  await button("Chat").click();
-  await answer.waitFor();
-  if (mode === "normal") {
-    assert.equal(weightRequests, requestsBeforeReload);
-    await message.fill("What is 2 + 2? Answer with one digit.");
-    await button("Send").click();
-    await page.getByRole("article").nth(3).getByText("Micro", {exact:true}).waitFor();
-    assert.equal(weightRequests, requestsBeforeReload);
-  }
-  console.log(JSON.stringify({mode, quota:actualQuota, usage, weightRequests, files}));
+  await page.goto(new URL("favicon.svg", base).href);
+  await page.evaluate(async ({ complete, retired, partial, otherKey, other, retiredTokenizer, currentTokenizer }) => {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle("cache", { create: true });
+    async function write(name, content) {
+      const handle = await dir.getFileHandle(name, { create: true });
+      const stream = await handle.createWritable();
+      await stream.write(content);
+      await stream.close();
+    }
+    for (const [name, url] of [[complete, retired], [otherKey, other]]) {
+      await write(name, "cached");
+      await write("__metadata__" + name, JSON.stringify({ originalURL: url, originalSize: 6, etag: "test" }));
+    }
+    await write(partial, "partial");
+    for (const name of ["mc-tokenizers-v1", "mc-tokenizers-v2"]) {
+      const cache = await caches.open(name);
+      await cache.put(retiredTokenizer, new Response("{}"));
+    }
+    const tokenizerCache = await caches.open("mc-tokenizers-v2");
+    await tokenizerCache.put(currentTokenizer, await fetch(currentTokenizer));
+  }, { complete, retired, partial, otherKey, other, retiredTokenizer, currentTokenizer });
+
+  await page.goto(base);
+  await page.getByRole("button", { name: "Chat", exact: true }).waitFor({ timeout: 120000 });
+  assert.deepEqual([...requested], [current]);
+  const state = await page.evaluate(async ({ retiredTokenizer, currentTokenizer }) => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("cache");
+    const files = [];
+    for await (const key of dir.keys()) files.push(key);
+    return { files, oldTokenizer: !!(await caches.match(retiredTokenizer)), currentTokenizer: !!(await caches.match(currentTokenizer)) };
+  }, { retiredTokenizer, currentTokenizer });
+  for (const key of [complete, partial, "__metadata__" + complete]) assert.ok(!state.files.includes(key));
+  for (const key of [otherKey, "__metadata__" + otherKey, cacheKey(current)]) assert.ok(state.files.includes(key));
+  assert.equal(state.oldTokenizer, false);
+  assert.equal(state.currentTokenizer, true);
+  console.log("Verified model-cache cleanup, isolation between apps, and SmolLM2 Q8_0 loading.");
 } finally {
-  await context.close();
+  await browser.close();
 }

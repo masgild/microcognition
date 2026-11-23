@@ -146,7 +146,6 @@ export async function browserFetch(input: URL | RequestInfo, init?: RequestInit)
             max_tokens: shortCasual ? Math.min(configuredMax, 96) : configuredMax,
             temperature: settings.generator_temperature ?? 0.6,
             seed: 42 + prev.length,
-            think: false,
             timeout_ms: (settings.max_processing_seconds ?? 120) * 1000,
           }, request.signal) as Record<string, unknown>;
           if (result.stopped) {

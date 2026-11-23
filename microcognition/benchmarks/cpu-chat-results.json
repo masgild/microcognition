@@ -2,7 +2,7 @@
   "date": "2026-11-23",
   "measurement": "Headless Chromium with GPU disabled, local isolated production build, wllama 3.13.0, 4096-token context. One measured pass per configuration. Four fresh browser contexts each ran three consecutive turns. Each follow-up received the actual previous answers. Timing begins at UI submission after workspace readiness. Medians are across prompts.",
   "scoring": "Manually reviewed content against the expected answer on each turn. Extra wording was allowed. The missing-information question requires identifying the color as unknown. An answer about pencil count or identity gets no credit. Exact short-answer scoring for the first nine prompts uses the benchmark script regexes.",
-  "settings": "The Qwen baseline is the original working build including its original fast-chat prompt and sampling. Added passive prompt-cache telemetry for this run. SmolLM2 uses the updated fast-chat prompt, background warm-up, and no repeat/presence penalty on fast chat. All runs use temperature 0.6 and seeds 42, 44, 46. The four-thread Q8 run exposed eight logical cores to Chromium on the same physical CPU.",
+  "settings": "SmolLM2 uses the updated fast-chat prompt, background warm-up, and no repeat/presence penalty on fast chat. All runs use temperature 0.6 and seeds 42, 44, 46. The four-thread Q8 run exposed eight logical cores to Chromium on the same physical CPU.",
   "cases": [
     {
       "id": "fact",
@@ -90,138 +90,6 @@
     }
   ],
   "runs": [
-    {
-      "model": "Qwen3.5-0.8B Q4_0",
-      "threads": 4,
-      "ggufBytes": 373152608,
-      "sha256": "7702b96f18686eed3324ecc9322cf6239372fe1838bb2dc0f310d56c2b25397b",
-      "summary": {
-        "medianFirstTextMs": 4980,
-        "medianFollowupFirstTextMs": 4678,
-        "medianCompleteMs": 6299,
-        "contentCorrectOf12": 7,
-        "exactShortAnswersOf9": 2
-      },
-      "turns": [
-        {
-          "id": "fact",
-          "text": "The capital of France is Paris.",
-          "firstTextMs": 5283,
-          "completeMs": 6273,
-          "promptTokens": 51,
-          "cachedPromptTokens": 0,
-          "contentCorrect": true,
-          "exactShortAnswer": false
-        },
-        {
-          "id": "follow-up",
-          "text": "The Seine runs through Paris.",
-          "firstTextMs": 4787,
-          "completeMs": 6325,
-          "promptTokens": 82,
-          "cachedPromptTokens": 47,
-          "contentCorrect": true,
-          "exactShortAnswer": false
-        },
-        {
-          "id": "recall",
-          "text": "France.",
-          "firstTextMs": 4998,
-          "completeMs": 5362,
-          "promptTokens": 113,
-          "cachedPromptTokens": 78,
-          "contentCorrect": true,
-          "exactShortAnswer": true
-        },
-        {
-          "id": "extraction",
-          "text": "Room 14.",
-          "firstTextMs": 8751,
-          "completeMs": 9714,
-          "promptTokens": 62,
-          "cachedPromptTokens": 0,
-          "contentCorrect": true,
-          "exactShortAnswer": false
-        },
-        {
-          "id": "correction",
-          "text": "Room 27.",
-          "firstTextMs": 4984,
-          "completeMs": 5925,
-          "promptTokens": 94,
-          "cachedPromptTokens": 58,
-          "contentCorrect": true,
-          "exactShortAnswer": false
-        },
-        {
-          "id": "retained-detail",
-          "text": "Tuesday.",
-          "firstTextMs": 4570,
-          "completeMs": 4945,
-          "promptTokens": 124,
-          "cachedPromptTokens": 90,
-          "contentCorrect": true,
-          "exactShortAnswer": true
-        },
-        {
-          "id": "arithmetic",
-          "text": "5 + 3 = 8.",
-          "firstTextMs": 8068,
-          "completeMs": 9448,
-          "promptTokens": 66,
-          "cachedPromptTokens": 0,
-          "contentCorrect": false,
-          "exactShortAnswer": false
-        },
-        {
-          "id": "subtraction",
-          "text": "8 - 4 = 4.",
-          "firstTextMs": 4240,
-          "completeMs": 5478,
-          "promptTokens": 104,
-          "cachedPromptTokens": 62,
-          "contentCorrect": false,
-          "exactShortAnswer": false
-        },
-        {
-          "id": "missing-info",
-          "text": "I don't know which pencils you mean.",
-          "firstTextMs": 4305,
-          "completeMs": 5680,
-          "promptTokens": 139,
-          "cachedPromptTokens": 100,
-          "contentCorrect": false,
-          "exactShortAnswer": false
-        },
-        {
-          "id": "explanation",
-          "text": "Because the sun's heat evaporates the water, leaving the dry ground.",
-          "firstTextMs": 4975,
-          "completeMs": 7243,
-          "promptTokens": 49,
-          "cachedPromptTokens": 0,
-          "contentCorrect": true
-        },
-        {
-          "id": "prediction",
-          "text": "It would dry faster in the shade because the sun's heat evaporates the water, while the shade keeps it moist.",
-          "firstTextMs": 4422,
-          "completeMs": 7978,
-          "promptTokens": 89,
-          "cachedPromptTokens": 45,
-          "contentCorrect": false
-        },
-        {
-          "id": "grounding",
-          "text": "We observed that the puddle in the shade dried significantly faster than the sunny one, indicating that shade slows evaporation.",
-          "firstTextMs": 9559,
-          "completeMs": 14894,
-          "promptTokens": 153,
-          "cachedPromptTokens": 85,
-          "contentCorrect": false
-        }
-      ]
-    },
     {
       "model": "SmolLM2-360M-Instruct Q4_0",
       "threads": 8,

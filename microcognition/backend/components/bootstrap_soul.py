@@ -1,4 +1,4 @@
-"""On-demand Bootstrap Soul skill. Only trusted, bounded style rules reach Qwen."""
+"""On-demand Bootstrap Soul skill. Only trusted, bounded style rules reach the generator."""
 
 import re
 

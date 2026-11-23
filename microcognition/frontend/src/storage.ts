@@ -1,5 +1,6 @@
 import type { Chat, Message } from "./types";
 
+// Read-only archive keys used by existing installations. New chats are stored in SQLite.
 export const CHAT_KEY = "mc-qwen-chats";
 export const ACTIVE_KEY = "mc-qwen-active";
 

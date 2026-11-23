@@ -50,9 +50,8 @@ On an Intel Core i9-11950H, Chromium 159 produced the following medians across 1
 
 | Model | WASM threads | First text | Follow-up first text | Complete reply | Content correct | Exact short answers |
 |---|---:|---:|---:|---:|---:|---:|
-| Qwen3.5-0.8B Q4_0 | 4 | 4.98 s | 4.68 s | 6.30 s | 7/12 | 2/9 |
 | SmolLM2-360M-Instruct Q4_0 | 8 | 1.89 s | 1.94 s | 2.80 s | 6/12 | 0/9 |
 | SmolLM2-360M-Instruct Q8_0 | 4 | 1.55 s | 1.55 s | 2.32 s | 9/12 | 3/9 |
 | SmolLM2-360M-Instruct Q8_0 | 8 | 1.33 s | 1.35 s | 2.07 s | 9/12 | 3/9 |
 
-SmolLM2 Q8_0 answered the initial pencil calculation correctly and missed the follow-up subtraction. The original Qwen build also reported cached prefixes on follow-up turns. Latency varies with prompt length, available threads, and device load. [Prompts, responses, cache counts and timings](microcognition/benchmarks/cpu-chat-results.json)
+SmolLM2 Q8_0 answered the initial pencil calculation correctly and missed the follow-up subtraction. Latency varies with prompt length, available threads, and device load. [Prompts, responses, cache counts and timings](microcognition/benchmarks/cpu-chat-results.json)

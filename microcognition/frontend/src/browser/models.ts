@@ -78,7 +78,6 @@ export type ModelCall = {
   timeout_ms: number;
   temperature: number;
   seed: number;
-  think: boolean;
   fastChat?: boolean;
   actions?: string[];
   schema?: Record<string, unknown>;
@@ -127,12 +126,34 @@ async function clearLegacyWebGlCache(): Promise<void> {
   }
 }
 
+// Prior WASM releases downloaded this GGUF under both URLs. Use wllama's cache keys
+// so incomplete downloads without URL metadata are removed too.
+async function clearRetiredWeights(wllama: Wllama) {
+  const url = new URL("int2-v2/qwen.gguf", document.baseURI).href;
+  const cache = wllama.cacheManager;
+  const keys = await Promise.all([url, url + "?v=wasm-q4-64k"].map(value => cache.getNameFromURL(value)));
+  await cache.deleteMany(entry => keys.includes(entry.name) || entry.metadata.originalURL?.split("?")[0] === url);
+}
+
+async function clearRetiredTokenizers() {
+  if (typeof caches === "undefined") return;
+  for (const name of await caches.keys()) {
+    if (name !== "mc-tokenizers-v1" && name !== "mc-tokenizers-v2") continue;
+    const cache = await caches.open(name);
+    for (const file of ["tokenizer.json", "tokenizer_config.json"]) {
+      await cache.delete(new URL("int2-v2/" + file, document.baseURI), { ignoreSearch: true });
+    }
+  }
+}
+
 export async function loadGenerator(signal: AbortSignal, progress: (text: string) => void): Promise<string> {
   signal.throwIfAborted();
   if (!loadPromise) {
     loadPromise = (async () => {
-      await clearLegacyWebGlCache();
       const wllama = await getWllama();
+      // Storage may be unavailable in private browsing. In-memory loading still works.
+      await Promise.allSettled([clearLegacyWebGlCache(), clearRetiredWeights(wllama), clearRetiredTokenizers()]);
+      signal.throwIfAborted();
       if (!wllama.isModelLoaded()) {
         const modelUrl = new URL(`${modelDir}/SmolLM2-360M-Instruct-Q8_0.gguf`, document.baseURI).href;
         const mobile = isMobileDevice();
@@ -281,9 +302,9 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       max_tokens: maxTokens,
       temperature: call.temperature ?? 0.6,
       top_k: 40,
-      top_p: call.think ? 0.95 : 0.9,
+      top_p: 0.9,
       min_p: 0.05,
-      penalty_present: call.fastChat ? 0 : call.think ? 1.5 : 1.0,
+      penalty_present: call.fastChat ? 0 : 1.0,
       penalty_repeat: call.fastChat ? 1.0 : 1.15,
       seed: call.seed,
       cache_prompt: true,
@@ -291,7 +312,6 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     };
 
     let text = "";
-    let reasoning = "";
     let promptTokens = 0;
     let cachedPromptTokens: number | undefined;
     let nativeDecodeTps: number | undefined;
@@ -319,10 +339,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
           stream: true,
         });
         for await (const chunk of stream) {
-          const delta = chunk.choices?.[0]?.delta as
-            | { content?: string | null; reasoning_content?: string | null }
-            | undefined;
-          if (delta?.reasoning_content) reasoning += delta.reasoning_content;
+          const delta = chunk.choices?.[0]?.delta;
           if (delta?.content) {
             if (firstTokenMs === null) firstTokenMs = performance.now() - start;
             text += delta.content;
@@ -356,10 +373,6 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
         },
       });
       text = result.choices[0]?.message?.content?.trim() || "";
-      const msgWithReasoning = result.choices[0]?.message as
-        | { reasoning_content?: string | null }
-        | undefined;
-      reasoning = msgWithReasoning?.reasoning_content || "";
       const validate = new Ajv({ strict: false }).compile(schema);
       const checked = (raw: string) => {
         try {
@@ -387,10 +400,6 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       }
       text = call.actions[index];
     }
-    if (call.think && reasoning) {
-      text = "<think>" + reasoning + "</think>\n" + text;
-    }
-
     const elapsedMs = performance.now() - start;
     // Structured replies arrive in one piece. Use end-to-end throughput if no decode timing is available.
     const decodeTps = nativeDecodeTps ?? (completionTokens * 1000) / Math.max(1, elapsedMs);

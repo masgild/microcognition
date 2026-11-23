@@ -127,99 +127,6 @@ def pack(values, path, is_bf16=False):
             "relativeSquaredError":squared_error/energy if energy else 0}
 
 
-def string(s):
-    b = s.encode()
-    return struct.pack("<Q", len(b)) + b
-
-
-def gguf_entries(blob):
-    if blob[:8] != b"GGUF\x03\x00\x00\x00":
-        raise ValueError("Expected GGUF v3")
-    count, kv = struct.unpack_from("<QQ", blob, 8)
-    blob.seek(24)
-    def number(fmt):
-        return struct.unpack(fmt, blob.read(struct.calcsize(fmt)))[0]
-    def text():
-        return blob.read(number("<Q")).decode()
-    sizes = {0:1, 1:1, 2:2, 3:2, 4:4, 5:4, 6:4, 7:1, 10:8, 11:8, 12:8}
-    def skip(t, n=1):
-        if t == 8:
-            for _ in range(n):
-                length = number("<Q")
-                blob.seek(length, 1)
-        elif t == 9:
-            element = number("<I")
-            skip(element, number("<Q"))
-        else:
-            blob.seek(sizes[t] * n, 1)
-    alignment = 32
-    for _ in range(kv):
-        key = text()
-        t = number("<I")
-        if key == "general.alignment":
-            alignment = number("<I")
-        else:
-            skip(t)
-    metadata = blob[24:blob.tell()]
-    entries = []
-    for _ in range(count):
-        name = text()
-        dims = [number("<Q") for _ in range(number("<I"))]
-        entries.append((name, dims, number("<I"), number("<Q")))
-    base = (blob.tell() + alignment - 1) // alignment * alignment
-    return kv, metadata, alignment, entries, base
-
-
-def interleave_gpu_rgba32ui(path, dims, tables):
-    """Reorder a 2D group=4 tensor into 4-row RGBA32UI GPU upload layout in-place."""
-    K, N = dims
-    stride = K // 8
-    prefix = tables * 16
-    raw = path.read_bytes()
-    words = np.frombuffer(raw, dtype="<u4", offset=prefix).reshape(N // 4, 4, stride)
-    interleaved = np.ascontiguousarray(words.transpose(0, 2, 1))
-    with path.open("wb") as out:
-        out.write(raw[:prefix])
-        out.write(interleaved.tobytes())
-
-
-def gpu_projection(name, dims, group):
-    return (group == 4 and len(dims) == 2 and dims[0] % 8 == 0
-            and dims[1] % 4 == 0 and not name.endswith(".ssm_in.weight"))
-
-
-def pack_gguf(src, dest, work, encode=pack, gpu_layout=False):
-    with src.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:
-        kv, metadata, align, tensors, base = gguf_entries(blob)
-        layout, stats, directory = {}, {}, bytearray()
-        offset = 0
-        for i, (name, dims, kind, pos) in enumerate(tensors):
-            dtype = {0:"<f4", 1:"<f2", 30:"<u2"}[kind]
-            data = np.frombuffer(blob, dtype=dtype, count=math.prod(dims), offset=base+pos)
-            item = encode(data, work/str(i), kind == 30)
-            del data
-            stats[name] = item
-            is_gpu = gpu_layout and gpu_projection(name, dims, item["group"])
-            if is_gpu:
-                interleave_gpu_rgba32ui(work/str(i), dims, item["tables"])
-                layout[name] = [dims, item["group"], item["tables"], "gpu"]
-            else:
-                layout[name] = [dims, item["group"], item["tables"]]
-            directory.extend(string(name) + struct.pack("<IQIQ", 1, item["bytes"], 24, offset))
-            offset += (item["bytes"] + align-1) // align * align
-            if i % 30 == 0: print(name, flush=True)
-        with dest.open("wb") as out:
-            out.write(b"GGUF" + struct.pack("<IQQ", 3, len(tensors), kv+1))
-            out.write(metadata + string("microcognition.int2.v1") + struct.pack("<I",8) + string(json.dumps(layout, separators=(",",":"))))
-            out.write(directory)
-            for i in range(len(tensors)):
-                out.write(bytes(-out.tell() % align))
-                with (work/str(i)).open("rb") as part:
-                    import shutil
-                    shutil.copyfileobj(part, out, 1 << 20)
-    return stats
-
-
 def pack_encoder(src, dest, work, encode=pack):
     with src.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as blob:
         size = struct.unpack_from("<Q", blob)[0]
@@ -247,7 +154,6 @@ if __name__ == "__main__":
     parser.add_argument("source",type=Path)
     parser.add_argument("destination",type=Path)
     parser.add_argument("--quartets", action="store_true", help="Use one palette per four weights")
-    parser.add_argument("--gpu-layout", action="store_true", help="Pre-interleave 2D quartet tensors into GPU RGBA32UI upload order")
     args = parser.parse_args()
     encode = pack
     if args.quartets:
@@ -256,9 +162,6 @@ if __name__ == "__main__":
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
         work=Path(temp)
-        if args.source.suffix==".gguf":
-            stats=pack_gguf(args.source,work/"artifact",work,encode,gpu_layout=args.gpu_layout)
-        else:
-            stats=pack_encoder(args.source,work/"artifact",work,encode)
+        stats=pack_encoder(args.source,work/"artifact",work,encode)
         (work/"artifact").replace(dest)
     dest.with_suffix(".stats.json").write_text(json.dumps(stats,indent=2)+"\n")

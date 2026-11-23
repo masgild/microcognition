@@ -78,7 +78,6 @@ class BrowserRuntime:
             r"<\|im_start\|>(system|user|assistant)\n(.*?)<\|im_end\|>", prompt, re.S)]
         result = model("generate", messages=messages, temperature=temperature,
                        max_tokens=max_tokens, seed=seed, actions=actions, schema=json_schema,
-                       think=prompt.endswith("<think>\n"),
                        timeout_ms=max(1, int((deadline - time.perf_counter()) * 1000)))
         if result.get("stopped") or cancel.is_set() or request_cancelled():
             raise InferenceStopped()

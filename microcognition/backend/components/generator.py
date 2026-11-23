@@ -4,24 +4,21 @@ import re
 from backend.components.chat_knowledge import is_bare_correction, personal_background_excerpts
 from backend.components.chat_soul import identity_question
 from backend.components.evaluator import requests_json
-from backend.models.runtime import MODEL_CONFIG, escape_special_tokens
+from backend.models.runtime import escape_special_tokens
 
 
 _CHAT_EMOJI = re.compile(r"(?:[\U0001F300-\U0001FAFF❤]\ufe0f?)(?:\u200d[\U0001F300-\U0001FAFF❤]\ufe0f?)*")
 _CASUAL_CUE = re.compile(r"\b(?:high five|congrats|celebrate|thanks|thank you|hugs?|sending you love|haha|lol|made me laugh|made my day)\b", re.I)
 
 
-def chatml(system, messages, allow_think=False):
+def chatml(system, messages):
     turns = [("system", system), *messages]
-    suffix = "<|im_start|>assistant\n"
-    if MODEL_CONFIG["shared"].get("chat_format") == "qwen3_nothink":
-        suffix += "<think>\n" if allow_think else "<think>\n\n</think>\n\n"
     return (
         "".join(
             f"<|im_start|>{role}\n{escape_special_tokens(content)}<|im_end|>\n"
             for role, content in turns
         )
-        + suffix
+        + "<|im_start|>assistant\n"
     )
 
 
@@ -313,7 +310,7 @@ class Generator:
             if excerpts:
                 system = "Select a shorter version of the email that preserves the original purpose, recipient and important facts."
         if reference:
-            # Direct reference questions can be answered extractively. Let Qwen
+            # Direct reference questions can be answered extractively. Let the generator
             # select a contiguous passage, preventing unsupported extra claims.
             sentences = re.split(r"(?<=[.!?])\s+", reference["text"].strip())
             excerpts = list(
@@ -324,13 +321,6 @@ class Generator:
                 )
             )
             system = "Select the shortest complete excerpt that answers the question, preserving the source wording."
-        think = bool(
-            is_quantitative
-            and not excerpts
-            and MODEL_CONFIG["shared"].get("chat_format") == "qwen3_nothink"
-        )
-        if think:
-            system += " Keep your thinking to 2-3 brief sentences before </think>."
         temp = (
             settings.generator_temperature
             if settings.generator_temperature is not None
@@ -339,10 +329,8 @@ class Generator:
         if is_quantitative and settings.generator_temperature is None:
             temp = min(temp, 0.25)
         max_tok = settings.generator_max_tokens or policy["max_tokens"]
-        if think and settings.generator_max_tokens is None:
-            max_tok = max(max_tok, 384)
         result = self.runtime.complete(
-            chatml(system, turns, allow_think=think),
+            chatml(system, turns),
             temperature=temp,
             max_tokens=max_tok,
             threads=settings.cpu_threads,
@@ -351,23 +339,6 @@ class Generator:
             seed=seed,
             actions=excerpts,
         )
-        if think:
-            if "</think>" in result["text"]:
-                result["text"] = re.sub(
-                    r"^(?:<think>)?.*?</think>\s*", "", result["text"], flags=re.S
-                ).strip()
-            else:
-                # Never leak an unclosed thinking monologue; fall back to direct no-think mode.
-                result = self.runtime.complete(
-                    chatml(system, turns, allow_think=False),
-                    temperature=temp,
-                    max_tokens=settings.generator_max_tokens or policy["max_tokens"],
-                    threads=settings.cpu_threads,
-                    deadline=deadline,
-                    cancel=cancel,
-                    seed=seed,
-                    actions=excerpts,
-                )
         if not excerpts and (
             (state.constraints.get("format") or "").lower() == "json"
             or requests_json(text)

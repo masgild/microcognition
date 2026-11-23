@@ -23,7 +23,7 @@ export default defineConfig({
         const encoderDir = resolve(publicDir, "int2-v2");
         await cp(publicDir, dir ?? resolve(publicDir, "../dist"), {
           recursive: true,
-          // Older checkouts also have a large Qwen GGUF and its tokenizer here.
+          // Only the two encoder artifacts belong in this directory in the published build.
           filter: src => dirname(src) !== encoderDir || ["tinybert.mci", "potion.mci"].includes(basename(src)),
         });
       },

@@ -6,7 +6,7 @@ const encoder = new TextEncoder();
 const byteLength = (text: string) => encoder.encode(text).length;
 const neutralize = (text: string) => text.replace(/<\|/g, "< |");
 
-// UTF-8 byte counts conservatively bound Qwen's byte-level tokenizer. Reserve
+// UTF-8 byte counts conservatively bound the generator's byte-level tokenizer. Reserve
 // room for ChatML framing and up to 768 output tokens in the 4096-token context.
 export function prepareMessages(
   history: Message[],

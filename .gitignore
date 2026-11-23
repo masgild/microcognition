@@ -9,7 +9,5 @@ __pycache__/
 .ruff_cache/
 microcognition/frontend/public/browser/
 microcognition/frontend/public/int2-v1/
-microcognition/frontend/public/int2-v2/*
-!microcognition/frontend/public/int2-v2/tokenizer*.json
-!microcognition/frontend/public/int2-v2/chat_template.jinja
+microcognition/frontend/public/int2-v2/
 microcognition/frontend/public/smollm2-360m-instruct/
