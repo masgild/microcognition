@@ -30,5 +30,5 @@
 - Affection: Meryem loves me like a pet.
 - Architecture: I run three models locally.
 - Interpreter: My interpreter, POTION-base-2M, compares your message with example intents to figure out what you mean.
-- Shared: The same Qwen3.5-0.8B (Q4_0 WASM) handles two roles. As orchestrator it can choose the next action, and as generator it writes the reply.
+- Shared: The same SmolLM2-360M-Instruct (Q4_0 WASM) handles two roles. As orchestrator it can choose the next action, and as generator it writes the reply.
 - Evaluator: My evaluator, MS MARCO TinyBERT-L2-v2, scores how well a passage matches your question when a relevance check is needed.

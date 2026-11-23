@@ -5,24 +5,21 @@ import { MODE_LABELS, ModeIcon } from "./controls";
 import {
   BackendUnavailable,
   localProvider,
-  type FormOptions,
   type HistoryItem,
   type Metadata,
   type Run,
   type Settings,
 } from "./localProvider";
-import type { Mode } from "./workspace";
-
-import { GoalWorkspace } from "./GoalWorkspace";
-import { backendAddress } from "./goalClient";
 import { ModelGate } from "./ModelGate";
 import { BinaryLogo } from "./BinaryLogo";
-import { DatasetWorkspace } from "./DatasetWorkspace";
-import { TaskForm } from "./TaskForm";
 import { AssistantReply } from "./AssistantReply";
 import { MicroMascot } from "./MicroMascot";
 import { CONVERSATION_ENDED_MESSAGE, isHarmfulRequest } from "./safety";
 import { readChats } from "./storage";
+
+function backendAddress(): string {
+  return sessionStorage.getItem("mc-inference-origin") ?? "";
+}
 
 function conversationId(browser: boolean) {
   const key = "mc-local-conversation";
@@ -34,7 +31,6 @@ function conversationId(browser: boolean) {
   return id;
 }
 
-const modes: Mode[] = ["email", "chat", "analyze", "dataset"];
 const components = ["Orchestrator", "Interpreter", "Evaluator", "Generator"];
 const labels: Record<string, string> = {
   max_iterations: "Controller iterations",
@@ -56,19 +52,15 @@ export default function App() {
     setEndpoint(address);
   }
   const [home, setHome] = useState(true);
-  const [goals, setGoals] = useState(false);
   const [visited, setVisited] = useState(false);
-  const [mode, setMode] = useState<Mode>("chat");
   const homeButtons = useRef<HTMLDivElement>(null);
 
-  function openMode(next: Mode) {
-    setMode(next);
+  function openChat() {
     setVisited(true);
     setHome(false);
   }
 
   function returnHome() {
-    setGoals(false);
     setHome(true);
     requestAnimationFrame(() => homeButtons.current?.querySelector<HTMLButtonElement>("button")?.focus());
   }
@@ -80,31 +72,24 @@ export default function App() {
           <BinaryLogo />
           <ModelGate key={endpoint} endpoint={endpoint} active={home} onConnect={connect}>
             <div className="home-modes" ref={homeButtons}>
-              {modes.map((item) => (
-                <button
-                  key={item}
-                  className={`mode-button mode-${item}`}
-                  onClick={() => openMode(item)}
-                >
-                  <ModeIcon mode={item} size={12} pixel />
-                  <span>{MODE_LABELS[item]}</span>
-                </button>
-              ))}
-              <button className="mode-button" onClick={() => { setGoals(true); setHome(false); }}>
-                <span>Help Me Set Goals</span>
+              <button
+                className="mode-button mode-chat"
+                onClick={openChat}
+              >
+                <ModeIcon mode="chat" size={12} pixel />
+                <span>{MODE_LABELS.chat}</span>
               </button>
             </div>
           </ModelGate>
         </div>
       </main>
-      {goals && <GoalWorkspace onBack={returnHome} />}
-      {visited && <ToolWorkspace endpoint={endpoint} onConnect={connect} mode={mode} hidden={home || goals} onBack={returnHome} />}
+      {visited && <ChatWorkspace endpoint={endpoint} onConnect={connect} hidden={home} onBack={returnHome} />}
     </>
   );
 }
 
-function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
-  mode: Mode; hidden: boolean; onBack: () => void; endpoint: string; onConnect: (address: string) => void;
+function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
+  endpoint: string; onConnect: (address: string) => void; hidden: boolean; onBack: () => void;
 }) {
   const [id] = useState(() => conversationId(!endpoint));
   const [legacyChats] = useState(() => readChats().chats);
@@ -139,6 +124,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
       window.removeEventListener("mc-browser-stream", updateStream);
     };
   }, []);
+
   const [attempt, setAttempt] = useState(0);
   const provider = useMemo(() => {
     try {
@@ -150,25 +136,19 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
   const freshBrowserChat = useRef(!endpoint && chatHistories.get(id)?.length === 0);
   const [meta, setMeta] = useState<Metadata | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [drafts, setDrafts] = useState<Partial<Record<Mode, string>>>({});
-  const text = drafts[mode] ?? "";
-  const setText = (value: string) => setDrafts((previous) => ({ ...previous, [mode]: value }));
+  const [text, setText] = useState("");
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState("");
   const [settings, setSettings] = useState<Settings>({});
-  const [decoding, setDecoding] = useState<Partial<Record<Mode, Settings>>>({});
+  const [decoding, setDecoding] = useState<Settings>({});
   const [busy, setBusy] = useState(false);
   const [conversationEnded, setConversationEnded] = useState(false);
   const [compactedNotice, setCompactedNotice] = useState("");
   const [compactionCount, setCompactionCount] = useState(0);
-  const [lastEmailInput, setLastEmailInput] = useState<{
-    text: string;
-    form?: FormOptions;
-  } | null>(null);
   const [freshChatLength, setFreshChatLength] = useState<number | null>(null);
-  const emailVariation = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const log = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     let live = true;
     if (endpoint) freshBrowserChat.current = false;
@@ -198,9 +178,11 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
       controller.current?.abort();
     };
   }, [provider, endpoint, id, attempt]);
+
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [history, busy, mode, streamText, pendingUser]);
+  }, [history, busy, streamText, pendingUser]);
+
   useEffect(() => {
     if (!focused || hidden) return;
     const leaveFocus = (event: KeyboardEvent) => {
@@ -209,9 +191,10 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
     document.addEventListener("keydown", leaveFocus);
     return () => document.removeEventListener("keydown", leaveFocus);
   }, [focused, hidden]);
-  function reportError(error: unknown) {
-    if (error instanceof BackendUnavailable) setMeta(null);
-    setError(error instanceof Error ? error.message : String(error));
+
+  function reportError(err: unknown) {
+    if (err instanceof BackendUnavailable) setMeta(null);
+    setError(err instanceof Error ? err.message : String(err));
   }
 
   async function resetConversation() {
@@ -229,40 +212,14 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
     }
   }
 
-  const chatReady = !!meta || (!endpoint && freshBrowserChat.current && mode === "chat");
-  async function send(
-    input = text,
-    form?: FormOptions,
-    options?: { regenerate?: boolean; variation?: number },
-  ) {
+  const chatReady = !!meta || !endpoint;
+  async function send(input = text) {
     if (!provider || !input.trim() || !chatReady || controller.current || conversationEnded) return;
     const trimmed = input.trim();
-    let effectiveSettings = settings;
-    if (mode === "email" && meta) {
-      const budgetKeys = [
-        "max_iterations",
-        "max_interpretations",
-        "max_evaluations",
-        "max_generations",
-        "max_processing_seconds",
-      ] as const;
-      const resetPatch: Settings = {};
-      for (const key of budgetKeys) {
-        if (meta.defaults[key] !== undefined) {
-          resetPatch[key] = meta.defaults[key];
-        }
-      }
-      effectiveSettings = { ...settings, ...resetPatch };
-      setSettings(effectiveSettings);
-      setLastEmailInput({ text: input, form });
-    }
     const ctl = new AbortController();
     controller.current = ctl;
-    const isChatSend = mode === "chat" && input === text;
-    if (isChatSend) {
-      setPendingUser(trimmed);
-      setText("");
-    }
+    setPendingUser(trimmed);
+    setText("");
     streamedReply.current = false;
     setBusy(true);
     setStreamText("");
@@ -272,14 +229,12 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
       const previous = history.at(-1);
       const result = await provider.turn(
         id,
-        mode,
+        "chat",
         trimmed,
-        { ...effectiveSettings, ...decoding[mode] },
+        { ...settings, ...decoding },
         ctl.signal,
-        form,
-        mode === "chat" && previous?.skill === "bootstrap"
-          ? { ...options, soulRevision: previous.revision }
-          : options,
+        undefined,
+        previous?.skill === "bootstrap" ? { soulRevision: previous.revision } : undefined,
       );
       setRun(result);
       if (result.status === "conversation_ended" || isHarmfulRequest(trimmed)) {
@@ -288,56 +243,52 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
             ? result.state.history
             : [
               ...history,
-              { role: "user" as const, content: trimmed, mode },
-              { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode },
+              { role: "user" as const, content: trimmed, mode: "chat" as const },
+              { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode: "chat" as const },
             ];
         setHistory(nextHistory);
-        if (mode === "chat") setFreshChatLength(nextHistory.length);
-        if (input === text) setText("");
+        setFreshChatLength(nextHistory.length);
         setConversationEnded(true);
         endedDialog.current?.showModal();
       } else if (result.response) {
         setHistory(result.state.history);
-        if (mode === "chat") {
-          setFreshChatLength(streamedReply.current ? null : result.state.history.length);
-          const compacted = [...(result.trace ?? [])]
-            .reverse()
-            .find((ev) => ev.event === "Context compacted");
-          if (compacted && compacted.data && typeof compacted.data === "object") {
-            const info = compacted.data as {
-              compacted_messages?: number;
-              tokens_before?: number;
-              tokens_after?: number;
-            };
-            setCompactedNotice(
-              `Context auto-compacted: summarized ${info.compacted_messages ?? "earlier"} messages (${info.tokens_before ?? "?"} → ${info.tokens_after ?? "?"} tokens).`,
-            );
-            setCompactionCount((c) => c + 1);
-          } else {
-            setCompactedNotice("");
-          }
+        setFreshChatLength(streamedReply.current ? null : result.state.history.length);
+        const compacted = [...(result.trace ?? [])]
+          .reverse()
+          .find((ev) => ev.event === "Context compacted");
+        if (compacted && compacted.data && typeof compacted.data === "object") {
+          const info = compacted.data as {
+            compacted_messages?: number;
+            tokens_before?: number;
+            tokens_after?: number;
+          };
+          setCompactedNotice(
+            `Context auto-compacted: summarized ${info.compacted_messages ?? "earlier"} messages (${info.tokens_before ?? "?"} → ${info.tokens_after ?? "?"} tokens).`,
+          );
+          setCompactionCount((c) => c + 1);
+        } else {
+          setCompactedNotice("");
         }
-        if (input === text) setText("");
-      } else
+      } else {
         setError(
           `Turn ended: ${result.status.replaceAll("_", " ")}. Your input is available to retry.`,
         );
+      }
     } catch (e) {
       if (isHarmfulRequest(trimmed)) {
         const nextHistory = [
           ...history,
-          { role: "user" as const, content: trimmed, mode },
-          { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode },
+          { role: "user" as const, content: trimmed, mode: "chat" as const },
+          { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode: "chat" as const },
         ];
         setHistory(nextHistory);
-        if (input === text) setText("");
         setConversationEnded(true);
         endedDialog.current?.showModal();
       } else if (ctl.signal.aborted) {
-        if (isChatSend) setText(trimmed);
+        setText(trimmed);
         setError("Stopped.");
       } else {
-        if (isChatSend) setText(trimmed);
+        setText(trimmed);
         reportError(e);
       }
     } finally {
@@ -347,18 +298,16 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
       setStreamText("");
     }
   }
+
   const chatMessages = history.filter((message) => message.mode === "chat");
-  const isChat = mode === "chat";
-  const latestResult = (kind: Mode) =>
-    history.filter((message) => message.mode === kind && message.role === "assistant").at(-1);
 
   return (
-    <main className={`cognitive tool-page mode-${mode}${focused ? " focused" : ""}`} hidden={hidden}>
+    <main className={`cognitive tool-page mode-chat${focused ? " focused" : ""}`} hidden={hidden}>
       <header className="tool-header">
         <button type="button" className="back-button" disabled={busy} onClick={() => { setFocused(false); onBack(); }}>
           <span aria-hidden="true">←</span> Back
         </button>
-        <h1><ModeIcon mode={mode} size={16} pixel /> {MODE_LABELS[mode]}</h1>
+        <h1><ModeIcon mode="chat" size={16} pixel /> {MODE_LABELS.chat}</h1>
         <div className="tool-header-actions">
           <span role="status">{browserProgress || (meta ? endpoint ? "Models ready" : "CPU · on device" : error ? "Backend unavailable" : endpoint ? "Connecting…" : "Opening browser workspace…")}</span>
           <button type="button" className="settings-button" aria-label="Settings" title="Settings" onClick={() => openUtility("settings")}>
@@ -370,8 +319,8 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
           </button>
         </div>
       </header>
-      <div className={isChat ? "chat-layout" : "editor-layout"}>
-        {isChat && legacyChats.length > 0 && !focused && (
+      <div className="chat-layout">
+        {legacyChats.length > 0 && !focused && (
           <aside className="tool-options archive-list" aria-label="Saved browser chats">
             <h2>Saved browser chats</h2>
             {legacyChats.map((chat) => (
@@ -381,186 +330,105 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
             ))}
           </aside>
         )}
-        <div className="tool-content has-task" hidden={isChat || mode === "dataset"}>
-          <div className="tool-task" hidden={focused}>
-            <TaskForm
-              mode={mode === "dataset" ? "analyze" : mode}
-              ready={!!meta}
-              busy={busy}
-              send={send}
-              onOpenDataset={() => {
-                // Accessible from analyze mode as well as landing page
-                const btn = document.querySelector<HTMLButtonElement>(".mode-dataset");
-                if (btn) btn.click();
+        <section className="chat-thread" aria-label="Chat conversation">
+          {chatMessages.length > 0 && !focused && (
+            <button
+              className="clear-chat"
+              type="button"
+              disabled={busy}
+              onClick={() => void resetConversation()}
+            >
+              Clear conversation
+            </button>
+          )}
+          <div className="chat-scroll" ref={log} role="log" aria-label="Conversation history">
+            <div className="chat-messages">
+              {!chatMessages.length && !pendingUser && <h2 className="chat-empty">Start with a thought.</h2>}
+              {chatMessages.map((message, index) => {
+                const historyIndex = history.indexOf(message);
+                const isFreshReply =
+                  message.role === "assistant" &&
+                  freshChatLength !== null &&
+                  historyIndex === freshChatLength - 1;
+                return (
+                  <article key={index}>
+                    <strong>{message.role === "user" ? "You" : "Micro"}</strong>
+                    {message.role === "assistant" ? (
+                      <AssistantReply message={message} animate={isFreshReply} />
+                    ) : (
+                      <p>{message.content}</p>
+                    )}
+                  </article>
+                );
+              })}
+              {pendingUser && (
+                <article className="pending-user-message">
+                  <strong>You</strong>
+                  <p>{pendingUser}</p>
+                </article>
+              )}
+              {busy && (
+                streamText ? (
+                  <article className="streaming-reply" aria-live="polite">
+                    <strong>Micro</strong>
+                    <AssistantReply message={{ role: "assistant", content: streamText, mode: "chat" }} />
+                  </article>
+                ) : (
+                  <div className="typing-indicator" role="status" aria-live="polite">
+                    <strong>Micro</strong>
+                    <span className="typing-text">
+                      typing
+                      <span className="typing-dots" aria-hidden="true">
+                        <span>.</span>
+                        <span>.</span>
+                        <span>.</span>
+                      </span>
+                    </span>
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+          {compactedNotice && !conversationEnded && (
+            <div className="chat-compacted-note" role="status">
+              {compactedNotice}
+            </div>
+          )}
+          {conversationEnded && (
+            <div className="chat-ended-banner" role="alert">
+              <span>{CONVERSATION_ENDED_MESSAGE}</span>
+              <button type="button" onClick={() => void resetConversation()}>
+                Start new conversation
+              </button>
+            </div>
+          )}
+          <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+            <textarea
+              aria-label="Message"
+              placeholder={
+                conversationEnded
+                  ? "Conversation ended. Start a new conversation to continue."
+                  : "Message MicroCognition…"
+              }
+              value={text}
+              disabled={busy || conversationEnded}
+              rows={2}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  void send();
+                }
               }}
             />
-          </div>
-          {(["email", "analyze"] as const).map((kind) => {
-            const result = latestResult(kind);
-            const title = kind === "email" ? "Email draft" : "Analysis result";
-            const fallbackEmailPrompt = history
-              .filter((m) => m.mode === "email" && m.role === "user")
-              .at(-1)?.content;
-            const emailSource =
-              lastEmailInput ??
-              (fallbackEmailPrompt ? { text: fallbackEmailPrompt } : null);
-            return (
-              <section key={kind} className="task-result" aria-label={title} hidden={mode !== kind}>
-                <h2>{title}</h2>
-                {busy && mode === kind && streamText ? (
-                  <AssistantReply
-                    key="streaming"
-                    message={{ role: "assistant", content: streamText, mode: kind }}
-                    busy={busy}
-                    ready={!!meta}
-                  />
-                ) : result ? (
-                  <AssistantReply
-                    key={history.lastIndexOf(result)}
-                    message={result}
-                    busy={busy}
-                    ready={!!meta}
-                    onRegenerate={
-                      kind === "email" && emailSource?.text
-                        ? () => {
-                          emailVariation.current += 1;
-                          void send(emailSource.text, emailSource.form, {
-                            regenerate: true,
-                            variation: emailVariation.current,
-                          });
-                        }
-                        : undefined
-                    }
-                  />
-                ) : (
-                  <p className="result-placeholder">
-                    <ModeIcon mode={kind} size={24} pixel />
-                    {kind === "email" ? "Your draft will appear here." : "Your analysis will appear here."}
-                  </p>
-                )}
-                {busy && mode === kind && (
-                  <div className="message-actions">
-                    <span role="status">{kind === "email" ? "Drafting…" : "Analyzing…"}</span>
-                    <button type="button" onClick={() => controller.current?.abort()}>Stop</button>
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-        <div className="tool-content has-task" hidden={mode !== "dataset"}>
-          <DatasetWorkspace
-            id={id}
-            provider={provider}
-            ready={!!meta}
-            settings={{ ...settings, ...decoding.dataset }}
-            focused={focused}
-            busy={busy}
-            setBusy={setBusy}
-            onError={reportError}
-          />
-        </div>
-        {isChat && (
-          <section className="chat-thread" aria-label="Chat conversation">
-            {chatMessages.length > 0 && !focused && (
-              <button
-                className="clear-chat"
-                type="button"
-                disabled={busy}
-                onClick={() => void resetConversation()}
-              >
-                Clear conversation
-              </button>
+            {busy ? (
+              <button key="stop" type="button" onClick={(event) => { event.preventDefault(); controller.current?.abort(); }}>Stop</button>
+            ) : (
+              <button key="send" type="submit" disabled={!chatReady || !text.trim() || conversationEnded}>Send</button>
             )}
-            <div className="chat-scroll" ref={log} role="log" aria-label="Conversation history">
-              <div className="chat-messages">
-                {!chatMessages.length && !pendingUser && <h2 className="chat-empty">Start with a thought.</h2>}
-                {chatMessages.map((message, index) => {
-                  const historyIndex = history.indexOf(message);
-                  const isFreshReply =
-                    message.role === "assistant" &&
-                    freshChatLength !== null &&
-                    historyIndex === freshChatLength - 1;
-                  return (
-                    <article key={index}>
-                      <strong>{message.role === "user" ? "You" : "Micro"}</strong>
-                      {message.role === "assistant" ? (
-                        <AssistantReply message={message} animate={isFreshReply} />
-                      ) : (
-                        <p>{message.content}</p>
-                      )}
-                    </article>
-                  );
-                })}
-                {pendingUser && (
-                  <article className="pending-user-message">
-                    <strong>You</strong>
-                    <p>{pendingUser}</p>
-                  </article>
-                )}
-                {busy && (
-                  streamText ? (
-                    <article className="streaming-reply" aria-live="polite">
-                      <strong>Micro</strong>
-                      <AssistantReply message={{ role: "assistant", content: streamText, mode: "chat" }} />
-                    </article>
-                  ) : (
-                    <div className="typing-indicator" role="status" aria-live="polite">
-                      <strong>Micro</strong>
-                      <span className="typing-text">
-                        typing
-                        <span className="typing-dots" aria-hidden="true">
-                          <span>.</span>
-                          <span>.</span>
-                          <span>.</span>
-                        </span>
-                      </span>
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-            {compactedNotice && !conversationEnded && (
-              <div className="chat-compacted-note" role="status">
-                {compactedNotice}
-              </div>
-            )}
-            {conversationEnded && (
-              <div className="chat-ended-banner" role="alert">
-                <span>{CONVERSATION_ENDED_MESSAGE}</span>
-                <button type="button" onClick={() => void resetConversation()}>
-                  Start new conversation
-                </button>
-              </div>
-            )}
-            <form className="chat-composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-              <textarea
-                aria-label="Message"
-                placeholder={
-                  conversationEnded
-                    ? "Conversation ended. Start a new conversation to continue."
-                    : "Message MicroCognition…"
-                }
-                value={text}
-                disabled={busy || conversationEnded}
-                rows={2}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    void send();
-                  }
-                }}
-              />
-              {busy ? (
-                <button key="stop" type="button" onClick={(event) => { event.preventDefault(); controller.current?.abort(); }}>Stop</button>
-              ) : (
-                <button key="send" type="submit" disabled={!chatReady || !text.trim() || conversationEnded}>Send</button>
-              )}
-            </form>
-          </section>
-        )}
-        {isChat && !hidden && !focused && (
+          </form>
+        </section>
+        {!hidden && !focused && (
           <MicroMascot
             busy={busy}
             ended={conversationEnded}
@@ -606,10 +474,10 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
                 {Object.entries(labels).filter(([key]) => endpoint || key !== "cpu_threads").map(([key, label]) => {
                   const generator = key.startsWith("generator_");
                   const value = generator
-                    ? (decoding[mode]?.[key] ??
+                    ? (decoding[key] ??
                       (key.endsWith("temperature")
-                        ? meta.policies[mode].temperature
-                        : meta.policies[mode].max_tokens))
+                        ? meta.policies.chat?.temperature
+                        : meta.policies.chat?.max_tokens))
                     : settings[key];
                   return (
                     <label key={key}>
@@ -622,10 +490,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
                           const v = e.target.valueAsNumber;
                           if (Number.isFinite(v))
                             generator
-                              ? setDecoding((d) => ({
-                                ...d,
-                                [mode]: { ...d[mode], [key]: v },
-                              }))
+                              ? setDecoding((d) => ({ ...d, [key]: v }))
                               : setSettings((s) => ({ ...s, [key]: v }));
                         }}
                       />
@@ -639,7 +504,7 @@ function ToolWorkspace({ mode, hidden, onBack, endpoint, onConnect }: {
         )}
         {utility === "inspection" && (
           <>
-            {run && run.state.active_mode === mode ? (
+            {run ? (
               <>
                 <p>
                   {run.status} · {Math.round(run.elapsed_ms)} ms ·{" "}

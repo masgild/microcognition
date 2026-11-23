@@ -33,16 +33,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            microcognition/frontend/public/int2-v2/*.gguf
+            microcognition/frontend/public/smollm2-360m-instruct/
             microcognition/frontend/public/int2-v2/*.mci
-          key: microcognition-int2-v2-${{ hashFiles('microcognition/scripts/int2/*.py') }}
+          key: microcognition-smollm2-q4_0-${{ hashFiles('microcognition/scripts/int2/stage.py') }}
 
-      - name: Fetch the tested weight files
+      - name: Fetch the tested encoder weight files
         if: steps.weights.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "int2-weights-v2" --pattern '*.gguf' --pattern '*.mci' --dir "microcognition/frontend/public/int2-v2"
+          gh release download "int2-weights-v2" --pattern '*.mci' --dir "microcognition/frontend/public/int2-v2"
 
       - name: Install dependencies and build static bundle
         working-directory: microcognition/frontend

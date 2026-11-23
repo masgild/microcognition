@@ -10,20 +10,20 @@ Use Node.js 22 with npm and Python 3. From the repository root run:
 ./run.sh
 ```
 
-Open **http://127.0.0.1:8100/**. The script builds the exact same static artifact as GitHub Pages and serves it on localhost with HTTP/1.1 Range requests and COOP/COEP headers for multi-threaded WebAssembly. Set `MICROCOGNITION_PORT` to change the port. The first visit downloads the pruned 65k-vocab Qwen3.5-0.8B Q4_0 weights (322 MB) and `wllama.wasm` (9.8 MB).
+Open **http://127.0.0.1:8100/**. The script builds the exact same static artifact as GitHub Pages and serves it on localhost with HTTP/1.1 Range requests and COOP/COEP headers for multi-threaded WebAssembly. Set `MICROCOGNITION_PORT` to change the port. The first visit downloads the SmolLM2-360M-Instruct Q4_0 weights (230 MB) and `wllama.wasm` (9.8 MB).
 
 ## Architecture
 
 | Role | Model (Pure WASM CPU) | Responsibility |
 |---|---|---|
-| Orchestrator | Qwen3.5-0.8B (`Q4_0`, 65k vocab) | Maintains the objective, chooses among constrained actions and approves or requests revision. |
+| Orchestrator | SmolLM2-360M-Instruct (`Q4_0`) | Maintains the objective, chooses among constrained actions and approves or requests revision. |
 | Interpreter | POTION-base-2M (`potion.mci`) | Embeds user input on CPU and compares with intent prototypes. |
 | Evaluator | MS MARCO TinyBERT-L2-v2 (`tinybert.mci`) | Scores passage relevance on CPU. |
-| Generator | Shared Qwen3.5-0.8B WASM instance | Produces email drafts, chat replies, analysis, and dataset rows on CPU. |
+| Generator | Shared SmolLM2-360M-Instruct WASM instance | Produces email drafts, chat replies, analysis, and dataset rows on CPU. |
 
 ## GitHub Pages deployment
 
-Choose **GitHub Actions** in the repository’s Pages settings and run [deploy-pages.yml](.github/workflows/deploy-pages.yml). Localhost and GitHub Pages run the exact same 1-to-1 static bundle: `wllama.wasm` for Qwen3.5-0.8B CPU inference, JS CPU encoders for POTION and TinyBERT, and Pyodide + SQLite in a worker.
+Choose **GitHub Actions** in the repository’s Pages settings and run [deploy-pages.yml](.github/workflows/deploy-pages.yml). Localhost and GitHub Pages run the exact same 1-to-1 static bundle: `wllama.wasm` for SmolLM2-360M-Instruct CPU inference, JS CPU encoders for POTION and TinyBERT, and Pyodide + SQLite in a worker.
 
 ## Verification
 

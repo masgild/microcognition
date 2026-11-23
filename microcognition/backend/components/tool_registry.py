@@ -296,14 +296,9 @@ class ToolRegistry:
             ),
             _tool_source_verify,
         )
-        from backend.components.email_tools import register_email_tools
         from backend.components.chat_tools import register_chat_tools
 
-        register_email_tools(self)
         register_chat_tools(self)
-        from backend.goals.tools import register_goal_tools
-
-        register_goal_tools(self)
 
     def list_tools(self) -> list[dict]:
         return [s.model_dump() for s in self._specs.values()]

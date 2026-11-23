@@ -8,7 +8,37 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from backend.components.budget import check_allowance, estimate_tokens, record_usage
+def estimate_tokens(text: str, runtime=None) -> int:
+    if not text:
+        return 0
+    if runtime is not None and callable(getattr(runtime, "count_tokens", None)):
+        try:
+            return int(runtime.count_tokens(text))
+        except Exception:
+            pass
+    return max(1, len(text) // 4)
+
+
+def check_allowance(budget_state, est_in: int, req_out: int) -> tuple[bool, int, str]:
+    usable = max(0, budget_state.remaining_tokens - budget_state.reserved_tokens)
+    if usable <= est_in + 16:
+        return False, 0, "budget_exhausted"
+    adj_out = min(req_out, max(16, usable - est_in))
+    return True, adj_out, "ok"
+
+
+def record_usage(budget_state, prompt_tokens: int, gen_tokens: int):
+    used = max(0, int(prompt_tokens) + int(gen_tokens))
+    return budget_state.model_copy(
+        update={
+            "consumed_tokens": budget_state.consumed_tokens + used,
+            "remaining_tokens": max(0, budget_state.remaining_tokens - used),
+        }
+    )
+
+
+def read_system_resources() -> dict:
+    return {"device": "WASM CPU"}
 from backend.components.chat_knowledge import (
     ChatKnowledgeStore,
     classify_topic_transition,
@@ -22,7 +52,6 @@ from backend.components.tool_registry import TOOL_REGISTRY
 from backend.components.chat_soul import SoulProfile, background_turn, wants_bootstrap
 from backend.components.chat_tools import format_chat_response
 from backend.components.compactor import compact_chat_context
-from backend.components.resource_scheduler import read_system_resources
 from backend.components.safety import (
     CRISIS_SUPPORT_MESSAGE,
     REFUSAL_MESSAGE,

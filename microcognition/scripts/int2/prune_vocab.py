@@ -15,7 +15,7 @@ import numpy as np
 
 from pack import gguf_entries, string
 
-TARGET_VOCAB = 65536
+TARGET_VOCAB = 139776
 
 
 def bytes_to_unicode() -> dict[int, str]:
@@ -104,9 +104,9 @@ def build_pruned_vocab(tokenizer_data: dict, target_vocab: int = TARGET_VOCAB):
         old_to_new[old_id] = new_id
         new_added_tokens.append({**tok, "id": new_id})
 
-    # Pad to exact target_vocab (multiple of 256) if fewer than target_vocab tokens were selected.
+    # Pad to exact target_vocab with -1 (zero-filled dummy rows, matching Qwen3.5's own padding).
     while len(old_ids) < target_vocab:
-        old_ids.append(old_ids[0])
+        old_ids.append(-1)
 
     return old_ids, old_to_new, new_vocab, kept_merges, new_added_tokens
 
@@ -162,14 +162,14 @@ def rewrite_gguf_metadata(blob: mmap.mmap, kv_count: int, old_ids: list[int], ol
             n = num("<Q")
             assert et == 8
             orig_tokens = [txt() for _ in range(n)]
-            pruned_tokens = [orig_tokens[oid] for oid in old_ids]
+            pruned_tokens = [orig_tokens[oid] if oid >= 0 else f"<|extra_pad_{i}|>" for i, oid in enumerate(old_ids)]
             new_meta.extend(pack_gguf_kv(key, 9, (8, pruned_tokens)))
         elif key == "tokenizer.ggml.token_type":
             et = num("<I")
             n = num("<Q")
             assert et == 5
             orig_types = np.frombuffer(blob.read(n * 4), dtype="<i4")
-            pruned_types = orig_types[old_ids]
+            pruned_types = np.array([orig_types[oid] if oid >= 0 else 3 for oid in old_ids], dtype="<i4")
             new_meta.extend(pack_gguf_kv(key, 9, (5, pruned_types)))
         elif key == "tokenizer.ggml.merges":
             skip(t)
@@ -332,7 +332,7 @@ def prune_gguf_to_existing_tokenizer(gguf_path: Path, tok_path: Path, target_voc
         old_ids = [orig_index[new_id_to_piece[nid]] for nid in range(len(new_id_to_piece))]
         old_to_new = {oid: nid for nid, oid in enumerate(old_ids)}
         while len(old_ids) < target_vocab:
-            old_ids.append(old_ids[0])
+            old_ids.append(-1)
 
         field = string("microcognition.int2.v1") + struct.pack("<I", 8)
         start = meta.index(field) + len(field)
@@ -386,6 +386,182 @@ def prune_gguf_to_existing_tokenizer(gguf_path: Path, tok_path: Path, target_voc
                         for i in range(0, size, 1 << 20):
                             out.write(blob[pos + i:pos + min(size, i + (1 << 20))])
             candidate.replace(gguf_path)
+
+
+GGML_BLOCK = {
+    0: (1, 4),      # F32
+    1: (1, 2),      # F16
+    2: (32, 18),    # Q4_0
+    3: (32, 20),    # Q4_1
+    8: (32, 34),    # Q8_0
+    12: (256, 144), # Q4_K
+    13: (256, 176), # Q5_K
+    14: (256, 210), # Q6_K
+    30: (1, 2),     # BF16
+}
+
+
+def decode_q6_k(raw_blocks: np.ndarray) -> np.ndarray:
+    """Exact llama.cpp dequantize_row_q6_K: (N_blocks, 210) uint8 -> (N_blocks, 256) float32."""
+    n = raw_blocks.shape[0]
+    ql = raw_blocks[:, :128]
+    qh = raw_blocks[:, 128:192]
+    sc = raw_blocks[:, 192:208].view(np.int8).astype(np.float32)
+    d = raw_blocks[:, 208:210].copy().view("<f2").astype(np.float32)  # (n, 1)
+    out = np.empty((n, 256), dtype=np.float32)
+    l_idx = np.arange(32)
+    is_idx = l_idx // 16  # 0 for 0..15, 1 for 16..31
+    for h in range(2):
+        ql_h = ql[:, h * 64:(h + 1) * 64]
+        qh_h = qh[:, h * 32:(h + 1) * 32]
+        sc_h = sc[:, h * 8:(h + 1) * 8]
+        q1 = ((ql_h[:, :32] & 0x0F) | (((qh_h >> 0) & 3) << 4)).astype(np.int16) - 32
+        q2 = ((ql_h[:, 32:64] & 0x0F) | (((qh_h >> 2) & 3) << 4)).astype(np.int16) - 32
+        q3 = ((ql_h[:, :32] >> 4) | (((qh_h >> 4) & 3) << 4)).astype(np.int16) - 32
+        q4 = ((ql_h[:, 32:64] >> 4) | (((qh_h >> 6) & 3) << 4)).astype(np.int16) - 32
+        base = h * 128
+        out[:, base:base + 32] = d * sc_h[:, is_idx + 0] * q1
+        out[:, base + 32:base + 64] = d * sc_h[:, is_idx + 2] * q2
+        out[:, base + 64:base + 96] = d * sc_h[:, is_idx + 4] * q3
+        out[:, base + 96:base + 128] = d * sc_h[:, is_idx + 6] * q4
+    return out
+
+
+def encode_q4_0_rows(values: np.ndarray) -> bytes:
+    """Standard llama.cpp Q4_0 block encoding (2-byte f16 scale + 16-byte split nibbles per 32 floats)."""
+    blocks = values.reshape(-1, 32)
+    idx = np.abs(blocks).argmax(axis=1)
+    amax = blocks[np.arange(len(blocks)), idx]
+    d = (amax / -8.0).astype(np.float32)
+    inv_d = np.divide(1.0, d, out=np.zeros_like(d), where=d != 0.0).astype(np.float32)
+    q = np.clip(np.floor(blocks * inv_d[:, None] + 8.5), 0, 15).astype(np.uint8)
+    packed = q[:, :16] | (q[:, 16:] << 4)
+    d_f16 = d.astype("<f2").view(np.uint8).reshape(-1, 2)
+    out = np.empty((len(blocks), 18), dtype=np.uint8)
+    out[:, :2] = d_f16
+    out[:, 2:] = packed
+    return out.tobytes()
+
+
+def prune_standard_gguf(
+    src_gguf: Path,
+    dest_gguf: Path,
+    tok_path: Path,
+    target_vocab: int = TARGET_VOCAB,
+    quantize_embd_q4_0: bool = True,
+):
+    """Prune token_embd.weight directly in a standard single-quantized GGUF (zero re-quantization)."""
+    import math
+
+    tok_data = json.loads(tok_path.read_text())
+    new_vocab: dict[str, int] = tok_data["model"]["vocab"]
+    new_added: list[dict] = tok_data.get("added_tokens", [])
+    kept_merges: list = tok_data["model"]["merges"]
+
+    with src_gguf.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as blob:
+        kv, meta, align, tensors, base = gguf_entries(blob)
+        blob.seek(24)
+        sizes = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+
+        def num(fmt):
+            return struct.unpack(fmt, blob.read(struct.calcsize(fmt)))[0]
+
+        def txt():
+            return blob.read(num("<Q")).decode()
+
+        def skip(t, n=1):
+            if t == 8:
+                for _ in range(n):
+                    blob.seek(num("<Q"), 1)
+            elif t == 9:
+                et = num("<I")
+                skip(et, num("<Q"))
+            else:
+                blob.seek(sizes[t] * n, 1)
+
+        orig_tokens = None
+        for _ in range(kv):
+            k = txt()
+            t = num("<I")
+            if k == "tokenizer.ggml.tokens":
+                et = num("<I")
+                n = num("<Q")
+                orig_tokens = [txt() for _ in range(n)]
+                break
+            skip(t)
+        assert orig_tokens is not None, "Missing tokenizer.ggml.tokens in GGUF"
+        orig_index = {piece: idx for idx, piece in enumerate(orig_tokens)}
+
+        new_id_to_piece = {nid: piece for piece, nid in new_vocab.items()}
+        for a in new_added:
+            new_id_to_piece[a["id"]] = a["content"]
+        old_ids = [orig_index[new_id_to_piece[nid]] for nid in range(len(new_id_to_piece))]
+        old_to_new = {oid: nid for nid, oid in enumerate(old_ids)}
+        while len(old_ids) < target_vocab:
+            old_ids.append(-1)
+
+        new_meta = rewrite_gguf_metadata(blob, kv, old_ids, old_to_new, kept_merges, {})
+
+        dest_gguf.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=dest_gguf.parent) as tmp:
+            tmp_dir = Path(tmp)
+            directory = bytearray()
+            plan = []
+            offset = 0
+            for name, dims, kind, pos in tensors:
+                blk_elems, blk_bytes = GGML_BLOCK[kind]
+                if name == "token_embd.weight":
+                    K, old_N = dims
+                    new_N = len(old_ids)
+                    assert K % blk_elems == 0
+                    row_bytes = (K // blk_elems) * blk_bytes
+                    raw = np.frombuffer(blob, dtype=np.uint8, count=old_N * row_bytes, offset=base + pos).reshape(old_N, row_bytes)
+                    selected = np.zeros((new_N, row_bytes), dtype=np.uint8)
+                    valid_mask = [i for i, oid in enumerate(old_ids) if oid >= 0]
+                    valid_oids = [old_ids[i] for i in valid_mask]
+                    selected[valid_mask] = raw[valid_oids]
+                    del raw
+                    te_file = tmp_dir / "token_embd.weight"
+                    if quantize_embd_q4_0 and kind == 14:
+                        # Convert Q6_K (840 B/row) -> Q4_0 (576 B/row) in chunks for ~31% faster LM head.
+                        blocks_per_row = K // 256
+                        with te_file.open("wb") as out_te:
+                            chunk_rows = 4096
+                            for r0 in range(0, new_N, chunk_rows):
+                                chunk = selected[r0:r0 + chunk_rows].reshape(-1, 210)
+                                floats = decode_q6_k(chunk)
+                                out_te.write(encode_q4_0_rows(floats))
+                        out_kind = 2
+                    else:
+                        te_file.write_bytes(selected.tobytes())
+                        out_kind = kind
+                    new_dims = [K, new_N]
+                    size = te_file.stat().st_size
+                    plan.append(te_file)
+                else:
+                    new_dims = dims
+                    out_kind = kind
+                    size = (math.prod(dims) // blk_elems) * blk_bytes
+                    plan.append((base + pos, size))
+                directory.extend(string(name) + struct.pack("<I", len(new_dims)))
+                directory.extend(struct.pack("<" + "Q" * len(new_dims), *new_dims) + struct.pack("<IQ", out_kind, offset))
+                offset += (size + align - 1) // align * align
+
+            candidate = tmp_dir / dest_gguf.name
+            with candidate.open("wb") as out:
+                out.write(b"GGUF" + struct.pack("<IQQ", 3, len(tensors), kv) + new_meta + directory)
+                for item in plan:
+                    out.write(bytes(-out.tell() % align))
+                    if isinstance(item, Path):
+                        with item.open("rb") as part:
+                            shutil.copyfileobj(part, out, 1 << 20)
+                    else:
+                        pos, size = item
+                        for i in range(0, size, 1 << 20):
+                            out.write(blob[pos + i:pos + min(size, i + (1 << 20))])
+            new_size = candidate.stat().st_size
+            candidate.replace(dest_gguf)
+    print(f"Wrote clean vocab-pruned GGUF: {dest_gguf} ({new_size:,} bytes)", flush=True)
 
 
 if __name__ == "__main__":

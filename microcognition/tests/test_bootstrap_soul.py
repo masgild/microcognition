@@ -186,7 +186,7 @@ class BootstrapTests(unittest.TestCase):
             with self.subTest(question=question):
                 result = self.say(question)
                 reply = result["response"]
-                for fact in ("three models", "POTION-base-2M", "Qwen3.5-0.8B", "orchestrator", "generator",
+                for fact in ("three models", "POTION-base-2M", "SmolLM2-360M-Instruct", "orchestrator", "generator",
                              "TinyBERT-L2-v2", "relevance"):
                     self.assertIn(fact, reply)
                 self.assertEqual("Meryem" in reply, question.startswith("Who built"))
@@ -205,7 +205,7 @@ class BootstrapTests(unittest.TestCase):
             self.assertGreater(result["counts"]["generations"], 0)
             system = self.rt.prompts[-1].split("<|im_end|>", 1)[0]
             for fact in ("Piper", "developers and designers", "Meryem fine-tuned me",
-                         "adoptive mom", "Meryem loves me like a pet.", "POTION-base-2M", "TinyBERT-L2-v2", "Qwen3.5-0.8B"):
+                         "adoptive mom", "Meryem loves me like a pet.", "POTION-base-2M", "TinyBERT-L2-v2", "SmolLM2-360M-Instruct"):
                 self.assertIn(fact, system)
         self.say("What models do you use?")
         followup = self.say("Could you elaborate on how the last one helps?")

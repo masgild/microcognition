@@ -1,7 +1,7 @@
 {
     "add_prefix_space": false,
     "added_tokens_decoder": {
-        "65510": {
+        "139628": {
             "content": "<|endoftext|>",
             "lstrip": false,
             "normalized": false,
@@ -9,7 +9,7 @@
             "single_word": false,
             "special": true
         },
-        "65511": {
+        "139629": {
             "content": "<|im_start|>",
             "lstrip": false,
             "normalized": false,
@@ -17,7 +17,7 @@
             "single_word": false,
             "special": true
         },
-        "65512": {
+        "139630": {
             "content": "<|im_end|>",
             "lstrip": false,
             "normalized": false,
@@ -25,7 +25,7 @@
             "single_word": false,
             "special": true
         },
-        "65513": {
+        "139631": {
             "content": "<|object_ref_start|>",
             "lstrip": false,
             "normalized": false,
@@ -33,7 +33,7 @@
             "single_word": false,
             "special": true
         },
-        "65514": {
+        "139632": {
             "content": "<|object_ref_end|>",
             "lstrip": false,
             "normalized": false,
@@ -41,7 +41,7 @@
             "single_word": false,
             "special": true
         },
-        "65515": {
+        "139633": {
             "content": "<|box_start|>",
             "lstrip": false,
             "normalized": false,
@@ -49,7 +49,7 @@
             "single_word": false,
             "special": true
         },
-        "65516": {
+        "139634": {
             "content": "<|box_end|>",
             "lstrip": false,
             "normalized": false,
@@ -57,7 +57,7 @@
             "single_word": false,
             "special": true
         },
-        "65517": {
+        "139635": {
             "content": "<|quad_start|>",
             "lstrip": false,
             "normalized": false,
@@ -65,7 +65,7 @@
             "single_word": false,
             "special": true
         },
-        "65518": {
+        "139636": {
             "content": "<|quad_end|>",
             "lstrip": false,
             "normalized": false,
@@ -73,7 +73,7 @@
             "single_word": false,
             "special": true
         },
-        "65519": {
+        "139637": {
             "content": "<|vision_start|>",
             "lstrip": false,
             "normalized": false,
@@ -81,7 +81,7 @@
             "single_word": false,
             "special": true
         },
-        "65520": {
+        "139638": {
             "content": "<|vision_end|>",
             "lstrip": false,
             "normalized": false,
@@ -89,7 +89,7 @@
             "single_word": false,
             "special": true
         },
-        "65521": {
+        "139639": {
             "content": "<|vision_pad|>",
             "lstrip": false,
             "normalized": false,
@@ -97,7 +97,7 @@
             "single_word": false,
             "special": true
         },
-        "65522": {
+        "139640": {
             "content": "<|image_pad|>",
             "lstrip": false,
             "normalized": false,
@@ -105,7 +105,7 @@
             "single_word": false,
             "special": true
         },
-        "65523": {
+        "139641": {
             "content": "<|video_pad|>",
             "lstrip": false,
             "normalized": false,
@@ -113,7 +113,7 @@
             "single_word": false,
             "special": true
         },
-        "65524": {
+        "139642": {
             "content": "<tool_call>",
             "lstrip": false,
             "normalized": false,
@@ -121,7 +121,7 @@
             "single_word": false,
             "special": false
         },
-        "65525": {
+        "139643": {
             "content": "</tool_call>",
             "lstrip": false,
             "normalized": false,
@@ -129,7 +129,7 @@
             "single_word": false,
             "special": false
         },
-        "65526": {
+        "139644": {
             "content": "<|fim_prefix|>",
             "lstrip": false,
             "normalized": false,
@@ -137,7 +137,7 @@
             "single_word": false,
             "special": false
         },
-        "65527": {
+        "139645": {
             "content": "<|fim_middle|>",
             "lstrip": false,
             "normalized": false,
@@ -145,7 +145,7 @@
             "single_word": false,
             "special": false
         },
-        "65528": {
+        "139646": {
             "content": "<|fim_suffix|>",
             "lstrip": false,
             "normalized": false,
@@ -153,7 +153,7 @@
             "single_word": false,
             "special": false
         },
-        "65529": {
+        "139647": {
             "content": "<|fim_pad|>",
             "lstrip": false,
             "normalized": false,
@@ -161,7 +161,7 @@
             "single_word": false,
             "special": false
         },
-        "65530": {
+        "139648": {
             "content": "<|repo_name|>",
             "lstrip": false,
             "normalized": false,
@@ -169,7 +169,7 @@
             "single_word": false,
             "special": false
         },
-        "65531": {
+        "139649": {
             "content": "<|file_sep|>",
             "lstrip": false,
             "normalized": false,
@@ -177,7 +177,7 @@
             "single_word": false,
             "special": false
         },
-        "65532": {
+        "139650": {
             "content": "<tool_response>",
             "lstrip": false,
             "normalized": false,
@@ -185,7 +185,7 @@
             "single_word": false,
             "special": false
         },
-        "65533": {
+        "139651": {
             "content": "</tool_response>",
             "lstrip": false,
             "normalized": false,
@@ -193,7 +193,7 @@
             "single_word": false,
             "special": false
         },
-        "65534": {
+        "139652": {
             "content": "<think>",
             "lstrip": false,
             "normalized": false,
@@ -201,7 +201,7 @@
             "single_word": false,
             "special": false
         },
-        "65535": {
+        "139653": {
             "content": "</think>",
             "lstrip": false,
             "normalized": false,

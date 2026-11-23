@@ -1,10 +1,11 @@
 import { Wllama } from "@wllama/wllama";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
+import { FAST_CHAT_SYSTEM } from "./fastChat";
 
-const model = "microcognition/Qwen3.5-0.8B-Q4_0-WASM";
-const modelBytes = 321959296;
-const assetTag = "v=wasm-q4-64k";
+const model = "bartowski/SmolLM2-360M-Instruct-GGUF";
+const modelBytes = 229733280;
+const modelDir = "smollm2-360m-instruct";
 
 function isMobileDevice(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -16,12 +17,15 @@ function isMobileDevice(): boolean {
 
 function cpuThreads(): number {
   const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
-  return Math.max(1, Math.min(4, cores - 1 || 1));
+  const limit = !isMobileDevice() && cores >= 12 ? Math.min(8, Math.floor(cores / 2)) : 4;
+  return Math.max(1, Math.min(limit, cores - 1));
 }
 
 let device = "WASM CPU";
 let enginePromise: Promise<Wllama> | undefined;
 let loadPromise: Promise<string> | undefined;
+let warmAbort: AbortController | null = null;
+let warmPromise: Promise<void> | null = null;
 
 async function getWllama(): Promise<Wllama> {
   return (enginePromise ??= Promise.resolve().then(() => {
@@ -37,7 +41,7 @@ let tokenizer: Promise<Tokenizer> | undefined;
 
 function vocabulary() {
   async function file(name: string) {
-    const url = new URL(`int2-v2/${name}?${assetTag}`, document.baseURI).href;
+    const url = new URL(`${modelDir}/${name}`, document.baseURI).href;
     let r: Response | undefined;
     if (typeof caches !== "undefined") {
       try {
@@ -52,7 +56,7 @@ function vocabulary() {
       }
     }
     r ??= await fetch(url);
-    if (!r.ok) throw new Error("Unable to load the Qwen tokenizer.");
+    if (!r.ok) throw new Error("Unable to load the SmolLM2 tokenizer.");
     return r.json();
   }
   return (tokenizer ??= Promise.all([file("tokenizer.json"), file("tokenizer_config.json")])
@@ -93,7 +97,7 @@ async function fetchModelBlob(
 ): Promise<Blob> {
   const response = await fetch(url, { signal });
   if (!response.ok || !response.body) {
-    throw new Error(`Unable to download Qwen model (HTTP ${response.status}).`);
+    throw new Error(`Unable to download SmolLM2 model (HTTP ${response.status}).`);
   }
   const totalBytes = Number(response.headers.get("Content-Length") || 0) || modelBytes;
   const totalMb = Math.round(totalBytes / 1e6);
@@ -106,10 +110,10 @@ async function fetchModelBlob(
     if (value) {
       chunks.push(new Uint8Array(value));
       loaded += value.byteLength;
-      progress(`Downloading Qwen · ${Math.round(loaded / 1e6)} / ${totalMb} MB`);
+      progress(`Downloading SmolLM2 · ${Math.round(loaded / 1e6)} / ${totalMb} MB`);
     }
   }
-  progress("Initializing Qwen on CPU…");
+  progress("Initializing SmolLM2 on CPU…");
   return new Blob(chunks, { type: "application/octet-stream" });
 }
 
@@ -130,7 +134,7 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
       await clearLegacyWebGlCache();
       const wllama = await getWllama();
       if (!wllama.isModelLoaded()) {
-        const modelUrl = new URL("int2-v2/qwen.gguf", document.baseURI).href;
+        const modelUrl = new URL(`${modelDir}/SmolLM2-360M-Instruct-Q4_0.gguf`, document.baseURI).href;
         const mobile = isMobileDevice();
         const threads = cpuThreads();
         const baseParams = {
@@ -138,9 +142,10 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
           n_parallel: 1,
           n_gpu_layers: 0,
           n_threads: threads,
+          flash_attn: true,
           warmup: false,
         };
-        progress(`Loading Qwen on CPU · ${Math.round(modelBytes / 1e6)} MB`);
+        progress(`Loading SmolLM2 on CPU · ${Math.round(modelBytes / 1e6)} MB`);
         try {
           await wllama.loadModelFromUrl(modelUrl, {
             ...baseParams,
@@ -152,15 +157,15 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
               const loadedMb = Math.round(loaded / 1e6);
               const totalMb = Math.round(totalBytes / 1e6);
               if (loaded >= totalBytes && totalBytes > 0) {
-                progress("Initializing Qwen on CPU…");
+                progress("Initializing SmolLM2 on CPU…");
               } else if (loadedMb > 0) {
-                progress(`Downloading Qwen · ${loadedMb} / ${totalMb} MB`);
+                progress(`Downloading SmolLM2 · ${loadedMb} / ${totalMb} MB`);
               }
             },
           });
         } catch (error) {
           if (signal.aborted || !isStorageSpaceError(error)) throw error;
-          progress("Cache full — loading Qwen in memory…");
+          progress("Cache full — loading SmolLM2 in memory…");
           const blob = await fetchModelBlob(modelUrl, signal, progress);
           await wllama.loadModel([blob], baseParams);
         }
@@ -176,6 +181,34 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
   return loadPromise;
 }
 
+export function warmFastChat(): void {
+  if (warmPromise) return;
+  const ctl = new AbortController();
+  warmAbort = ctl;
+  warmPromise = (async () => {
+    try {
+      const wllama = await getWllama();
+      if (!wllama.isModelLoaded() || ctl.signal.aborted) return;
+      await wllama.createChatCompletion({
+        messages: [
+          { role: "system", content: FAST_CHAT_SYSTEM },
+          { role: "user", content: "Hi" },
+        ],
+        stream: false,
+        max_tokens: 1,
+        temperature: 0,
+        cache_prompt: true,
+        abortSignal: ctl.signal,
+      });
+    } catch {
+      // Aborted by a real user turn or optional warm-up failure.
+    } finally {
+      if (warmAbort === ctl) warmAbort = null;
+      warmPromise = null;
+    }
+  })();
+}
+
 export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "devices") return device;
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
@@ -186,6 +219,12 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   await loadGenerator(signal, (text) =>
     window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })),
   );
+  if (warmAbort) {
+    warmAbort.abort();
+  }
+  if (warmPromise) {
+    await warmPromise;
+  }
   const wllama = await getWllama();
   let schema = call.schema;
   const messages = call.messages.map((m) => ({ role: m.role, content: m.content }));
@@ -240,21 +279,21 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
     const commonParams = {
       messages,
       max_tokens: maxTokens,
-      temperature: call.temperature || 0.6,
+      temperature: call.temperature ?? 0.6,
       top_k: 40,
       top_p: call.think ? 0.95 : 0.9,
       min_p: 0.05,
-      penalty_present: call.fastChat ? 0.6 : call.think ? 1.5 : 1.0,
-      penalty_repeat: 1.15,
+      penalty_present: call.fastChat ? 0 : call.think ? 1.5 : 1.0,
+      penalty_repeat: call.fastChat ? 1.0 : 1.15,
       seed: call.seed,
       cache_prompt: true,
-      chat_template_kwargs: { enable_thinking: call.think },
       abortSignal: controller.signal,
     };
 
     let text = "";
     let reasoning = "";
     let promptTokens = 0;
+    let cachedPromptTokens: number | undefined;
     let completionTokens = 0;
     let firstTokenMs: number | null = null;
 
@@ -289,7 +328,13 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
             completionTokens++;
             emitStream(text);
           }
+          if (chunk.timings) {
+            cachedPromptTokens = chunk.timings.cache_n;
+            promptTokens = cachedPromptTokens + chunk.timings.prompt_n;
+            completionTokens = chunk.timings.predicted_n;
+          }
           if (chunk.usage) {
+            cachedPromptTokens = chunk.usage.prompt_tokens_details?.cached_tokens ?? cachedPromptTokens;
             promptTokens = chunk.usage.prompt_tokens ?? promptTokens;
             completionTokens = chunk.usage.completion_tokens ?? completionTokens;
           }
@@ -328,6 +373,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       }
       text = valid;
       promptTokens = result.usage?.prompt_tokens ?? 0;
+      cachedPromptTokens = result.usage?.prompt_tokens_details?.cached_tokens;
       completionTokens = result.usage?.completion_tokens ?? 0;
       firstTokenMs = performance.now() - start;
     }
@@ -352,6 +398,7 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       model,
       device,
       prompt_tokens: promptTokens,
+      cached_prompt_tokens: cachedPromptTokens,
       token_count: completionTokens,
       ttft_ms: firstTokenMs,
       tokens_per_second: decodeTps,

@@ -1,8 +1,8 @@
-MicroCognition INT2 weight distribution, versions 1 and 2
+MicroCognition browser model weights
 
-Qwen3.5-0.8B by the Qwen team, derived from the Unsloth BF16 GGUF
-https://huggingface.co/Qwen/Qwen3.5-0.8B
-https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/tree/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0
+SmolLM2-360M-Instruct by Hugging Face, Q4_0 quantization by bartowski
+https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct
+https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/tree/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec
 Apache License 2.0, see Apache-2.0.txt
 
 POTION-base-2M by MinishLab
@@ -13,7 +13,5 @@ MS MARCO TinyBERT L2 v2 by Cross-Encoder
 https://huggingface.co/cross-encoder/ms-marco-TinyBERT-L2-v2/tree/81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc
 Apache License 2.0, see Apache-2.0.txt
 
-MicroCognition converted these pretrained tensors to a groupwise two-bit
-codebook format and pruned values near zero. The experimental INT2-v2 build also removes 512
-feed-forward channels per layer from Qwen before quantization. Tokenizers
-come from upstream.
+MicroCognition converted the two encoders to a groupwise two-bit codebook
+format and pruned values near zero. Tokenizers come from upstream.
