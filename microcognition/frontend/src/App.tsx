@@ -1,9 +1,7 @@
-import { chatHistories } from "./browser/chatHistory";
 import { Settings as SettingsIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MODE_LABELS, ModeIcon } from "./controls";
 import {
-  BackendUnavailable,
   localProvider,
   type HistoryItem,
   type Metadata,
@@ -14,20 +12,15 @@ import { ModelGate } from "./ModelGate";
 import { BinaryLogo } from "./BinaryLogo";
 import { AssistantReply } from "./AssistantReply";
 import { MicroMascot } from "./MicroMascot";
-import { CONVERSATION_ENDED_MESSAGE, isHarmfulRequest } from "./safety";
+import { CONVERSATION_ENDED_MESSAGE } from "./safety";
 import { readChats } from "./storage";
 
-function backendAddress(): string {
-  return sessionStorage.getItem("mc-inference-origin") ?? "";
-}
-
-function conversationId(browser: boolean) {
+function conversationId() {
   const key = "mc-local-conversation";
   const saved = localStorage.getItem(key);
   if (saved && /^[a-f0-9-]{36}$/i.test(saved)) return saved;
   const id = crypto.randomUUID();
   localStorage.setItem(key, id);
-  if (browser) chatHistories.set(id, []);
   return id;
 }
 
@@ -37,7 +30,6 @@ const labels: Record<string, string> = {
   max_interpretations: "Interpretation attempts",
   max_evaluations: "Evaluations",
   max_generations: "Generation attempts",
-  cpu_threads: "CPU threads",
   max_processing_seconds: "Time limit (seconds)",
   orchestrator_max_tokens: "Controller token limit",
   orchestrator_temperature: "Controller temperature",
@@ -46,11 +38,6 @@ const labels: Record<string, string> = {
 };
 
 export default function App() {
-  const [endpoint, setEndpoint] = useState(backendAddress);
-  function connect(address: string) {
-    sessionStorage.setItem("mc-inference-origin", address);
-    setEndpoint(address);
-  }
   const [home, setHome] = useState(true);
   const [visited, setVisited] = useState(false);
   const homeButtons = useRef<HTMLDivElement>(null);
@@ -70,7 +57,7 @@ export default function App() {
       <main className="home" aria-label="Workspace" hidden={!home}>
         <div className="home-content">
           <BinaryLogo />
-          <ModelGate key={endpoint} endpoint={endpoint} active={home} onConnect={connect}>
+          <ModelGate active={home}>
             <div className="home-modes" ref={homeButtons}>
               <button
                 className="mode-button mode-chat"
@@ -83,15 +70,15 @@ export default function App() {
           </ModelGate>
         </div>
       </main>
-      {visited && <ChatWorkspace endpoint={endpoint} onConnect={connect} hidden={home} onBack={returnHome} />}
+      {visited && <ChatWorkspace hidden={home} onBack={returnHome} />}
     </>
   );
 }
 
-function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
-  endpoint: string; onConnect: (address: string) => void; hidden: boolean; onBack: () => void;
+function ChatWorkspace({ hidden, onBack }: {
+  hidden: boolean; onBack: () => void;
 }) {
-  const [id] = useState(() => conversationId(!endpoint));
+  const [id] = useState(conversationId);
   const [legacyChats] = useState(() => readChats().chats);
   const dialog = useRef<HTMLDialogElement>(null);
   const endedDialog = useRef<HTMLDialogElement>(null);
@@ -104,8 +91,6 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
   }
 
   const [focused, setFocused] = useState(false);
-  const [address, setAddress] = useState(endpoint);
-  useEffect(() => setAddress(endpoint), [endpoint]);
   const [browserProgress, setBrowserProgress] = useState("");
   const [streamText, setStreamText] = useState("");
   const [pendingUser, setPendingUser] = useState<string | null>(null);
@@ -126,14 +111,7 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
   }, []);
 
   const [attempt, setAttempt] = useState(0);
-  const provider = useMemo(() => {
-    try {
-      return localProvider(endpoint);
-    } catch {
-      return null;
-    }
-  }, [endpoint]);
-  const freshBrowserChat = useRef(!endpoint && chatHistories.get(id)?.length === 0);
+  const [provider] = useState(localProvider);
   const [meta, setMeta] = useState<Metadata | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [text, setText] = useState("");
@@ -151,24 +129,16 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
 
   useEffect(() => {
     let live = true;
-    if (endpoint) freshBrowserChat.current = false;
-    const skipHistory = !endpoint && freshBrowserChat.current;
     setMeta(null);
     setError("");
     (async () => {
-      if (!provider)
-        throw new Error(
-          endpoint
-            ? "Enter a valid HTTP or HTTPS inference address in Settings."
-            : "Connect your MicroCognition inference service in Settings to begin.",
-        );
       const metadata = await provider.status();
-      const dialogue = skipHistory ? undefined : await provider.history(id);
+      const dialogue = await provider.history(id);
       if (live) {
         setMeta(metadata);
-        if (dialogue) setHistory(dialogue.history);
+        setHistory(dialogue.history);
         setSettings(metadata.defaults);
-        if (dialogue) setConversationEnded(dialogue.status === "conversation_ended");
+        setConversationEnded(dialogue.status === "conversation_ended");
       }
     })().catch((err) => {
       if (live) setError(String(err.message));
@@ -177,7 +147,7 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
       live = false;
       controller.current?.abort();
     };
-  }, [provider, endpoint, id, attempt]);
+  }, [provider, id, attempt]);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -193,13 +163,12 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
   }, [focused, hidden]);
 
   function reportError(err: unknown) {
-    if (err instanceof BackendUnavailable) setMeta(null);
     setError(err instanceof Error ? err.message : String(err));
   }
 
   async function resetConversation() {
     try {
-      await provider?.clear(id);
+      await provider.clear(id);
       setHistory([]);
       setFreshChatLength(null);
       setRun(null);
@@ -212,9 +181,9 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
     }
   }
 
-  const chatReady = !!meta || !endpoint;
+  const chatReady = !!meta;
   async function send(input = text) {
-    if (!provider || !input.trim() || !chatReady || controller.current || conversationEnded) return;
+    if (!input.trim() || !chatReady || controller.current || conversationEnded) return;
     const trimmed = input.trim();
     const ctl = new AbortController();
     controller.current = ctl;
@@ -237,17 +206,9 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
         previous?.skill === "bootstrap" ? { soulRevision: previous.revision } : undefined,
       );
       setRun(result);
-      if (result.status === "conversation_ended" || isHarmfulRequest(trimmed)) {
-        const nextHistory =
-          result.status === "conversation_ended"
-            ? result.state.history
-            : [
-              ...history,
-              { role: "user" as const, content: trimmed, mode: "chat" as const },
-              { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode: "chat" as const },
-            ];
-        setHistory(nextHistory);
-        setFreshChatLength(nextHistory.length);
+      if (result.status === "conversation_ended") {
+        setHistory(result.state.history);
+        setFreshChatLength(result.state.history.length);
         setConversationEnded(true);
         endedDialog.current?.showModal();
       } else if (result.response) {
@@ -275,16 +236,7 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
         );
       }
     } catch (e) {
-      if (isHarmfulRequest(trimmed)) {
-        const nextHistory = [
-          ...history,
-          { role: "user" as const, content: trimmed, mode: "chat" as const },
-          { role: "assistant" as const, content: CONVERSATION_ENDED_MESSAGE, mode: "chat" as const },
-        ];
-        setHistory(nextHistory);
-        setConversationEnded(true);
-        endedDialog.current?.showModal();
-      } else if (ctl.signal.aborted) {
+      if (ctl.signal.aborted) {
         setText(trimmed);
         setError("Stopped.");
       } else {
@@ -309,7 +261,7 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
         </button>
         <h1><ModeIcon mode="chat" size={16} pixel /> {MODE_LABELS.chat}</h1>
         <div className="tool-header-actions">
-          <span role="status">{browserProgress || (meta ? endpoint ? "Models ready" : "CPU · on device" : error ? "Backend unavailable" : endpoint ? "Connecting…" : "Opening browser workspace…")}</span>
+          <span role="status">{browserProgress || (meta ? "CPU · on device" : error ? "Workspace unavailable" : "Opening browser workspace…")}</span>
           <button type="button" className="settings-button" aria-label="Settings" title="Settings" onClick={() => openUtility("settings")}>
             <SettingsIcon size={16} aria-hidden="true" />
           </button>
@@ -437,7 +389,7 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
         )}
       </div>
       {error && <div className="error-text" role="alert">{error}{" "}
-        {!meta && endpoint && <button type="button" onClick={() => setAttempt((a) => a + 1)}>Reconnect</button>}
+        {!meta && <button type="button" onClick={() => setAttempt((a) => a + 1)}>Retry</button>}
       </div>}
       <dialog className="utility-dialog" ref={dialog} aria-labelledby="utility-title">
         <header>
@@ -446,32 +398,9 @@ function ChatWorkspace({ endpoint, onConnect, hidden, onBack }: {
         </header>
         {utility === "settings" && (
           <>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (address !== endpoint) {
-                  setHistory([]);
-                  setRun(null);
-                }
-                onConnect(address);
-                setAttempt((a) => a + 1);
-              }}
-            >
-              <label>
-                Inference backend
-                <input
-                  type="url"
-                  placeholder="https://your-inference-service.example"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                />
-              </label>
-              <button disabled={busy}>Connect</button>
-              {!endpoint && <p>Leave empty to use the models on this device.</p>}
-            </form>
             {meta && (
               <fieldset disabled={busy} className="control-settings">
-                {Object.entries(labels).filter(([key]) => endpoint || key !== "cpu_threads").map(([key, label]) => {
+                {Object.entries(labels).map(([key, label]) => {
                   const generator = key.startsWith("generator_");
                   const value = generator
                     ? (decoding[key] ??

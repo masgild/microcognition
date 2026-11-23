@@ -187,28 +187,10 @@ export interface InferenceProvider {
   ): Promise<Run>;
 }
 
-export class BackendUnavailable extends Error {}
-
-export function localProvider(base: string): InferenceProvider {
-  const url = new URL(base || location.origin);
-  if (!["https:", "http:"].includes(url.protocol))
-    throw new Error("Use an HTTP or HTTPS backend address.");
-  if (!url.pathname.endsWith("/")) url.pathname += "/";
+export function localProvider(): InferenceProvider {
   const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
-    let response: Response;
-    try {
-      const transport = base ? fetch : (await import("./browser/transport")).browserFetch;
-      response = await transport(new URL(path, url), init);
-    } catch (error) {
-      if (!base || init?.signal?.aborted) throw error;
-      throw new BackendUnavailable(`Cannot reach the inference service at ${url.href}. Check that it is running, then reconnect.`);
-    }
-    if ([502, 503, 504].includes(response.status))
-      throw new BackendUnavailable(`The inference service at ${url.href} is unavailable (HTTP ${response.status}). Reconnect when it is ready.`);
-    if (!response.headers.get("content-type")?.includes("application/json"))
-      throw new Error(
-        "Connect the MicroCognition inference service in Settings.",
-      );
+    const { browserFetch } = await import("./browser/transport");
+    const response = await browserFetch(new URL(path, location.origin), init);
     if (!response.ok)
       throw new Error(
         `Backend returned ${response.status}: ${(await response.text()).slice(0, 250)}`,

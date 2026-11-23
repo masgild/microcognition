@@ -86,7 +86,7 @@ try {
         has: page.getByRole("heading", { name: "Generator", exact: true }),
       }).locator("pre").innerText());
       await button("Close").click();
-      const generation = trace.find(event => event.data?.model)?.data;
+      const generation = trace.flatMap(event => event.data?.calls ?? []).at(-1);
       if (!generation || !generation.device.startsWith("WASM CPU")) {
         throw Error(`Missing CPU model trace for ${id}`);
       }

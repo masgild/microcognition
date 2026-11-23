@@ -1,6 +1,8 @@
 # MicroCognition
 
-MicroCognition runs Chat, Write emails, Analyze, Create dataset and Help Me Set Goals directly in a browser on **pure WASM CPU** (`@wllama/wllama` + Pyodide). Localhost and GitHub Pages serve the exact same static build — zero GPU drivers, zero shader compilation, works on desktops, iOS, and Android.
+[Open MicroCognition on GitHub Pages](https://masgild.github.io/microcognition/). Chat runs entirely in your browser. Each turn goes through the Python chat orchestrator in a Pyodide worker, with SmolLM2 running on WebAssembly CPU and the conversation saved in browser SQLite.
+
+The default chat instructions and persona live in [SOUL.md](microcognition/configs/SOUL.md). The shared generator builds the system message for each turn using those instructions, the conversation’s approved persona and any applicable task guidance.
 
 ## Run locally
 
@@ -33,20 +35,21 @@ From `microcognition/frontend` (Node 22 and Python 3):
 npm test
 npm run build
 npm run test:browser
+PAGES_URL=https://masgild.github.io/microcognition/ npm run test:browser
 ```
 
 ## CPU chat benchmark
 
-With the app running locally, run the following from `microcognition/frontend`.
+To benchmark the published app, run the following from `microcognition/frontend`.
 
 ```bash
 npx playwright install chromium
-npm run benchmark:chat -- http://127.0.0.1:8100/ chat-results.json
+npm run benchmark:chat -- https://masgild.github.io/microcognition/ chat-results.json
 ```
 
 The benchmark sends four three-turn conversations through the chat UI in headless Chromium with the GPU disabled. Each conversation starts in a fresh browser context after the workspace reports ready. It times submission to the first visible answer text and to the complete reply on the browser clock. The JSON records the rendered answers, model, thread count and available prompt-cache counters. The first nine prompts have exact short-answer checks. The final three exercise explanation, prediction and summarization.
 
-On an Intel Core i9-11950H, Chromium 159 produced the following medians across 12 turns. The content score allows extra wording. The exact-answer score also requires the requested format on the nine short-answer prompts.
+Before the browser shortcut was removed, Chromium 159 on an Intel Core i9-11950H produced the following medians across 12 turns. The content score allows extra wording. The exact-answer score also requires the requested format on the nine short-answer prompts.
 
 | Model | WASM threads | First text | Follow-up first text | Complete reply | Content correct | Exact short answers |
 |---|---:|---:|---:|---:|---:|---:|

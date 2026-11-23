@@ -21,11 +21,6 @@ export async function encoderDevice() {
 
 let potionPromise: Promise<CpuPotion> | undefined;
 let tinybertPromise: Promise<CpuTinyBert> | undefined;
-const repositories = {
-  potion: "minishlab/potion-base-2M/resolve/389b9f64be5aa4ae7a6bc6fe95ef20ce485ae5da",
-  tinybert: "cross-encoder/ms-marco-TinyBERT-L2-v2/resolve/81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc",
-} as const;
-
 async function cachedFetch(url: string) {
   if (typeof caches !== "undefined") {
     try {
@@ -40,17 +35,15 @@ async function cachedFetch(url: string) {
   return fetch(url);
 }
 
-async function fetchRepoFile(name: keyof typeof repositories, path: string, cacheable = false) {
-  const url = `https://huggingface.co/${repositories[name]}/${path}`;
-  const response = await (cacheable ? cachedFetch(url) : fetch(url));
-  if (!response.ok) throw new Error(`Could not load ${name}/${path} (HTTP ${response.status}).`);
-  return response;
-}
-
-async function fetchModelAssets(name: keyof typeof repositories) {
+async function fetchModelAssets(name: "potion" | "tinybert") {
+  async function tokenizerFile(path: string) {
+    const response = await cachedFetch(`${int2Root}/${name}/${path}`);
+    if (!response.ok) throw new Error(`Could not load ${name}/${path} (HTTP ${response.status}).`);
+    return response.json();
+  }
   return Promise.all([
-    fetchRepoFile(name, "tokenizer_config.json", true).then(r => r.json()),
-    fetchRepoFile(name, "tokenizer.json", true).then(r => r.json()),
+    tokenizerFile("tokenizer_config.json"),
+    tokenizerFile("tokenizer.json"),
     fetch(int2Root + "/" + name + ".mci").then(r => {
       if (!r.ok) throw Error("Unable to load packed " + name + " weights (" + r.status + ")");
       return r.arrayBuffer();

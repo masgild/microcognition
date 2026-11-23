@@ -1,7 +1,5 @@
 import type { Message } from "./types";
 
-const SYSTEM =
-  "You are MicroCognition, a helpful assistant. Answer clearly in the user's language. Follow the complete request, including the requested format and explanation. Be precise; do not invent facts. Say when you do not know.";
 const encoder = new TextEncoder();
 const byteLength = (text: string) => encoder.encode(text).length;
 const neutralize = (text: string) => text.replace(/<\|/g, "< |");
@@ -10,7 +8,7 @@ const neutralize = (text: string) => text.replace(/<\|/g, "< |");
 // room for ChatML framing and up to 768 output tokens in the 4096-token context.
 export function prepareMessages(
   history: Message[],
-  systemInstruction = SYSTEM,
+  systemInstruction: string,
 ) {
   systemInstruction = neutralize(systemInstruction);
   const usable = history.filter(

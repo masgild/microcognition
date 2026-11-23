@@ -8,21 +8,31 @@ import re
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import yaml
 from pydantic import BaseModel, Field
 
+
+class BundledSoul(NamedTuple):
+    persona: str
+    facts: dict[str, str]
+    instruction: str
+    emoji_style: str
+
+
 @lru_cache(maxsize=1)
-def bundled_soul() -> tuple[str, dict[str, str]]:
+def bundled_soul() -> BundledSoul:
     source = (Path(__file__).resolve().parents[2] / "configs/SOUL.md").read_text()
-    section = re.search(r"^## Creator\n((?:- .+(?:\n|$))+)", source, re.M)
-    if section is None:
-        raise ValueError("SOUL.md is missing its creator profile.")
-    persona = source[:section.start()] + source[section.end():]
-    facts = dict(re.findall(r"^- (\w+): (.+)$", section[1], re.M))
+    sections = re.split(r"^## (.+)\n", source, flags=re.M)
+    content = dict(zip(sections[1::2], sections[2::2]))
+    instruction = content.pop("Chat instructions").strip()
+    emoji_style = content.pop("Casual emoji style").strip()
+    creator = content.pop("Creator")
+    persona = sections[0] + "".join(f"## {title}\n{body}" for title, body in content.items())
+    facts = dict(re.findall(r"^- (\w+): (.+)$", creator, re.M))
     facts["Architecture"] = " ".join(facts[key] for key in ("Architecture", "Interpreter", "Shared", "Evaluator"))
-    return persona.strip(), facts
+    return BundledSoul(persona.strip(), facts, instruction, emoji_style)
 
 
 # These describe the two shared knowledge topics for the same local sentence
@@ -135,7 +145,7 @@ def preference_background(text: str) -> tuple[str, list[str] | None] | None:
 
 
 def background_topic(text: str, last_message: dict) -> Literal["creator", "architecture"] | None:
-    facts = bundled_soul()[1]
+    facts = bundled_soul().facts
     name = re.escape(facts["Name"])
     mentions_person = re.search(
         rf"\b(?:{name}|your (?:adoptive )?(?:mom|mum|mother|parent|family|creator|maker)s?"
@@ -157,7 +167,7 @@ def background_topic(text: str, last_message: dict) -> Literal["creator", "archi
 
 def assistant_background(text: str, topic: Literal["creator", "architecture"], embed=None) -> tuple[str, list[str] | None]:
     """Retrieve trusted facts for a turn that concerns Micro's background."""
-    facts = bundled_soul()[1]
+    facts = bundled_soul().facts
     include_people = topic == "creator"
     subject = re.sub(r"\b(?:can|could|would|will) you\b", "", text, flags=re.I)
     about_micro = re.search(r"\b(?:you|your|yourself|micro(?:cognition)?|tu|toi|ton)\b", subject, re.I)
@@ -200,7 +210,7 @@ def assistant_background(text: str, topic: Literal["creator", "architecture"], e
 
 def personal_background_excerpts(text: str, *, follow_up: bool) -> list[str] | None:
     """For open-ended English biography questions, decode only approved facts."""
-    facts = bundled_soul()[1]
+    facts = bundled_soul().facts
     name = facts["Name"]
     question = text.casefold().strip()
     if not re.match(r"(?:who|what|why|when|where|how|did|does|is|was|tell me (?:more )?about)\b", question):

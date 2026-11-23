@@ -23,8 +23,8 @@ export default defineConfig({
         const encoderDir = resolve(publicDir, "int2-v2");
         await cp(publicDir, dir ?? resolve(publicDir, "../dist"), {
           recursive: true,
-          // Only the two encoder artifacts belong in this directory in the published build.
-          filter: src => dirname(src) !== encoderDir || ["tinybert.mci", "potion.mci"].includes(basename(src)),
+          // Exclude retired weights while shipping both encoders and their tokenizers.
+          filter: src => dirname(src) !== encoderDir || ["potion", "tinybert", "tinybert.mci", "potion.mci"].includes(basename(src)),
         });
       },
     },

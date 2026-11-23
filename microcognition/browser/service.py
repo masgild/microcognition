@@ -82,7 +82,8 @@ class BrowserRuntime:
         if result.get("stopped") or cancel.is_set() or request_cancelled():
             raise InferenceStopped()
         self.device = result["device"]
-        self.calls.append({k: result[k] for k in ("model", "device", "token_count", "prompt_tokens", "inference_ms")})
+        metrics = ("model", "device", "token_count", "prompt_tokens", "cached_prompt_tokens", "inference_ms")
+        self.calls.append({key: result[key] for key in metrics if key in result})
         if on_token:
             on_token(result["text"])
         return result
@@ -148,19 +149,6 @@ async def _asgi_request(method, path, headers, payload):
 
 async def dispatch(method, path, headers, body):
     main.app.state.memory.soul_profile.cache_clear()
-    if path == "/_browser/sync-chat":
-        payload = json.loads(body.to_py().tobytes().decode("utf-8"))
-        conv_id = payload["conversation_id"]
-        state = main.app.state.memory.load(conv_id)
-        state.active_mode = "chat"
-        state.status = "accepted"
-        state.history.extend([
-            {"role": "user", "content": payload["user"], "mode": "chat"},
-            {"role": "assistant", "content": payload["assistant"], "mode": "chat", "source": None},
-        ])
-        state.last_generated_response = payload["assistant"]
-        main.app.state.memory.save(conv_id, state)
-        return json.dumps([200, "{}"])
     runtime.calls.clear()
     status_code, text = await _asgi_request(method, path, json.loads(headers), body.to_py().tobytes())
     if path == "/api/turn" and 200 <= status_code < 300 and runtime.calls:

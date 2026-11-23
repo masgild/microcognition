@@ -1,7 +1,6 @@
 import { Wllama } from "@wllama/wllama";
 import Ajv from "ajv";
 import { Tokenizer } from "@huggingface/tokenizers";
-import { FAST_CHAT_SYSTEM } from "./fastChat";
 
 const model = "bartowski/SmolLM2-360M-Instruct-GGUF";
 const modelBytes = 386405280;
@@ -24,9 +23,6 @@ function cpuThreads(): number {
 let device = "WASM CPU";
 let enginePromise: Promise<Wllama> | undefined;
 let loadPromise: Promise<string> | undefined;
-let warmAbort: AbortController | null = null;
-let warmPromise: Promise<void> | null = null;
-
 async function getWllama(): Promise<Wllama> {
   return (enginePromise ??= Promise.resolve().then(() => {
     const wasmUrl = new URL("wasm/wllama.wasm", document.baseURI).href;
@@ -78,7 +74,6 @@ export type ModelCall = {
   timeout_ms: number;
   temperature: number;
   seed: number;
-  fastChat?: boolean;
   actions?: string[];
   schema?: Record<string, unknown>;
 };
@@ -202,34 +197,6 @@ export async function loadGenerator(signal: AbortSignal, progress: (text: string
   return loadPromise;
 }
 
-export function warmFastChat(): void {
-  if (warmPromise) return;
-  const ctl = new AbortController();
-  warmAbort = ctl;
-  warmPromise = (async () => {
-    try {
-      const wllama = await getWllama();
-      if (!wllama.isModelLoaded() || ctl.signal.aborted) return;
-      await wllama.createChatCompletion({
-        messages: [
-          { role: "system", content: FAST_CHAT_SYSTEM },
-          { role: "user", content: "Hi" },
-        ],
-        stream: false,
-        max_tokens: 1,
-        temperature: 0,
-        cache_prompt: true,
-        abortSignal: ctl.signal,
-      });
-    } catch {
-      // Aborted by a real user turn or optional warm-up failure.
-    } finally {
-      if (warmAbort === ctl) warmAbort = null;
-      warmPromise = null;
-    }
-  })();
-}
-
 export async function infer(call: ModelCall, signal: AbortSignal) {
   if (call.op === "devices") return device;
   if (call.op === "embed") return (await import("./encoders")).embed(call.text);
@@ -240,12 +207,6 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
   await loadGenerator(signal, (text) =>
     window.dispatchEvent(new CustomEvent("mc-browser-progress", { detail: text })),
   );
-  if (warmAbort) {
-    warmAbort.abort();
-  }
-  if (warmPromise) {
-    await warmPromise;
-  }
   const wllama = await getWllama();
   let schema = call.schema;
   const messages = call.messages.map((m) => ({ role: m.role, content: m.content }));
@@ -304,8 +265,8 @@ export async function infer(call: ModelCall, signal: AbortSignal) {
       top_k: 40,
       top_p: 0.9,
       min_p: 0.05,
-      penalty_present: call.fastChat ? 0 : 1.0,
-      penalty_repeat: call.fastChat ? 1.0 : 1.15,
+      penalty_present: 1.0,
+      penalty_repeat: 1.15,
       seed: call.seed,
       cache_prompt: true,
       abortSignal: controller.signal,

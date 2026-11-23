@@ -10,7 +10,7 @@ import yaml
 
 from backend.components.chat_scheduler import ChatResourceScheduler
 from backend.components.chat_knowledge import (
-    appearance_disclosure, assistant_background, background_topic, is_bare_correction, preference_background,
+    appearance_disclosure, assistant_background, background_topic, bundled_soul, is_bare_correction, preference_background,
 )
 from backend.components.chat_soul import identity_question
 from backend.components.compactor import compact_chat_context
@@ -32,6 +32,11 @@ from backend.models.runtime import InferenceStopped, ROOT
 from backend.schemas.messages import Action
 
 POLICIES = yaml.safe_load((ROOT / "configs/modes.yaml").read_text())
+POLICIES["chat"].update(
+    instruction=bundled_soul().instruction,
+    personality=bundled_soul().persona,
+    emoji_style=bundled_soul().emoji_style,
+)
 DEFAULTS = yaml.safe_load((ROOT / "configs/architecture.yaml").read_text())
 
 

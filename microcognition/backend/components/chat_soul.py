@@ -10,7 +10,7 @@ from backend.components.chat_knowledge import bundled_soul
 
 def default_soul() -> str:
     """Only the editable persona goes into a conversation's SOUL draft."""
-    return bundled_soul()[0]
+    return bundled_soul().persona
 
 
 def _profile_question(text: str) -> str:
@@ -23,7 +23,7 @@ def _profile_question(text: str) -> str:
 
 def creator_reply(text: str, *, follow_up: bool = False) -> str | None:
     """Answer from the shared backstory. Never use chat memories to fill in a detail."""
-    facts = bundled_soul()[1]
+    facts = bundled_soul().facts
     name = facts["Name"]
     question = _profile_question(text)
     creation = f"{facts['Origin']} {facts['Tuning']}"
@@ -207,7 +207,7 @@ _ARCHITECTURE = re.compile(
 def background_turn(text: str, *, follow_up: bool = False) -> SoulTurn | None:
     question = _profile_question(text)
     if _ARCHITECTURE.fullmatch(question):
-        return SoulTurn(bundled_soul()[1]["Architecture"], "architecture")
+        return SoulTurn(bundled_soul().facts["Architecture"], "architecture")
     # "Who built you and what models do you use?" asks for both parts of the profile.
     first, conjunction, last = question.rpartition(" and ")
     if conjunction:
@@ -216,7 +216,7 @@ def background_turn(text: str, *, follow_up: bool = False) -> SoulTurn | None:
             if _ARCHITECTURE.fullmatch(models):
                 answer = creator_reply(origin, follow_up=follow_up)
                 if answer:
-                    return SoulTurn(f"{answer} {bundled_soul()[1]['Architecture']}", "creator")
+                    return SoulTurn(f"{answer} {bundled_soul().facts['Architecture']}", "creator")
     answer = creator_reply(text, follow_up=follow_up)
     return SoulTurn(answer, "creator") if answer else None
 

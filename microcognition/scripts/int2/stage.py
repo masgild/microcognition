@@ -33,6 +33,18 @@ ENCODERS = [
 ]
 
 
+TOKENIZERS = {
+    "potion": {
+        "tokenizer.json": "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50",
+        "tokenizer_config.json": "6725995e3ab3039857ff5bd99178a7cdf42863abb04449e7bb31feb1f55fe567",
+    },
+    "tinybert": {
+        "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+        "tokenizer_config.json": "a5c2e5a7b1a29a0702cd28c08a399b5ecc110c263009d17f7e3b415f25905fd8",
+    },
+}
+
+
 def checksum(path: Path) -> str:
     with path.open("rb") as stream:
         digest = hashlib.sha256()
@@ -48,21 +60,26 @@ def download(url: str, path: Path, expected: str):
         raise ValueError(f"Unexpected SHA-256 for {url}")
 
 
-def stage(from_source: bool = False):
-    generator = OUT / SMOLLM_DIR
-    generator.mkdir(parents=True, exist_ok=True)
-    for repo, name, digest in GENERATOR_FILES:
-        dest = generator / name
+def stage_files(directory, files):
+    directory.mkdir(parents=True, exist_ok=True)
+    for repo, name, digest in files:
+        dest = directory / name
         if dest.exists() and checksum(dest) == digest:
             continue
-        with TemporaryDirectory(dir=generator) as tmp:
+        with TemporaryDirectory(dir=directory) as tmp:
             candidate = Path(tmp) / name
             download(f"https://huggingface.co/{repo}/{name}", candidate, digest)
             candidate.replace(dest)
 
+
+def stage(from_source: bool = False):
+    stage_files(OUT / SMOLLM_DIR, GENERATOR_FILES)
     folder = OUT / "int2-v2"
     folder.mkdir(parents=True, exist_ok=True)
     for name, digest, remote, original in ENCODERS:
+        repo = remote.rsplit("/", 1)[0]
+        model = Path(name).stem
+        stage_files(folder / model, [(repo, file, sha) for file, sha in TOKENIZERS[model].items()])
         dest = folder / name
         if dest.exists() and checksum(dest) == digest:
             continue

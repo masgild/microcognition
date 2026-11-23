@@ -36,13 +36,14 @@ jobs:
             microcognition/frontend/public/smollm2-360m-instruct/
             microcognition/frontend/public/int2-v2/*.mci
           key: microcognition-smollm2-q8_0-${{ hashFiles('microcognition/scripts/int2/stage.py') }}
+          restore-keys: microcognition-smollm2-q8_0-
 
       - name: Fetch the tested encoder weight files
         if: steps.weights.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "int2-weights-v2" --pattern '*.mci' --dir "microcognition/frontend/public/int2-v2"
+          gh release download "int2-weights-v2" --pattern '*.mci' --clobber --dir "microcognition/frontend/public/int2-v2"
 
       - name: Install dependencies and build static bundle
         working-directory: microcognition/frontend
@@ -74,3 +75,20 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: microcognition/frontend/package-lock.json
+
+      - name: Verify a real chat turn on the deployed Pages site
+        working-directory: microcognition/frontend
+        env:
+          PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:browser
