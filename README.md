@@ -51,13 +51,13 @@ The benchmark sends four three-turn conversations through the chat UI in headles
 
 ### Thread counts on GitHub Pages
 
-These medians cover 12 turns per thread count on the live Pages site at commit `003210a`, using Chromium 159 on an Intel i9-11950H. Decode throughput comes from the model runtime. The last column is the fraction of follow-up prompt tokens served by the KV cache.
+These medians cover 12 turns per thread count on the live Pages site at commit `a46ebbe`, using Chromium 159 on an Intel i9-11950H. Decode throughput comes from the model runtime. The last column is the fraction of follow-up prompt tokens served by the KV cache.
 
 | WASM CPU threads | First text | Complete reply | Decode tokens/s | Follow-up prompt reuse |
 |---:|---:|---:|---:|---:|
-| 1 | 2.35 s | 3.98 s | 11.4 | 84.7% |
-| 2 | 1.17 s | 2.28 s | 18.1 | 84.7% |
-| 4 | 0.74 s | 1.42 s | 28.0 | 84.7% |
+| 1 | 2.01 s | 3.74 s | 10.8 | 84.7% |
+| 2 | 1.24 s | 2.44 s | 17.8 | 84.7% |
+| 4 | 0.66 s | 1.43 s | 28.1 | 84.7% |
 
 Each run loaded the SIMD-enabled main build with COOP `same-origin` and COEP `require-corp`. Browser storage held the 386,405,280-byte GGUF, and the three subsequent page loads made zero model GET requests. Each conversation used one inference slot with prompt caching. The runtime sets zero GPU layers and uses standard decoding. [Full measurements and answers](microcognition/benchmarks/pages-cpu-threads.json)
 
