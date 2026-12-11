@@ -111,32 +111,34 @@ export function AssistantReply({
           <small>Factual claims have not been independently verified.</small>
         )}
       </div>
-      <div className="message-actions">
-        {email && edit && (
-          <>
-            <CopyButton text={draft.subject} label="Copy subject" />
-            <CopyButton text={draft.body} label="Copy body" />
-          </>
-        )}
-        {email && onRegenerate && (
-          <button
-            type="button"
-            disabled={busy || !ready}
-            onClick={() => {
-              setEdit(false);
-              onRegenerate();
-            }}
-          >
-            Regenerate
-          </button>
-        )}
-        {message.mode !== "chat" && !edit && (
-          <button type="button" onClick={() => setEdit(true)}>
-            {email ? "Edit draft" : "Edit analysis"}
-          </button>
-        )}
-        <CopyButton text={content} label="Copy" />
-      </div>
+      {message.mode !== "chat" && (
+        <div className="message-actions">
+          {email && edit && (
+            <>
+              <CopyButton text={draft.subject} label="Copy subject" />
+              <CopyButton text={draft.body} label="Copy body" />
+            </>
+          )}
+          {email && onRegenerate && (
+            <button
+              type="button"
+              disabled={busy || !ready}
+              onClick={() => {
+                setEdit(false);
+                onRegenerate();
+              }}
+            >
+              Regenerate
+            </button>
+          )}
+          {!edit && (
+            <button type="button" onClick={() => setEdit(true)}>
+              {email ? "Edit draft" : "Edit analysis"}
+            </button>
+          )}
+          <CopyButton text={content} label="Copy" />
+        </div>
+      )}
     </>
   );
 }
