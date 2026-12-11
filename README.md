@@ -1,6 +1,13 @@
 # MicroCognition
 
-An experiment in running a modular language model system entirely in the browser, on a CPU.
+    /\_____/\
+   /  o   o  \
+  ( ==  ^  == )
+   )         (
+  (           )
+ ( (  )   (  ) )
+(__(__)___(__)__)
+A micro experiment in running a modular language model system entirely in the browser on a CPU fully locally.
 
 ## Architecture
 
@@ -23,7 +30,7 @@ Intel i9-11950H, Chromium, SmolLM2 Q8_0. Median measurements over 12 conversatio
 | 2           |     17.8 |      1.24 s |         2.44 s |
 | 4           |     28.1 |      0.66 s |         1.43 s |
 
-Arithmetic remains a work in progress.
+Arithmetic remains a work in progress :).
 
 [Benchmark results](microcognition/benchmarks/pages-cpu-threads.json)
 
