@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#304f6d"/><text x="32" y="44" text-anchor="middle" font-family="system-ui,sans-serif" font-size="48" font-weight="600" fill="white">m</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="320 320 610 610">
+  <title>MicroCognition</title>
+  <rect x="320" y="320" width="610" height="610" fill="#fff"/>
+  <path fill="#000" d="M350 412H380V371H442V412H478V451H510V487H545V520H577V553H610V578H641V553H672V520H705V487H741V451H773V412H808V371H869V412H901V878H350Z"/>
+  <g fill="#fff">
+    <path d="M405 460H436V490H464V521H481V553H405Z"/>
+    <path d="M844 460H813V490H785V521H769V553H844Z"/>
+    <rect x="530" y="591" width="29" height="44"/>
+    <rect x="689" y="591" width="29" height="44"/>
+    <path d="M604 639H645V656H633V672H616V656H604Z"/>
+    <rect x="404" y="618" width="70" height="19"/>
+    <rect x="775" y="618" width="70" height="19"/>
+    <path d="M404 663L474 655L476 674L406 682Z"/>
+    <path d="M775 655L845 663L843 682L773 674Z"/>
+  </g>
+</svg>
