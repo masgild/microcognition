@@ -276,7 +276,7 @@ function ChatWorkspace({ hidden, onBack }: {
           )}
           <div className="chat-scroll" ref={log} role="log" aria-label="Conversation history">
             <div className="chat-messages">
-              {!chatMessages.length && !pendingUser && <h2 className="chat-empty">Start with a thought.</h2>}
+              {!chatMessages.length && !pendingUser && <h2 className="chat-empty">Talk to me.</h2>}
               {chatMessages.map((message, index) => {
                 const historyIndex = history.indexOf(message);
                 const isFreshReply =
