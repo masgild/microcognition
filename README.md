@@ -1,12 +1,14 @@
 # MicroCognition
 
-    /\_____/\
-   /  o   o  \
-  ( ==  ^  == )
-   )         (
-  (           )
- ( (  )   (  ) )
-(__(__)___(__)__)
+```
+   /\_____/\
+  /  o   o  \
+ ( ==  ^  == )
+  )         (
+ (           )
+( (  )   (  ) )
+(__(__)_(__)__)
+```
 A micro experiment in running a modular language model system entirely in the browser on a CPU fully locally.
 
 ## Architecture
